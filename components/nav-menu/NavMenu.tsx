@@ -1,4 +1,4 @@
-import React, { forwardRef, useState, useEffect, useMemo } from "react";
+import React, { forwardRef, useState, useEffect, useMemo, useRef } from "react";
 import { ReactSVG } from "react-svg";
 import classNames from "classnames";
 
@@ -148,6 +148,7 @@ type NavMenuItemWrapperProps = {
   onItemClick: (item: NavMenuItem, meta: NavMenuClickMeta) => void;
   onSubItemClick: (sub: NavSubItem, meta: NavMenuClickMeta) => void;
   onToggleExpand: (item: NavMenuItem) => void;
+  onItemCollapse?: (item: NavMenuItem) => void;
   LinkRouter?: NavMenuProps["LinkRouter"];
   RailLink?: RailLinkType;
 };
@@ -164,9 +165,14 @@ const NavMenuItemWrapper = ({
   onItemClick,
   onSubItemClick,
   onToggleExpand,
+  onItemCollapse,
   LinkRouter,
   RailLink,
 }: NavMenuItemWrapperProps) => {
+  // Whether the section was open before the first click of a double click:
+  // that click opens a closed section, and such a section is left open.
+  const wasExpandedRef = useRef(false);
+
   const {
     animationPhase,
     isAnimationReady,
@@ -180,9 +186,17 @@ const NavMenuItemWrapper = ({
 
   const handleClick = (e: React.MouseEvent) => {
     if (isLink && isNewContextClick(e)) return;
+    if (e.detail <= 1) wasExpandedRef.current = isExpanded;
     onItemClick(item, { isLink });
     if (withAnimation) triggerAnimation();
   };
+
+  const handleDoubleClick =
+    onItemCollapse && hasChildren && !iconOnly
+      ? () => {
+          if (wasExpandedRef.current) onItemCollapse(item);
+        }
+      : undefined;
 
   // Mobile: a separate chevron owns expand/collapse so the item body can stay
   // navigation-only.
@@ -282,6 +296,7 @@ const NavMenuItemWrapper = ({
             title={railLabel}
             aria-label={railLabel}
             onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
           >
             {content}
           </TooltipContainer>
@@ -355,15 +370,20 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
       LinkRouter,
       iconOnly = false,
       withExpandControl = false,
+      keepExpanded = false,
       ...rest
     },
     ref,
   ) => {
-    // A set so mobile (withExpandControl) can keep several sections open at
-    // once; desktop keeps at most one entry to preserve single-expand.
+    // A set so mobile (withExpandControl) and keepExpanded can keep several
+    // sections open at once; otherwise it holds at most one entry.
     const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
       defaultExpandedId ? new Set([defaultExpandedId]) : new Set(),
     );
+
+    // Sections shut by a double click (keepExpanded). The effect below does
+    // not reopen one while the section itself is the active entry.
+    const collapsedByUserRef = useRef<Set<string>>(new Set());
 
     // Keep the parent item expanded whenever the active item changes.
     // Needed when navigation happens outside the menu (URL change, page load).
@@ -385,17 +405,24 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
         else return; // unknown id — leave the current state untouched
       }
 
+      if (target != null && collapsedByUserRef.current.has(target)) {
+        // The double click also made the section the active entry; an active
+        // sub-item, though, has to be visible, so it opens the section again.
+        if (!parent) return;
+        collapsedByUserRef.current.delete(target);
+      }
+
       setExpandedIds((prev) => {
-        if (withExpandControl) {
-          // Mobile: only ensure the active section is open; never auto-collapse
-          // the sections the user opened manually.
+        if (withExpandControl || keepExpanded) {
+          // Only ensure the active section is open; never auto-collapse the
+          // sections that are open already.
           if (target == null || prev.has(target)) return prev;
           return new Set(prev).add(target);
         }
         // Desktop: the active section replaces whatever was expanded.
         return target ? new Set([target]) : new Set();
       });
-    }, [activeItemId, groups, withExpandControl]);
+    }, [activeItemId, groups, withExpandControl, keepExpanded]);
 
     // The rail's links show their hidden label as a tooltip, as its buttons do.
     const RailLink = useMemo(
@@ -412,6 +439,14 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
       // Mobile: the body click is navigation-only; the chevron owns expansion.
       if (withExpandControl) return;
       if (!iconOnly && item.children?.length) {
+        if (keepExpanded) {
+          collapsedByUserRef.current.delete(item.id);
+          // A click only opens: the sections open already stay as they are.
+          setExpandedIds((prev) =>
+            prev.has(item.id) ? prev : new Set(prev).add(item.id),
+          );
+          return;
+        }
         // Re-clicking the active section must not collapse it - neither when
         // the item itself is active, nor when the selection sits on one of its
         // sub-items (clicking the parent of the selected sub-item would
@@ -427,6 +462,16 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
             : new Set([item.id]),
         );
       }
+    };
+
+    const handleItemCollapse = (item: NavMenuItem) => {
+      collapsedByUserRef.current.add(item.id);
+      setExpandedIds((prev) => {
+        if (!prev.has(item.id)) return prev;
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
     };
 
     const handleToggleExpand = (item: NavMenuItem) => {
@@ -531,6 +576,11 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
                     onItemClick={handleItemClick}
                     onSubItemClick={handleSubItemClick}
                     onToggleExpand={handleToggleExpand}
+                    onItemCollapse={
+                      keepExpanded && !withExpandControl
+                        ? handleItemCollapse
+                        : undefined
+                    }
                     LinkRouter={LinkRouter}
                     RailLink={RailLink}
                   />

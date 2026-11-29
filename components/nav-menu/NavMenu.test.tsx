@@ -248,6 +248,145 @@ describe("<NavMenu />", () => {
     });
   });
 
+  describe("keepExpanded", () => {
+    it("leaves the open section open when another one is clicked", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      const roomsButton = screen.getByRole("button", { name: "AI Rooms" });
+
+      await user.click(filesButton);
+      await user.click(roomsButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+      expect(roomsButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("leaves a section open when it is clicked again while not active", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      await user.click(filesButton);
+      await user.click(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("leaves the open section open when another section becomes active", () => {
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      const roomsButton = screen.getByRole("button", { name: "AI Rooms" });
+
+      rerender(
+        <NavMenu groups={groups} activeItemId="rooms-recent" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+      expect(roomsButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("leaves the open section open when a childless item becomes active", () => {
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      rerender(
+        <NavMenu groups={groups} activeItemId="ai-agents" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+  });
+
+  describe("keepExpanded: double click", () => {
+    it("closes a section that was open and leaves the others open", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      rerender(
+        <NavMenu groups={groups} activeItemId="rooms-recent" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      const roomsButton = screen.getByRole("button", { name: "AI Rooms" });
+
+      await user.dblClick(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+      expect(roomsButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("leaves a closed section open after the double click", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      await user.dblClick(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("keeps the section closed when the double click made it the active entry", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      await user.dblClick(filesButton);
+      rerender(
+        <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("opens the closed section again on a click", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      await user.dblClick(filesButton);
+      rerender(
+        <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
+      );
+
+      await user.click(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("opens the closed section again when one of its sub-items becomes active", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      await user.dblClick(filesButton);
+
+      rerender(
+        <NavMenu groups={groups} activeItemId="favorites" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("does not close a section without keepExpanded", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} activeItemId="shared" />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      await user.dblClick(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+  });
+
   describe("click handlers", () => {
     it("calls item onClick with the item data", async () => {
       const onClick = vi.fn();
