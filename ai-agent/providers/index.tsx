@@ -103,6 +103,7 @@ import {
 import { addDialogSubmitInterceptor } from "./components-overrides/dialog-footer/submit-interceptors";
 import { useApi as useFilesApi } from "../../providers/api";
 import { ContextRoomProvider, type ContextRoom } from "./context-room";
+import { ContextFolderProvider, type ContextFolder } from "./context-folder";
 import ContextRoomWatcher from "./context-room/ContextRoomWatcher";
 import { CONTEXT_ROOM_CLOUD } from "./context-room/ContextRoomSync";
 import {
@@ -348,6 +349,14 @@ type AiAgentProvidersProps = {
    * (outside a room, or a room of another kind) drops any connection.
    */
   contextRoom?: ContextRoom | ContextRoom[] | null;
+  /**
+   * The place the chat is open in, by name: the room or folder of
+   * `contextEntityId`. While the chat is open `ContextFolderSync` keeps it
+   * among the chat's data sources and follows the user from place to place,
+   * beside the sources the user picks; `null` (no location, or a host that
+   * does not say) connects nothing and takes away what it connected.
+   */
+  contextFolder?: ContextFolder | null;
   /**
    * How many attachments the composer accepts in the section the host is
    * showing. Defaults to the widget's own `CHAT_ATTACHMENT_LIMIT`; the Forms
@@ -709,6 +718,7 @@ const AiAgentProviders = ({
   chatIntro,
   getContextRoomIcon,
   contextRoom,
+  contextFolder,
   attachmentLimit,
   serverApi,
   userId,
@@ -1479,47 +1489,49 @@ const AiAgentProviders = ({
                                     : []
                               }
                             >
-                              <ContextRoomWatcher />
-                              <AiChatStoresBridge />
-                              {getAgentRoomId ? null : <AgentRoomIdSync />}
-                              {/* The per-section attachment cap covers the
+                              <ContextFolderProvider folder={contextFolder}>
+                                <ContextRoomWatcher />
+                                <AiChatStoresBridge />
+                                {getAgentRoomId ? null : <AgentRoomIdSync />}
+                                {/* The per-section attachment cap covers the
                                   host subtree and the chat's own dialogs
                                   alike — picker, device upload, "Ask AI" row
                                   action, drop zone. */}
-                              <AttachmentLimitContext.Provider
-                                value={attachmentCap}
-                              >
-                                {/* The host subtree attaches files too (the
+                                <AttachmentLimitContext.Provider
+                                  value={attachmentCap}
+                                >
+                                  {/* The host subtree attaches files too (the
                                     "Ask AI" action, the chat-panel drop
                                     zone): hand it the same reporter the
                                     dialogs get as a prop, so `canAnalyze`
                                     survives every entry point. */}
-                                <OnFilesAttachedContext.Provider
-                                  value={onFilesAttached}
-                                >
-                                  {/* The cards the chat draws for created
+                                  <OnFilesAttachedContext.Provider
+                                    value={onFilesAttached}
+                                  >
+                                    {/* The cards the chat draws for created
                                       documents read the agent and the copy
                                       action from here. */}
-                                  <CreatedDocumentsContext.Provider
-                                    value={createdDocuments}
-                                  >
-                                    {children}
-                                  </CreatedDocumentsContext.Provider>
-                                </OnFilesAttachedContext.Provider>
-                                {overlay}
-                                {openedImage ? (
-                                  <ImageViewerBoundary
-                                    onClose={closeOpenedImage}
-                                  >
-                                    <Suspense fallback={null}>
-                                      <ChatImageViewer
-                                        request={openedImage}
-                                        onClose={closeOpenedImage}
-                                      />
-                                    </Suspense>
-                                  </ImageViewerBoundary>
-                                ) : null}
-                              </AttachmentLimitContext.Provider>
+                                    <CreatedDocumentsContext.Provider
+                                      value={createdDocuments}
+                                    >
+                                      {children}
+                                    </CreatedDocumentsContext.Provider>
+                                  </OnFilesAttachedContext.Provider>
+                                  {overlay}
+                                  {openedImage ? (
+                                    <ImageViewerBoundary
+                                      onClose={closeOpenedImage}
+                                    >
+                                      <Suspense fallback={null}>
+                                        <ChatImageViewer
+                                          request={openedImage}
+                                          onClose={closeOpenedImage}
+                                        />
+                                      </Suspense>
+                                    </ImageViewerBoundary>
+                                  ) : null}
+                                </AttachmentLimitContext.Provider>
+                              </ContextFolderProvider>
                             </ContextRoomProvider>
                           </AiChatStoreProvider>
                         </ToolsProvider>
