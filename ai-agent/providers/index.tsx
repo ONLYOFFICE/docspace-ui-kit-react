@@ -325,11 +325,21 @@ type AiAgentProvidersProps = {
   suggestions?: Suggestion[] | SuggestionSet;
   /**
    * What an empty chat shows above the suggestion chips in place of the
-   * default illustration and tagline: an AI project puts its logo, name and
-   * a line on its model and sources there. Rendered by the library inside
+   * default illustration and tagline: the host's own notice, such as the one
+   * of an agent whose model is unavailable. Rendered by the library inside
    * its thread layout, only while the chat is empty.
    */
   chatIntro?: React.ReactNode;
+  /**
+   * The icon the rows of the composer's Skill sets ("skills") or Knowledge
+   * bases ("knowledge") picker are drawn with in place of the rooms' own
+   * logos, for a host that draws them with one icon each. Without it the
+   * rows keep the rooms' logos. Hand over the same elements on every render:
+   * the picker reads its rooms again when the icon changes.
+   */
+  getContextRoomIcon?: (
+    kind: "skills" | "knowledge",
+  ) => React.ReactElement | undefined;
   /**
    * The room the user is standing in, offered to the chat as context, or
    * the rooms of an AI project. When the chat opens, `ContextRoomSync`
@@ -697,6 +707,7 @@ const AiAgentProviders = ({
   composerNotice,
   suggestions,
   chatIntro,
+  getContextRoomIcon,
   contextRoom,
   attachmentLimit,
   serverApi,
@@ -810,6 +821,7 @@ const AiAgentProviders = ({
     entityId: uploadFolderId,
     onFilesAttached,
     onSkillRoomsChange: sourcesManager?.onSkillRoomsChange,
+    getContextRoomIcon,
     roomsSectionAvailable,
   });
 
