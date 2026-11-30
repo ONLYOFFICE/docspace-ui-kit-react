@@ -10,7 +10,7 @@ import type PaymentStore from "../../store/PaymentStore";
 
 const BOLD = { 1: <Text as="span" fontWeight={600} /> };
 
-type UsePromoCodeDeps = {
+export type UsePromoCodeDeps = {
   applyPromoCode?: PaymentStore["applyPromoCode"];
   formatWalletCurrency: PaymentStore["formatWalletCurrency"];
   language: string;

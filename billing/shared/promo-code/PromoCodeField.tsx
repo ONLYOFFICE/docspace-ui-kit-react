@@ -4,16 +4,12 @@ import { useCommonTranslation } from "../../../utils/i18n";
 import { Text } from "../../../components/text";
 import { FieldContainer } from "../../../components/field-container";
 import { InputType, TextInput } from "../../../components/text-input";
-import type { TPromoCode } from "./usePromoCode";
+import { usePromoCodeValue } from "./PromoCodeProvider";
 import styles from "./PromoCodeField.module.scss";
 
-type PromoCodeFieldProps = {
-  promoCode: TPromoCode;
-};
-
-const PromoCodeField = ({ promoCode }: PromoCodeFieldProps) => {
+const PromoCodeField = () => {
   const t = useCommonTranslation();
-  const { code, error, isSubmitting, onChange, onSubmit } = promoCode;
+  const { code, error, isSubmitting, onChange, onSubmit } = usePromoCodeValue();
 
   const onInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     onChange(e.target.value);
