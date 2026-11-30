@@ -19,7 +19,10 @@ import WarningIcon from "../../../assets/danger.toast.react.svg";
 import Amount from "./sub-components/Amount";
 import PromoCodeField from "../promo-code/PromoCodeField";
 import PromoCodeNoCard from "../promo-code/PromoCodeNoCard";
-import { usePromoCode } from "../promo-code/usePromoCode";
+import {
+  PromoCodeProvider,
+  usePromoCodeValue,
+} from "../promo-code/PromoCodeProvider";
 import { AmountProvider, useAmountValue } from "../../wallet/context";
 
 import type PaymentStore from "../../store/PaymentStore";
@@ -127,12 +130,7 @@ const SimpleTopUpDialogContent = observer(
       return () => observer.disconnect();
     }, []);
 
-    const promoCode = usePromoCode({
-      applyPromoCode,
-      formatWalletCurrency,
-      language,
-      onApplied: onClose,
-    });
+    const promoCode = usePromoCodeValue();
 
     const hasPromoTab = Boolean(applyPromoCode);
     const isPromoTab = hasPromoTab && tabId === "promo";
@@ -319,11 +317,7 @@ const SimpleTopUpDialogContent = observer(
         name: t("PromoCode"),
         content: (
           <div className={styles.panel} style={{ minHeight: panelMinHeight }}>
-            {isCardLinked ? (
-              <PromoCodeField promoCode={promoCode} />
-            ) : (
-              <PromoCodeNoCard />
-            )}
+            {isCardLinked ? <PromoCodeField /> : <PromoCodeNoCard />}
           </div>
         ),
       },
@@ -410,7 +404,14 @@ const SimpleTopUpDialogContent = observer(
 
 const SimpleTopUpDialog: React.FC<SimpleTopUpDialogProps> = (props) => (
   <AmountProvider initialAmount={props.minValue ?? props.recommendedAmount}>
-    <SimpleTopUpDialogContent {...props} />
+    <PromoCodeProvider
+      applyPromoCode={props.applyPromoCode}
+      formatWalletCurrency={props.formatWalletCurrency}
+      language={props.language}
+      onApplied={props.onClose}
+    >
+      <SimpleTopUpDialogContent {...props} />
+    </PromoCodeProvider>
   </AmountProvider>
 );
 
