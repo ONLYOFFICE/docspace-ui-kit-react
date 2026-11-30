@@ -36,6 +36,7 @@ const RoomSelectorComponent = ({
   excludeItems,
   isRoomDisabled,
   getRoomDisabledText,
+  getRoomIcon,
 
   withSearch,
 
@@ -229,6 +230,7 @@ const RoomSelectorComponent = ({
     setTotal,
     setItems,
     disabledItems: [],
+    getRoomIcon,
   });
 
   const onClearSearchAction = React.useCallback(
@@ -264,6 +266,7 @@ const RoomSelectorComponent = ({
     subscribe,
     isRoomDisabled,
     getRoomDisabledText,
+    getRoomIcon,
   });
 
   const headerSelectorProps: TSelectorHeader = withHeader

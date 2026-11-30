@@ -103,6 +103,7 @@ import {
 import { addDialogSubmitInterceptor } from "./components-overrides/dialog-footer/submit-interceptors";
 import { useApi as useFilesApi } from "../../providers/api";
 import { ContextRoomProvider, type ContextRoom } from "./context-room";
+import { ContextFolderProvider, type ContextFolder } from "./context-folder";
 import ContextRoomWatcher from "./context-room/ContextRoomWatcher";
 import { CONTEXT_ROOM_CLOUD } from "./context-room/ContextRoomSync";
 import {
@@ -172,6 +173,12 @@ const AiChatI18nIsolator = ({
 // Loaded with the first picture opened: the media viewer brings its players
 // and its PDF view, which a chat that opens no picture never needs.
 const ChatImageViewer = lazy(() => import("./image-viewer"));
+
+// Where `ContextFolderSync` keeps which data source of a conversation it
+// connected itself: the browser's storage the conversations' sources are
+// kept in. Not during SSR, which has no storage to read.
+const contextFolderStorage =
+  typeof window === "undefined" ? undefined : settingsAdapter;
 
 type AiAgentProvidersProps = {
   locale: string;
@@ -325,11 +332,21 @@ type AiAgentProvidersProps = {
   suggestions?: Suggestion[] | SuggestionSet;
   /**
    * What an empty chat shows above the suggestion chips in place of the
-   * default illustration and tagline: an AI project puts its logo, name and
-   * a line on its model and sources there. Rendered by the library inside
+   * default illustration and tagline: the host's own notice, such as the one
+   * of an agent whose model is unavailable. Rendered by the library inside
    * its thread layout, only while the chat is empty.
    */
   chatIntro?: React.ReactNode;
+  /**
+   * The icon the rows of the composer's Skill sets ("skills") or Knowledge
+   * bases ("knowledge") picker are drawn with in place of the rooms' own
+   * logos, for a host that draws them with one icon each. Without it the
+   * rows keep the rooms' logos. Hand over the same elements on every render:
+   * the picker reads its rooms again when the icon changes.
+   */
+  getContextRoomIcon?: (
+    kind: "skills" | "knowledge",
+  ) => React.ReactElement | undefined;
   /**
    * The room the user is standing in, offered to the chat as context, or
    * the rooms of an AI project. When the chat opens, `ContextRoomSync`
@@ -338,6 +355,14 @@ type AiAgentProvidersProps = {
    * (outside a room, or a room of another kind) drops any connection.
    */
   contextRoom?: ContextRoom | ContextRoom[] | null;
+  /**
+   * The place the chat is open in, by name: the room or folder of
+   * `contextEntityId`. While the chat is open `ContextFolderSync` keeps it
+   * among the chat's data sources and follows the user from place to place,
+   * beside the sources the user picks; `null` (no location, or a host that
+   * does not say) connects nothing and takes away what it connected.
+   */
+  contextFolder?: ContextFolder | null;
   /**
    * How many attachments the composer accepts in the section the host is
    * showing. Defaults to the widget's own `CHAT_ATTACHMENT_LIMIT`; the Forms
@@ -697,7 +722,9 @@ const AiAgentProviders = ({
   composerNotice,
   suggestions,
   chatIntro,
+  getContextRoomIcon,
   contextRoom,
+  contextFolder,
   attachmentLimit,
   serverApi,
   userId,
@@ -810,6 +837,7 @@ const AiAgentProviders = ({
     entityId: uploadFolderId,
     onFilesAttached,
     onSkillRoomsChange: sourcesManager?.onSkillRoomsChange,
+    getContextRoomIcon,
     roomsSectionAvailable,
   });
 
@@ -1467,47 +1495,53 @@ const AiAgentProviders = ({
                                     : []
                               }
                             >
-                              <ContextRoomWatcher />
-                              <AiChatStoresBridge />
-                              {getAgentRoomId ? null : <AgentRoomIdSync />}
-                              {/* The per-section attachment cap covers the
+                              <ContextFolderProvider
+                                folder={contextFolder}
+                                storage={contextFolderStorage}
+                                scope={userId || undefined}
+                              >
+                                <ContextRoomWatcher />
+                                <AiChatStoresBridge />
+                                {getAgentRoomId ? null : <AgentRoomIdSync />}
+                                {/* The per-section attachment cap covers the
                                   host subtree and the chat's own dialogs
                                   alike — picker, device upload, "Ask AI" row
                                   action, drop zone. */}
-                              <AttachmentLimitContext.Provider
-                                value={attachmentCap}
-                              >
-                                {/* The host subtree attaches files too (the
+                                <AttachmentLimitContext.Provider
+                                  value={attachmentCap}
+                                >
+                                  {/* The host subtree attaches files too (the
                                     "Ask AI" action, the chat-panel drop
                                     zone): hand it the same reporter the
                                     dialogs get as a prop, so `canAnalyze`
                                     survives every entry point. */}
-                                <OnFilesAttachedContext.Provider
-                                  value={onFilesAttached}
-                                >
-                                  {/* The cards the chat draws for created
+                                  <OnFilesAttachedContext.Provider
+                                    value={onFilesAttached}
+                                  >
+                                    {/* The cards the chat draws for created
                                       documents read the agent and the copy
                                       action from here. */}
-                                  <CreatedDocumentsContext.Provider
-                                    value={createdDocuments}
-                                  >
-                                    {children}
-                                  </CreatedDocumentsContext.Provider>
-                                </OnFilesAttachedContext.Provider>
-                                {overlay}
-                                {openedImage ? (
-                                  <ImageViewerBoundary
-                                    onClose={closeOpenedImage}
-                                  >
-                                    <Suspense fallback={null}>
-                                      <ChatImageViewer
-                                        request={openedImage}
-                                        onClose={closeOpenedImage}
-                                      />
-                                    </Suspense>
-                                  </ImageViewerBoundary>
-                                ) : null}
-                              </AttachmentLimitContext.Provider>
+                                    <CreatedDocumentsContext.Provider
+                                      value={createdDocuments}
+                                    >
+                                      {children}
+                                    </CreatedDocumentsContext.Provider>
+                                  </OnFilesAttachedContext.Provider>
+                                  {overlay}
+                                  {openedImage ? (
+                                    <ImageViewerBoundary
+                                      onClose={closeOpenedImage}
+                                    >
+                                      <Suspense fallback={null}>
+                                        <ChatImageViewer
+                                          request={openedImage}
+                                          onClose={closeOpenedImage}
+                                        />
+                                      </Suspense>
+                                    </ImageViewerBoundary>
+                                  ) : null}
+                                </AttachmentLimitContext.Provider>
+                              </ContextFolderProvider>
                             </ContextRoomProvider>
                           </AiChatStoreProvider>
                         </ToolsProvider>

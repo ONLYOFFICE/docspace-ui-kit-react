@@ -94,4 +94,6 @@ export type NavMenuProps = React.AriaAttributes & {
   iconOnly?: boolean;
   /** Gives each section its own chevron and leaves the item body to navigation. Several sections may then be open at once. */
   withExpandControl?: boolean;
+  /** Leaves the open sections open when another entry becomes active or is clicked; a double click or double tap on an open section closes it, and so does the arrow key that points to the start of the line. Without it the active section replaces the open one. */
+  keepExpanded?: boolean;
 };
