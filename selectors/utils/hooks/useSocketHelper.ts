@@ -46,6 +46,7 @@ const useSocketHelper = ({
   setTotal,
   disableBySecurity,
   isRoomDisabled,
+  getRoomIcon,
 }: UseSocketHelperProps) => {
   const { getIcon } = React.use(SettingsContext);
   const { filesApi, foldersApi, roomsApi } = useApi();
@@ -144,7 +145,13 @@ const useSocketHelper = ({
             id: data.id!,
           });
           const room = roomRes.data.response!;
-          item = convertRoomsToItems([room], undefined, isRoomDisabled)[0];
+          item = convertRoomsToItems(
+            [room],
+            undefined,
+            isRoomDisabled,
+            undefined,
+            getRoomIcon,
+          )[0];
         } else {
           const folderRes = await foldersApi.getFolderInfo({
             folderId: data.id!,
@@ -236,6 +243,7 @@ const useSocketHelper = ({
       setTotal,
       disableBySecurity,
       isRoomDisabled,
+      getRoomIcon,
     ],
   );
 
@@ -277,7 +285,13 @@ const useSocketHelper = ({
             id: data.id!,
           });
           const room = roomRes.data.response!;
-          item = convertRoomsToItems([room], undefined, isRoomDisabled)[0];
+          item = convertRoomsToItems(
+            [room],
+            undefined,
+            isRoomDisabled,
+            undefined,
+            getRoomIcon,
+          )[0];
         } else {
           const folderRes = await foldersApi.getFolderInfo({
             folderId: data.id!,
@@ -352,6 +366,7 @@ const useSocketHelper = ({
       setItems,
       disableBySecurity,
       isRoomDisabled,
+      getRoomIcon,
     ],
   );
 

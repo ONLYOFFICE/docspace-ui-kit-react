@@ -77,7 +77,7 @@ export type NavMenuGroup = {
   items: NavMenuItem[];
 };
 
-export type NavMenuProps = {
+export type NavMenuProps = React.AriaAttributes & {
   /** The sections of the menu, in order. A group with a `label` renders it as a caption above its items. */
   groups: NavMenuGroup[];
   /** Id of the item or sub-item that is currently open. It highlights that entry and, through an effect, expands the section it belongs to. */
@@ -94,4 +94,6 @@ export type NavMenuProps = {
   iconOnly?: boolean;
   /** Gives each section its own chevron and leaves the item body to navigation. Several sections may then be open at once. */
   withExpandControl?: boolean;
+  /** Leaves the open sections open when another entry becomes active or is clicked; a double click or double tap on an open section closes it, and so does the arrow key that points to the start of the line. Without it the active section replaces the open one. */
+  keepExpanded?: boolean;
 };

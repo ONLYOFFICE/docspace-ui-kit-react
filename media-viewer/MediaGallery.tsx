@@ -128,9 +128,14 @@ const Gallery = ({
   const fallbackFileId =
     matchedItem || isSearchingStartFile ? undefined : currentItem?.fileId;
 
+  // The effect runs after the paint, so a click on next / previous can land
+  // before it: the fallback is taken only while the id it was worked out for
+  // still stands, and never over the file the user has just moved to.
   useEffect(() => {
-    if (fallbackFileId !== undefined) setMediaId(fallbackFileId);
-  }, [fallbackFileId]);
+    if (fallbackFileId === undefined) return;
+
+    setMediaId((current) => (current === mediaId ? fallbackFileId : current));
+  }, [fallbackFileId, mediaId]);
 
   useEffect(() => {
     isMountedRef.current = true;

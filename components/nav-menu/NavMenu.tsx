@@ -1,8 +1,9 @@
-import React, { forwardRef, useState, useEffect, useMemo } from "react";
+import React, { forwardRef, useState, useEffect, useMemo, useRef } from "react";
 import { ReactSVG } from "react-svg";
 import classNames from "classnames";
 
 import { useAnimation } from "../../hooks/useAnimation";
+import { pickAriaProps } from "../../utils/aria-props";
 import { Badge } from "../badge";
 import { TooltipContainer } from "../tooltip";
 import { createTooltipWrapper } from "../tooltip/sub-components/createTooltipWrapper";
@@ -19,6 +20,9 @@ import styles from "./NavMenu.module.scss";
 // A click with a modifier on a link is the browser's: a new tab or window
 // (Ctrl/Cmd, Shift) or a download (Alt). The link does that on its own; the
 // entry's onClick, which acts in this tab, must stay out of it.
+/** Two clicks on an entry no further apart are a double click. */
+const DOUBLE_CLICK_MS = 500;
+
 const isNewContextClick = (e: React.MouseEvent) =>
   e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
 
@@ -147,6 +151,7 @@ type NavMenuItemWrapperProps = {
   onItemClick: (item: NavMenuItem, meta: NavMenuClickMeta) => void;
   onSubItemClick: (sub: NavSubItem, meta: NavMenuClickMeta) => void;
   onToggleExpand: (item: NavMenuItem) => void;
+  onItemCollapse?: (item: NavMenuItem) => void;
   LinkRouter?: NavMenuProps["LinkRouter"];
   RailLink?: RailLinkType;
 };
@@ -163,9 +168,17 @@ const NavMenuItemWrapper = ({
   onItemClick,
   onSubItemClick,
   onToggleExpand,
+  onItemCollapse,
   LinkRouter,
   RailLink,
 }: NavMenuItemWrapperProps) => {
+  // Whether the section was open before the first click of a double click:
+  // that click opens a closed section, and such a section is left open.
+  const wasExpandedRef = useRef(false);
+  // When the click before was, to tell a double tap: a touch screen does not
+  // always say "double click".
+  const lastClickAtRef = useRef(0);
+
   const {
     animationPhase,
     isAnimationReady,
@@ -179,9 +192,38 @@ const NavMenuItemWrapper = ({
 
   const handleClick = (e: React.MouseEvent) => {
     if (isLink && isNewContextClick(e)) return;
+    // A click of the keyboard (`detail` 0) is never the second of two.
+    const now = Date.now();
+    const isSecondClick =
+      e.detail !== 0 && now - lastClickAtRef.current < DOUBLE_CLICK_MS;
+    lastClickAtRef.current = e.detail === 0 || isSecondClick ? 0 : now;
+    if (!isSecondClick) wasExpandedRef.current = isExpanded;
     onItemClick(item, { isLink });
+    // After the click itself, which opens the section. The only place a
+    // double click is told: the browser's own event would close it twice.
+    if (isSecondClick) handleDoubleClick?.();
     if (withAnimation) triggerAnimation();
   };
+
+  const handleDoubleClick =
+    onItemCollapse && hasChildren && !iconOnly
+      ? () => {
+          if (wasExpandedRef.current) onItemCollapse(item);
+        }
+      : undefined;
+
+  // The keyboard's way to close a section a click only opens: the arrow
+  // that points back to the start of the line, as in a tree.
+  const handleKeyDown =
+    onItemCollapse && hasChildren && !iconOnly
+      ? (e: React.KeyboardEvent<HTMLElement>) => {
+          if (!isExpanded) return;
+          const isRtl = getComputedStyle(e.currentTarget).direction === "rtl";
+          if (e.key !== (isRtl ? "ArrowRight" : "ArrowLeft")) return;
+          e.preventDefault();
+          onItemCollapse(item);
+        }
+      : undefined;
 
   // Mobile: a separate chevron owns expand/collapse so the item body can stay
   // navigation-only.
@@ -281,6 +323,7 @@ const NavMenuItemWrapper = ({
             title={railLabel}
             aria-label={railLabel}
             onClick={handleClick}
+            onKeyDown={handleKeyDown}
           >
             {content}
           </TooltipContainer>
@@ -354,18 +397,35 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
       LinkRouter,
       iconOnly = false,
       withExpandControl = false,
+      keepExpanded = false,
+      ...rest
     },
     ref,
   ) => {
-    // A set so mobile (withExpandControl) can keep several sections open at
-    // once; desktop keeps at most one entry to preserve single-expand.
+    // A set so mobile (withExpandControl) and keepExpanded can keep several
+    // sections open at once; otherwise it holds at most one entry.
     const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
       defaultExpandedId ? new Set([defaultExpandedId]) : new Set(),
     );
 
+    // Sections shut by a double click (keepExpanded). The effect below does
+    // not reopen one while the section itself is the active entry.
+    const collapsedByUserRef = useRef<Set<string>>(new Set());
+    const previousActiveItemIdRef = useRef(activeItemId);
+
     // Keep the parent item expanded whenever the active item changes.
     // Needed when navigation happens outside the menu (URL change, page load).
     useEffect(() => {
+      // A shut section stays shut only while it is the active entry: once the
+      // user has left it, coming back to it opens it as any navigation does.
+      // Noted before the early returns, as leaving for no entry at all, or for
+      // one the menu does not know, is leaving too.
+      const previousActiveItemId = previousActiveItemIdRef.current;
+      previousActiveItemIdRef.current = activeItemId;
+      const hasActiveItemChanged = previousActiveItemId !== activeItemId;
+      if (previousActiveItemId != null && hasActiveItemChanged)
+        collapsedByUserRef.current.delete(previousActiveItemId);
+
       if (!activeItemId) return;
       const allItems = groups.flatMap((g) => g.items);
       const parent = allItems.find((item) =>
@@ -383,17 +443,27 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
         else return; // unknown id — leave the current state untouched
       }
 
+      if (target != null && collapsedByUserRef.current.has(target)) {
+        // The double click also made the section the active entry; a sub-item
+        // that becomes active, though, has to be visible, so it opens the
+        // section again. Only a new active entry does: the effect also runs
+        // when the host hands over new `groups`, and a section shut over its
+        // active sub-item stays shut then.
+        if (!parent || !hasActiveItemChanged) return;
+        collapsedByUserRef.current.delete(target);
+      }
+
       setExpandedIds((prev) => {
-        if (withExpandControl) {
-          // Mobile: only ensure the active section is open; never auto-collapse
-          // the sections the user opened manually.
+        if (withExpandControl || keepExpanded) {
+          // Only ensure the active section is open; never auto-collapse the
+          // sections that are open already.
           if (target == null || prev.has(target)) return prev;
           return new Set(prev).add(target);
         }
         // Desktop: the active section replaces whatever was expanded.
         return target ? new Set([target]) : new Set();
       });
-    }, [activeItemId, groups, withExpandControl]);
+    }, [activeItemId, groups, withExpandControl, keepExpanded]);
 
     // The rail's links show their hidden label as a tooltip, as its buttons do.
     const RailLink = useMemo(
@@ -410,6 +480,14 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
       // Mobile: the body click is navigation-only; the chevron owns expansion.
       if (withExpandControl) return;
       if (!iconOnly && item.children?.length) {
+        if (keepExpanded) {
+          collapsedByUserRef.current.delete(item.id);
+          // A click only opens: the sections open already stay as they are.
+          setExpandedIds((prev) =>
+            prev.has(item.id) ? prev : new Set(prev).add(item.id),
+          );
+          return;
+        }
         // Re-clicking the active section must not collapse it - neither when
         // the item itself is active, nor when the selection sits on one of its
         // sub-items (clicking the parent of the selected sub-item would
@@ -425,6 +503,16 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
             : new Set([item.id]),
         );
       }
+    };
+
+    const handleItemCollapse = (item: NavMenuItem) => {
+      collapsedByUserRef.current.add(item.id);
+      setExpandedIds((prev) => {
+        if (!prev.has(item.id)) return prev;
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
     };
 
     const handleToggleExpand = (item: NavMenuItem) => {
@@ -499,6 +587,7 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
 
     return (
       <nav
+        {...pickAriaProps(rest)}
         ref={ref}
         className={classNames(
           styles.root,
@@ -528,6 +617,11 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
                     onItemClick={handleItemClick}
                     onSubItemClick={handleSubItemClick}
                     onToggleExpand={handleToggleExpand}
+                    onItemCollapse={
+                      keepExpanded && !withExpandControl
+                        ? handleItemCollapse
+                        : undefined
+                    }
                     LinkRouter={LinkRouter}
                     RailLink={RailLink}
                   />
