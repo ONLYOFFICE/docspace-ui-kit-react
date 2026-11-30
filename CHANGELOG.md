@@ -446,7 +446,21 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   `role="button"` text needs to take the keyboard and say what it opens
 - **`RoomType`'s `isDisabled`** greys out any room type, marks it `aria-disabled` and stops its
   `onClick`, as `disabledFormRoom` and `disabledPublicRoom` do for their own types
-- `AiAgentProviders` takes `chatIntro`: what an empty chat shows above the suggestion chips in place of the default illustration and tagline (an AI project puts its logo, name and sources there).
+- `AiAgentProviders` takes `chatIntro`: what an empty chat shows above the suggestion chips in place of the default illustration and tagline (the host's own notice, such as the one of an agent whose model is unavailable).
+- **`NavMenu`'s `keepExpanded`** leaves the open sections open when another entry becomes
+  active or is clicked. A double click or double tap on an open section closes it, and so does
+  the arrow key that points to the start of the line; a click, an active sub-item or coming
+  back to the section opens it again. Without the prop the active section replaces the open one
+- **`RoomSelector`'s `getRoomIcon`** draws a room's row with the host's icon in place of the
+  room's own logo: its picture, cover and colour are left out. `undefined` keeps the logo. Pass
+  the same function on every render, as the selector reads its rooms again when it changes
+- **`AiAgentProviders`' `getContextRoomIcon`** hands such an icon to the composer's Skill sets
+  (`"skills"`) and Knowledge bases (`"knowledge"`) pickers, one for every row of the kind
+- **`AiAgentProviders`' `contextFolder`**: the room or folder the chat is open in, by name.
+  While the chat is open it is kept among the chat's data sources and follows the user from
+  place to place, beside the sources the user picks; `null` connects nothing and takes away what
+  was connected. Which source was connected this way is remembered for each conversation in the
+  browser's storage
 - `RoomsType.AiProjectRoom` (12), `FolderType.AiProjectRoom` (40) and `FolderType.AiProjects`
   (41) for the AI projects of the DocSpace client; `RoomLogo` and the room type title /
   description helpers know the new type (the AI room icon stands in until a dedicated one lands)

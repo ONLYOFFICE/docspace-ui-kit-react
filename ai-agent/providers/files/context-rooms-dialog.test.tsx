@@ -146,6 +146,32 @@ describe("ContextRoomsDialog", () => {
     expect(onSkillRoomsChange).not.toHaveBeenCalled();
   });
 
+  it("hands the selector one icon function while the host's function and the kind stay", () => {
+    // A new element on every call, as a host that builds the icon inline.
+    const getRoomIcon = vi.fn(() => <span />);
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <ContextRoomsDialog
+        kind="skills"
+        onClose={onClose}
+        getRoomIcon={getRoomIcon}
+      />,
+    );
+    const first = selector().getRoomIcon;
+    expect(first).toBeTypeOf("function");
+
+    rerender(
+      <ContextRoomsDialog
+        kind="skills"
+        onClose={onClose}
+        getRoomIcon={getRoomIcon}
+      />,
+    );
+
+    expect(selector().getRoomIcon).toBe(first);
+    expect(getRoomIcon).toHaveBeenCalledTimes(1);
+  });
+
   it("sends a room once however many times the pick lists it", () => {
     // A connected room ticked again came as the preselection and the row.
     render(<ContextRoomsDialog kind="skills" onClose={vi.fn()} />);
