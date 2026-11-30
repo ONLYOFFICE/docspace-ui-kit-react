@@ -174,6 +174,12 @@ const AiChatI18nIsolator = ({
 // and its PDF view, which a chat that opens no picture never needs.
 const ChatImageViewer = lazy(() => import("./image-viewer"));
 
+// Where `ContextFolderSync` keeps which data source of a conversation it
+// connected itself: the browser's storage the conversations' sources are
+// kept in. Not during SSR, which has no storage to read.
+const contextFolderStorage =
+  typeof window === "undefined" ? undefined : settingsAdapter;
+
 type AiAgentProvidersProps = {
   locale: string;
   theme?: string;
@@ -1489,7 +1495,11 @@ const AiAgentProviders = ({
                                     : []
                               }
                             >
-                              <ContextFolderProvider folder={contextFolder}>
+                              <ContextFolderProvider
+                                folder={contextFolder}
+                                storage={contextFolderStorage}
+                                scope={userId || undefined}
+                              >
                                 <ContextRoomWatcher />
                                 <AiChatStoresBridge />
                                 {getAgentRoomId ? null : <AgentRoomIdSync />}

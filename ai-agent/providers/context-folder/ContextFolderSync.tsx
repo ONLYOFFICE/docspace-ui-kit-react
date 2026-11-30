@@ -7,9 +7,9 @@ import { useStores } from "@onlyoffice/ai-chat";
 import { CONTEXT_ROOM_CLOUD } from "../context-room/ContextRoomSync";
 import {
   useContextFolder,
-  useSyncedContextFolder,
+  useSyncedContextFolders,
   type ContextFolder,
-  type SyncedContextFolder,
+  type SyncedContextFolders,
 } from "./index";
 
 type Source = {
@@ -30,10 +30,16 @@ type CloudsState = {
  * the place is the sync's own from then on. Sources the user picked are left
  * alone, and so is a list that is full: nothing is connected to it and
  * nothing of it is the sync's.
+ *
+ * Which source is the sync's own is told for the conversation the list
+ * belongs to (`threadId`, `""` for a new chat): the list of a conversation
+ * opened again holds the place that conversation was left in, not the place
+ * of the one before it.
  */
 export const syncContextFolder = (
   getClouds: () => CloudsState,
-  synced: SyncedContextFolder,
+  synced: SyncedContextFolders,
+  threadId: string,
   folder: ContextFolder | null,
 ) => {
   const find = (id: string) =>
@@ -41,10 +47,10 @@ export const syncContextFolder = (
       (item) => item.cloud === CONTEXT_ROOM_CLOUD && item.room.id === id,
     );
 
-  const own = synced.current;
+  const own = synced.get(threadId);
   if (own && own !== folder?.id) {
     if (find(own)) getClouds().deselectFolderContext(CONTEXT_ROOM_CLOUD, own);
-    synced.current = null;
+    synced.set(threadId, null);
   }
   if (!folder) return;
 
@@ -58,7 +64,7 @@ export const syncContextFolder = (
   ) {
     getClouds().addFolderContext(CONTEXT_ROOM_CLOUD, folder);
   }
-  synced.current = find(folder.id) ? folder.id : null;
+  synced.set(threadId, find(folder.id) ? folder.id : null);
 };
 
 /**
@@ -72,18 +78,24 @@ export const syncContextFolder = (
  * or a new one, whose sources replace the list. Between those a source the
  * user removed stays removed. A new chat that gets its id with its first
  * round is the same conversation (the thread store's draft epoch does not
- * move): nothing is connected then. The look after a move is put off to the
+ * move): nothing is connected then, and the provider hands the new chat's
+ * record over to it. The look after a move is put off to the
  * end of the task, as a preset clears the data sources right after it
  * starts its conversation.
  */
 const ContextFolderSync = () => {
   const folder = useContextFolder();
-  const synced = useSyncedContextFolder();
+  const synced = useSyncedContextFolders();
   const { useCloudsStore, useThreadsStore } = useStores();
 
   useEffect(() => {
     const sync = () =>
-      syncContextFolder(useCloudsStore.getState, synced, folder);
+      syncContextFolder(
+        useCloudsStore.getState,
+        synced,
+        useThreadsStore.getState().threadId,
+        folder,
+      );
     sync();
 
     let cancelled = false;

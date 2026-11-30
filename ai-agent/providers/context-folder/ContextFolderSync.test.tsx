@@ -240,6 +240,68 @@ describe("ContextFolderSync", () => {
     expect(ids()).toEqual(["9"]);
   });
 
+  it("takes away the place a conversation was left in when it is opened again in another place", async () => {
+    // Conversation t1, left in room 7.
+    threads.setState({ threadId: "t1" });
+    const view = render(tree(room("7")));
+
+    // A new chat, which starts with the sources connected, moves to room 9
+    // and gets its id.
+    act(() => threads.setState({ _draftEpoch: 1, threadId: "" }));
+    await flush();
+    view.rerender(tree(room("9")));
+    act(() => threads.setState({ threadId: "t2" }));
+    expect(ids()).toEqual(["9"]);
+
+    // The library puts t1's sources back: the room it was left in.
+    act(() => {
+      clouds.setState({
+        selectedFolderContexts: [
+          picked("3"),
+          { cloud: CLOUD, room: { id: "7", name: "Room 7", kind: "room" } },
+        ],
+      });
+      threads.setState({ _draftEpoch: 2, threadId: "t1" });
+    });
+    await flush();
+
+    expect(ids()).toEqual(["3", "9"]);
+  });
+
+  it("remembers the place it connected for a conversation over a page reload", () => {
+    const saved = new Map<string, string>();
+    const storage = {
+      get: (key: string) => saved.get(key) ?? null,
+      set: (key: string, value: string) => void saved.set(key, value),
+    };
+    threads.setState({ threadId: "t1" });
+    const first = render(
+      <ContextFolderProvider folder={room("7")} storage={storage} scope="u1">
+        <ContextFolderSync />
+      </ContextFolderProvider>,
+    );
+    first.unmount();
+
+    // The page is loaded again in room 9; t1 comes back with room 7.
+    render(
+      <ContextFolderProvider folder={room("9")} storage={storage} scope="u1">
+        <ContextFolderSync />
+      </ContextFolderProvider>,
+    );
+
+    expect(ids()).toEqual(["9"]);
+  });
+
+  it("hands the place of a new chat over to the conversation it becomes, with the chat closed too", () => {
+    const view = render(tree(room("7")));
+    view.rerender(tree(room("7"), false));
+    act(() => threads.setState({ threadId: "t1" }));
+
+    view.rerender(tree(room("9")));
+
+    expect(ids()).toEqual(["9"]);
+  });
+
   it("connects nothing to a full list and takes nothing of it away on leaving", () => {
     const full = Array.from({ length: LIMIT }, (_, index) =>
       picked(String(100 + index)),
