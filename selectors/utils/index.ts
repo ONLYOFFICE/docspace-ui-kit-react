@@ -32,6 +32,7 @@ export const convertRoomsToItems = (
   t?: (key: string, interpolation?: Record<string, string | number>) => string,
   isRoomDisabled?: (room: FolderDtoInteger) => boolean,
   getRoomDisabledText?: (room: FolderDtoInteger) => string | undefined,
+  getRoomIcon?: (room: FolderDtoInteger) => React.ReactElement | undefined,
 ): TSelectorItem[] => {
   const translate = t ?? getCommonTranslation;
   const items = rooms.map((room) => {
@@ -51,10 +52,18 @@ export const convertRoomsToItems = (
       private: isPrivate,
     } = room;
 
+    // An icon the host draws the room with stands in for the room's own
+    // logo: its picture, its cover and its colour are all left out, as the
+    // row draws a cover or a colour before an icon.
+    const hostIcon = getRoomIcon?.(room);
     const icon = logo?.medium || "";
-    const cover = logo?.cover;
+    const cover = hostIcon ? undefined : logo?.cover;
 
-    const iconProp = icon ? { icon } : { color: logo?.color as string };
+    const iconProp = hostIcon
+      ? { icon: hostIcon }
+      : icon
+        ? { icon }
+        : { color: logo?.color as string };
 
     const lifetimeTooltip = lifetime
       ? translate("Common:RoomFilesLifetime", {

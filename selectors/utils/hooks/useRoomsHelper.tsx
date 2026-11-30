@@ -68,6 +68,7 @@ const useRoomsHelper = ({
   setSelectedTreeNode,
   isRoomDisabled,
   getRoomDisabledText,
+  getRoomIcon,
 
   recentFolder,
   favoritesFolder,
@@ -284,6 +285,7 @@ const useRoomsHelper = ({
           t,
           isRoomDisabled,
           getRoomDisabledText,
+          getRoomIcon,
         ).filter((x) => (excludeItems ? !excludeItems.includes(x.id) : true));
 
         setHasNextPage(count === PAGE_COUNT);
@@ -438,6 +440,7 @@ const useRoomsHelper = ({
       withFavoritesTreeFolder,
       isRoomDisabled,
       getRoomDisabledText,
+      getRoomIcon,
       finishFullLoad,
     ],
   );
