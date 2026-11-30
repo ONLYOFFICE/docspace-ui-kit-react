@@ -1,6 +1,6 @@
 import React, { createRef } from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { NavMenu } from "./NavMenu";
@@ -372,6 +372,78 @@ describe("<NavMenu />", () => {
       rerender(
         <NavMenu groups={groups} activeItemId="favorites" keepExpanded />,
       );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("opens the closed section again when the user comes back to it", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      await user.dblClick(filesButton);
+      rerender(
+        <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
+      );
+
+      rerender(
+        <NavMenu groups={groups} activeItemId="ai-agents" keepExpanded />,
+      );
+      rerender(
+        <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("closes an open section on a double tap that says no double click", () => {
+      render(<NavMenu groups={groups} activeItemId="shared" keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      fireEvent.click(filesButton, { detail: 1 });
+      fireEvent.click(filesButton, { detail: 1 });
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("closes an open section from the keyboard with the arrow to the start of the line", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} activeItemId="shared" keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      filesButton.focus();
+
+      await user.keyboard("{ArrowLeft}");
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+
+      await user.keyboard("{Enter}");
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("keeps a section shut over its active sub-item when the host hands over new groups", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      filesButton.focus();
+      await user.keyboard("{ArrowLeft}");
+
+      // The same entries in a new array, as a host that recounts a badge.
+      rerender(
+        <NavMenu groups={[...groups]} activeItemId="shared" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("leaves the section open on two presses of Enter", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} activeItemId="shared" keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      filesButton.focus();
+
+      await user.keyboard("{Enter}{Enter}");
 
       expect(filesButton).toHaveAttribute("aria-expanded", "true");
     });

@@ -20,6 +20,9 @@ import styles from "./NavMenu.module.scss";
 // A click with a modifier on a link is the browser's: a new tab or window
 // (Ctrl/Cmd, Shift) or a download (Alt). The link does that on its own; the
 // entry's onClick, which acts in this tab, must stay out of it.
+/** Two clicks on an entry no further apart are a double click. */
+const DOUBLE_CLICK_MS = 500;
+
 const isNewContextClick = (e: React.MouseEvent) =>
   e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
 
@@ -172,6 +175,9 @@ const NavMenuItemWrapper = ({
   // Whether the section was open before the first click of a double click:
   // that click opens a closed section, and such a section is left open.
   const wasExpandedRef = useRef(false);
+  // When the click before was, to tell a double tap: a touch screen does not
+  // always say "double click".
+  const lastClickAtRef = useRef(0);
 
   const {
     animationPhase,
@@ -186,8 +192,15 @@ const NavMenuItemWrapper = ({
 
   const handleClick = (e: React.MouseEvent) => {
     if (isLink && isNewContextClick(e)) return;
-    if (e.detail <= 1) wasExpandedRef.current = isExpanded;
+    // A click of the keyboard (`detail` 0) is never the second of two.
+    const now = Date.now();
+    const isSecondClick =
+      e.detail !== 0 && now - lastClickAtRef.current < DOUBLE_CLICK_MS;
+    lastClickAtRef.current = e.detail === 0 || isSecondClick ? 0 : now;
+    if (!isSecondClick) wasExpandedRef.current = isExpanded;
     onItemClick(item, { isLink });
+    // After the click itself, which opens the section.
+    if (isSecondClick) handleDoubleClick?.();
     if (withAnimation) triggerAnimation();
   };
 
@@ -195,6 +208,19 @@ const NavMenuItemWrapper = ({
     onItemCollapse && hasChildren && !iconOnly
       ? () => {
           if (wasExpandedRef.current) onItemCollapse(item);
+        }
+      : undefined;
+
+  // The keyboard's way to close a section a click only opens: the arrow
+  // that points back to the start of the line, as in a tree.
+  const handleKeyDown =
+    onItemCollapse && hasChildren && !iconOnly
+      ? (e: React.KeyboardEvent<HTMLElement>) => {
+          if (!isExpanded) return;
+          const isRtl = getComputedStyle(e.currentTarget).direction === "rtl";
+          if (e.key !== (isRtl ? "ArrowRight" : "ArrowLeft")) return;
+          e.preventDefault();
+          onItemCollapse(item);
         }
       : undefined;
 
@@ -297,6 +323,7 @@ const NavMenuItemWrapper = ({
             aria-label={railLabel}
             onClick={handleClick}
             onDoubleClick={handleDoubleClick}
+            onKeyDown={handleKeyDown}
           >
             {content}
           </TooltipContainer>
@@ -384,6 +411,7 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
     // Sections shut by a double click (keepExpanded). The effect below does
     // not reopen one while the section itself is the active entry.
     const collapsedByUserRef = useRef<Set<string>>(new Set());
+    const previousActiveItemIdRef = useRef(activeItemId);
 
     // Keep the parent item expanded whenever the active item changes.
     // Needed when navigation happens outside the menu (URL change, page load).
@@ -405,10 +433,21 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
         else return; // unknown id — leave the current state untouched
       }
 
+      // A shut section stays shut only while it is the active entry: once the
+      // user has left it, coming back to it opens it as any navigation does.
+      const previousActiveItemId = previousActiveItemIdRef.current;
+      previousActiveItemIdRef.current = activeItemId;
+      const hasActiveItemChanged = previousActiveItemId !== activeItemId;
+      if (previousActiveItemId != null && hasActiveItemChanged)
+        collapsedByUserRef.current.delete(previousActiveItemId);
+
       if (target != null && collapsedByUserRef.current.has(target)) {
-        // The double click also made the section the active entry; an active
-        // sub-item, though, has to be visible, so it opens the section again.
-        if (!parent) return;
+        // The double click also made the section the active entry; a sub-item
+        // that becomes active, though, has to be visible, so it opens the
+        // section again. Only a new active entry does: the effect also runs
+        // when the host hands over new `groups`, and a section shut over its
+        // active sub-item stays shut then.
+        if (!parent || !hasActiveItemChanged) return;
         collapsedByUserRef.current.delete(target);
       }
 
