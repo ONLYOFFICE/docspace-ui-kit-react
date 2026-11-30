@@ -315,9 +315,9 @@ export function SidebarWithDialog() {
   active, or coming back to the section from another entry opens it again.
 - **A new `activeItemId` opens its section with `keepExpanded`.** The other sections stay open,
   a childless active item included.
-- **With `keepExpanded` each section also gets a chevron.** It opens and closes the section
-  without running `onClick`, for any section, active or not. It is for the pointer only: no tab
-  stop and hidden from screen readers, as the keyboard does the same on the item.
+- **With `keepExpanded` a hovered section shows a chevron in place of its icon.** It opens and
+  closes the section without running `onClick`. It is for the pointer only: no tab stop, hidden
+  from screen readers, and not drawn on a screen without hover.
 - **The keyboard closes an open section with an arrow key.** It is the arrow that points to the
   start of the line: Left, or Right in a right-to-left layout. Enter or Space opens it again.
 - **A section shut over its active sub-item stays shut until the active entry changes.** New

@@ -243,9 +243,9 @@
   pointer-events: none;
 }
 
-// Expand/collapse control sitting at the item's inline end. On mobile
-// (withExpandControl) it is sized as a comfortable touch target while the
-// chevron itself stays small; keepExpanded uses the compact one.
+// Expand/collapse control sitting at the item's inline end (withExpandControl),
+// sized as a comfortable touch target while the chevron itself stays small.
+// keepExpanded moves it to the inline start: see `.expandButtonLeading`.
 .expandButton {
   position: relative;
   z-index: 1;
@@ -267,11 +267,6 @@
   }
 }
 
-.expandButtonCompact {
-  width: 28px;
-  margin-inline-end: 4px;
-}
-
 .expandIcon {
   width: 12px;
   height: 12px;
@@ -289,8 +284,57 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+// keepExpanded: the chevron takes the place of the section's icon while the
+// row is hovered — pointing to the end of the line when the section is shut
+// and down when it is open, as in a tree. Without a hover (touch) it is not
+// drawn at all: a second tap on the section shuts it.
+.expandButtonLeading {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 4px;
+  width: 32px;
+  opacity: 0;
+  transition: opacity 0.15s ease-in-out;
+
   .expandIcon {
+    transform: none;
+  }
+
+  .expandIcon.expandIconExpanded {
+    transform: rotate(90deg);
+  }
+
+  :global([data-dir="rtl"]) & .expandIcon:not(.expandIconExpanded) {
+    transform: rotate(180deg);
+  }
+}
+
+.withLeadingExpand .itemIconWrapper {
+  transition: opacity 0.15s ease-in-out;
+}
+
+@media (hover: hover) {
+  .withLeadingExpand:hover {
+    .expandButtonLeading {
+      opacity: 1;
+    }
+
+    .itemIconWrapper {
+      opacity: 0;
+    }
+  }
+}
+
+@media (hover: none) {
+  .expandButtonLeading {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expandIcon,
+  .expandButtonLeading,
+  .withLeadingExpand .itemIconWrapper {
     transition: none;
   }
 }

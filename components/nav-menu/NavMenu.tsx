@@ -209,9 +209,10 @@ const NavMenuItemWrapper = ({
       : undefined;
 
   // Mobile: a separate chevron owns expand/collapse so the item body can stay
-  // navigation-only. keepExpanded shows it too, for the mouse: it opens and
-  // shuts a section without leaving the page, while the keyboard does the
-  // same on the item itself, so there it is no tab stop of its own.
+  // navigation-only. keepExpanded shows one too, for the mouse: in place of
+  // the section's icon while the row is hovered, it opens and shuts the
+  // section without leaving the page. The keyboard does the same on the item
+  // itself, so there it is no tab stop of its own.
   const showExpandControl =
     (withExpandControl || !!onItemCollapse) && hasChildren && !iconOnly;
   const isPointerOnlyControl = !withExpandControl;
@@ -261,7 +262,9 @@ const NavMenuItemWrapper = ({
     >
       <div
         ref={parentElementRef as React.RefObject<HTMLDivElement>}
-        className={styles.itemWrapper}
+        className={classNames(styles.itemWrapper, {
+          [styles.withLeadingExpand]: showExpandControl && isPointerOnlyControl,
+        })}
       >
         <div
           ref={animationElementRef}
@@ -333,7 +336,7 @@ const NavMenuItemWrapper = ({
           <button
             type="button"
             className={classNames(styles.expandButton, {
-              [styles.expandButtonCompact]: isPointerOnlyControl,
+              [styles.expandButtonLeading]: isPointerOnlyControl,
             })}
             data-testid={`nav-menu-expand-${item.id}`}
             tabIndex={isPointerOnlyControl ? -1 : undefined}
