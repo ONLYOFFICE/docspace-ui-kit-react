@@ -106,7 +106,12 @@ const ContextRoomsDialog: React.FC<ContextRoomsDialogProps> = ({
 
   // One icon for the whole list, and one function for as long as it is
   // the same icon: the selector reads the rooms again when it changes.
-  const kindIcon = getRoomIcon?.(kind);
+  // The host is asked only when its function or the kind changes, so an
+  // icon it builds anew on every call does not make a new function here.
+  const kindIcon = React.useMemo(
+    () => getRoomIcon?.(kind),
+    [getRoomIcon, kind],
+  );
   const getKindIcon = React.useMemo(
     () => (kindIcon ? () => kindIcon : undefined),
     [kindIcon],

@@ -437,6 +437,23 @@ describe("<NavMenu />", () => {
       expect(filesButton).toHaveAttribute("aria-expanded", "false");
     });
 
+    it("opens a shut section again when its sub-item becomes active after a gap with no active entry", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      filesButton.focus();
+      await user.keyboard("{ArrowLeft}");
+
+      // A page the menu has no entry for, and back.
+      rerender(<NavMenu groups={groups} keepExpanded />);
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+      rerender(<NavMenu groups={groups} activeItemId="shared" keepExpanded />);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
     it("leaves the section open on two presses of Enter", async () => {
       const user = userEvent.setup();
       render(<NavMenu groups={groups} activeItemId="shared" keepExpanded />);

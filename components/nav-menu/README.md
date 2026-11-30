@@ -312,7 +312,7 @@ export function SidebarWithDialog() {
   opens its section and leaves the others open, a childless active item included. A double click
   on a section that was open closes it, and it stays closed while the section itself is the active
   entry. Three things open it again: a click on it, one of its sub-items becoming active, and the
-  user coming back to it from another entry. A double click on a closed section opens it, as its
+  user coming back to it from another entry or from a page the menu has no entry for. A double click on a closed section opens it, as its
   first click does. The item's `onClick` runs for both clicks.
 - **A double tap closes a section too.** Two taps within half a second count as a double click
   where the browser reports none.

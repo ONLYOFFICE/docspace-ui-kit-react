@@ -4,7 +4,11 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 
-import { ContextFolderProvider, type ContextFolder } from "./index";
+import {
+  ContextFolderProvider,
+  createSyncedContextFolders,
+  type ContextFolder,
+} from "./index";
 
 type Room = { id: string; name: string; kind?: string };
 type Source = { cloud: string; room: Room };
@@ -325,5 +329,26 @@ describe("ContextFolderSync", () => {
     await flush();
 
     expect(ids()).toEqual([]);
+  });
+});
+
+describe("createSyncedContextFolders", () => {
+  it("keeps the record of a conversation in use when the oldest ones are dropped", () => {
+    const saved = new Map<string, string>();
+    const storage = {
+      get: (key: string) => saved.get(key) ?? null,
+      set: (key: string, value: string) => void saved.set(key, value),
+    };
+    const synced = createSyncedContextFolders(storage);
+    for (let i = 0; i < 200; i += 1) synced.set(`t${i}`, "7");
+
+    // The first conversation is opened again in the same place, then one
+    // more conversation takes the list past its limit.
+    synced.set("t0", "7");
+    synced.set("t200", "7");
+
+    const reloaded = createSyncedContextFolders(storage);
+    expect(reloaded.get("t0")).toBe("7");
+    expect(reloaded.get("t1")).toBeNull();
   });
 });

@@ -96,11 +96,13 @@ export const createSyncedContextFolders = (
 
   const set = (threadId: string, folderId: string | null) => {
     const map = read();
-    if ((map.get(threadId) ?? null) === folderId) return;
-    // Deleted first, so the record written last is the newest.
+    const isUnchanged = (map.get(threadId) ?? null) === folderId;
+    // Deleted first, so the record touched last is the newest - one set to
+    // the place it has already included, or a conversation in use would be
+    // dropped as the oldest. Only the storage is left alone then.
     map.delete(threadId);
     if (folderId !== null) map.set(threadId, folderId);
-    write();
+    if (!isUnchanged) write();
   };
 
   return {

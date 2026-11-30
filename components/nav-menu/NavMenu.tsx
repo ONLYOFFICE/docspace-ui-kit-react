@@ -199,7 +199,8 @@ const NavMenuItemWrapper = ({
     lastClickAtRef.current = e.detail === 0 || isSecondClick ? 0 : now;
     if (!isSecondClick) wasExpandedRef.current = isExpanded;
     onItemClick(item, { isLink });
-    // After the click itself, which opens the section.
+    // After the click itself, which opens the section. The only place a
+    // double click is told: the browser's own event would close it twice.
     if (isSecondClick) handleDoubleClick?.();
     if (withAnimation) triggerAnimation();
   };
@@ -322,7 +323,6 @@ const NavMenuItemWrapper = ({
             title={railLabel}
             aria-label={railLabel}
             onClick={handleClick}
-            onDoubleClick={handleDoubleClick}
             onKeyDown={handleKeyDown}
           >
             {content}
@@ -416,6 +416,16 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
     // Keep the parent item expanded whenever the active item changes.
     // Needed when navigation happens outside the menu (URL change, page load).
     useEffect(() => {
+      // A shut section stays shut only while it is the active entry: once the
+      // user has left it, coming back to it opens it as any navigation does.
+      // Noted before the early returns, as leaving for no entry at all, or for
+      // one the menu does not know, is leaving too.
+      const previousActiveItemId = previousActiveItemIdRef.current;
+      previousActiveItemIdRef.current = activeItemId;
+      const hasActiveItemChanged = previousActiveItemId !== activeItemId;
+      if (previousActiveItemId != null && hasActiveItemChanged)
+        collapsedByUserRef.current.delete(previousActiveItemId);
+
       if (!activeItemId) return;
       const allItems = groups.flatMap((g) => g.items);
       const parent = allItems.find((item) =>
@@ -432,14 +442,6 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
         else if (item) target = null;
         else return; // unknown id — leave the current state untouched
       }
-
-      // A shut section stays shut only while it is the active entry: once the
-      // user has left it, coming back to it opens it as any navigation does.
-      const previousActiveItemId = previousActiveItemIdRef.current;
-      previousActiveItemIdRef.current = activeItemId;
-      const hasActiveItemChanged = previousActiveItemId !== activeItemId;
-      if (previousActiveItemId != null && hasActiveItemChanged)
-        collapsedByUserRef.current.delete(previousActiveItemId);
 
       if (target != null && collapsedByUserRef.current.has(target)) {
         // The double click also made the section the active entry; a sub-item
