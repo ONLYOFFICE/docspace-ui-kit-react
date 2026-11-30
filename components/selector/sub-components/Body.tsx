@@ -152,7 +152,9 @@ const Body = ({
   const { withSelectAll } = React.use(SelectAllContext);
 
   const [bodyHeight, setBodyHeight] = React.useState(0);
-  const [isLandscape, setIsLandscape] = React.useState(isPhoneLandscape);
+  const [isLandscape, setIsLandscape] = React.useState(
+    () => typeof window !== "undefined" && isPhoneLandscape(),
+  );
   const [controlsCollapsed, setControlsCollapsed] = React.useState(false);
   const controlsRef = React.useRef<HTMLDivElement>(null);
   const [savedInputValue, setSavedInputValue] =
