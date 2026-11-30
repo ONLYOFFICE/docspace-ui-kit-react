@@ -243,8 +243,9 @@
   pointer-events: none;
 }
 
-// Mobile-only expand/collapse control sitting at the item's inline end. Sized
-// as a comfortable touch target while the chevron itself stays small.
+// Expand/collapse control sitting at the item's inline end. On mobile
+// (withExpandControl) it is sized as a comfortable touch target while the
+// chevron itself stays small; keepExpanded uses the compact one.
 .expandButton {
   position: relative;
   z-index: 1;
@@ -264,6 +265,11 @@
     outline: 2px solid var(--nav-menu-item-icon-active-color);
     outline-offset: -2px;
   }
+}
+
+.expandButtonCompact {
+  width: 28px;
+  margin-inline-end: 4px;
 }
 
 .expandIcon {

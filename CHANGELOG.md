@@ -8,6 +8,11 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Changed
 
+- **`NavMenu`'s `keepExpanded` closes a section on a second click, not a double click.** The
+  first click on a section runs its `onClick` and opens it; a click on the open section that is
+  the active entry closes it without running `onClick`. Each section also gets a chevron at the
+  end of the row that opens and closes it without navigating. The double click and double tap
+  no longer close a section
 - **A named element with no role of its own becomes a `group`.** A passed `aria-label` or
   `aria-labelledby` on a plain `<div>` was kept and never read. Now it adds `role="group"`, so
   the name is announced. This covers `Article`, `AsideHeader`, `Calendar`, `ColumnarInfoBar`,

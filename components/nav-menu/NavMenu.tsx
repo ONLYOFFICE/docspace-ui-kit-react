@@ -20,9 +20,6 @@ import styles from "./NavMenu.module.scss";
 // A click with a modifier on a link is the browser's: a new tab or window
 // (Ctrl/Cmd, Shift) or a download (Alt). The link does that on its own; the
 // entry's onClick, which acts in this tab, must stay out of it.
-/** Two clicks on an entry no further apart are a double click. */
-const DOUBLE_CLICK_MS = 500;
-
 const isNewContextClick = (e: React.MouseEvent) =>
   e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
 
@@ -172,13 +169,6 @@ const NavMenuItemWrapper = ({
   LinkRouter,
   RailLink,
 }: NavMenuItemWrapperProps) => {
-  // Whether the section was open before the first click of a double click:
-  // that click opens a closed section, and such a section is left open.
-  const wasExpandedRef = useRef(false);
-  // When the click before was, to tell a double tap: a touch screen does not
-  // always say "double click".
-  const lastClickAtRef = useRef(0);
-
   const {
     animationPhase,
     isAnimationReady,
@@ -190,27 +180,20 @@ const NavMenuItemWrapper = ({
 
   const isLink = !hasChildren && !!item.linkData && !!LinkRouter;
 
+  // keepExpanded: a click on the open section the user is on shuts it, and
+  // only shuts it — the page is already on screen.
+  const collapsesOnClick =
+    !!onItemCollapse && hasChildren && !iconOnly && isExpanded && isActive;
+
   const handleClick = (e: React.MouseEvent) => {
     if (isLink && isNewContextClick(e)) return;
-    // A click of the keyboard (`detail` 0) is never the second of two.
-    const now = Date.now();
-    const isSecondClick =
-      e.detail !== 0 && now - lastClickAtRef.current < DOUBLE_CLICK_MS;
-    lastClickAtRef.current = e.detail === 0 || isSecondClick ? 0 : now;
-    if (!isSecondClick) wasExpandedRef.current = isExpanded;
+    if (collapsesOnClick) {
+      onItemCollapse(item);
+      return;
+    }
     onItemClick(item, { isLink });
-    // After the click itself, which opens the section. The only place a
-    // double click is told: the browser's own event would close it twice.
-    if (isSecondClick) handleDoubleClick?.();
     if (withAnimation) triggerAnimation();
   };
-
-  const handleDoubleClick =
-    onItemCollapse && hasChildren && !iconOnly
-      ? () => {
-          if (wasExpandedRef.current) onItemCollapse(item);
-        }
-      : undefined;
 
   // The keyboard's way to close a section a click only opens: the arrow
   // that points back to the start of the line, as in a tree.
@@ -226,8 +209,12 @@ const NavMenuItemWrapper = ({
       : undefined;
 
   // Mobile: a separate chevron owns expand/collapse so the item body can stay
-  // navigation-only.
-  const showExpandControl = withExpandControl && hasChildren && !iconOnly;
+  // navigation-only. keepExpanded shows it too, for the mouse: it opens and
+  // shuts a section without leaving the page, while the keyboard does the
+  // same on the item itself, so there it is no tab stop of its own.
+  const showExpandControl =
+    (withExpandControl || !!onItemCollapse) && hasChildren && !iconOnly;
+  const isPointerOnlyControl = !withExpandControl;
 
   const useCollapsedBadge =
     hasChildren && !isExpanded && item.collapsedBadgeComponent != null;
@@ -345,9 +332,14 @@ const NavMenuItemWrapper = ({
         {showExpandControl && (
           <button
             type="button"
-            className={styles.expandButton}
-            aria-label={item.label}
-            aria-expanded={isExpanded}
+            className={classNames(styles.expandButton, {
+              [styles.expandButtonCompact]: isPointerOnlyControl,
+            })}
+            data-testid={`nav-menu-expand-${item.id}`}
+            tabIndex={isPointerOnlyControl ? -1 : undefined}
+            aria-hidden={isPointerOnlyControl || undefined}
+            aria-label={isPointerOnlyControl ? undefined : item.label}
+            aria-expanded={isPointerOnlyControl ? undefined : isExpanded}
             onClick={() => onToggleExpand(item)}
           >
             <ExpandArrowIcon
@@ -408,8 +400,9 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
       defaultExpandedId ? new Set([defaultExpandedId]) : new Set(),
     );
 
-    // Sections shut by a double click (keepExpanded). The effect below does
-    // not reopen one while the section itself is the active entry.
+    // Sections the user shut (a click on the open active section, its
+    // chevron, or the arrow key). The effect below does not reopen one while
+    // the section itself is the active entry.
     const collapsedByUserRef = useRef<Set<string>>(new Set());
     const previousActiveItemIdRef = useRef(activeItemId);
 
@@ -444,7 +437,7 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
       }
 
       if (target != null && collapsedByUserRef.current.has(target)) {
-        // The double click also made the section the active entry; a sub-item
+        // The section the user shut is the active entry itself; a sub-item
         // that becomes active, though, has to be visible, so it opens the
         // section again. Only a new active entry does: the effect also runs
         // when the host hands over new `groups`, and a section shut over its
@@ -482,7 +475,8 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
       if (!iconOnly && item.children?.length) {
         if (keepExpanded) {
           collapsedByUserRef.current.delete(item.id);
-          // A click only opens: the sections open already stay as they are.
+          // A click opens the section and leaves the others as they are. The
+          // open active section is shut by the item itself, before this.
           setExpandedIds((prev) =>
             prev.has(item.id) ? prev : new Set(prev).add(item.id),
           );
@@ -516,6 +510,15 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
     };
 
     const handleToggleExpand = (item: NavMenuItem) => {
+      // The active section shut by the chevron is noted as the user's own
+      // choice, so that new `groups` from the host do not open it again. Any
+      // other section is opened by navigation as usual.
+      const isActiveSection =
+        activeItemId === item.id ||
+        !!item.children?.some((sub) => sub.id === activeItemId);
+      if (expandedIds.has(item.id) && isActiveSection)
+        collapsedByUserRef.current.add(item.id);
+      else collapsedByUserRef.current.delete(item.id);
       setExpandedIds((prev) => {
         const next = new Set(prev);
         if (next.has(item.id)) next.delete(item.id);
