@@ -63,6 +63,7 @@ export const useFilesIntegration = ({
   entityId,
   onFilesAttached,
   onSkillRoomsChange,
+  getContextRoomIcon,
   roomsSectionAvailable = true,
 }: {
   entityId?: string;
@@ -76,6 +77,11 @@ export const useFilesIntegration = ({
     added: { id: string; name: string }[];
     removed: string[];
   }) => void;
+  // The icon the rows of the Skill sets or Knowledge bases picker are drawn
+  // with in place of the rooms' own logos.
+  getContextRoomIcon?: (
+    kind: ContextRoomsKind,
+  ) => React.ReactElement | undefined;
   // The Rooms section is on for the portal; with `false` the selectors do not
   // offer it (Bug 84833).
   roomsSectionAvailable?: boolean;
@@ -223,6 +229,7 @@ export const useFilesIntegration = ({
           kind={roomsPicker}
           onClose={closeRoomsPicker}
           onSkillRoomsChange={onSkillRoomsChange}
+          getRoomIcon={getContextRoomIcon}
         />
       ) : null}
       {folderPickerVisible ? (

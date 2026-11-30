@@ -263,6 +263,12 @@ const meta = {
         "Gives each section its own chevron and leaves the item body to navigation. Several sections may then be open at once.",
       table: { defaultValue: { summary: "false" } },
     },
+    keepExpanded: {
+      control: "boolean",
+      description:
+        "Leaves the open sections open when another entry becomes active. A second click on the active section shuts it, as does a chevron that never navigates. Without it the active section replaces the open one.",
+      table: { defaultValue: { summary: "false" } },
+    },
   },
   decorators: [
     (Story) => (
