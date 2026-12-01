@@ -298,15 +298,6 @@ export type TTopUpWalletData = {
   auto: boolean;
 };
 
-/**
- * The user's own choice of how documents open in a mobile browser, sent to that
- * user's other tabs and devices after it changes: 0 asks each time, 1 stays in
- * the browser, 2 opens the mobile app.
- */
-export type TChangeDeepLinkHandlingModeData = {
-  handlingMode: 0 | 1 | 2;
-};
-
 /** Balance left on the wallet when the backend decides it is running low. */
 export type TWalletLowBalanceData = {
   amount?: number;
@@ -355,9 +346,12 @@ export type TListenEventCallbackMap = {
     loginEventId: unknown;
     redirectUrl: string | null;
   }) => void;
-  [SocketEvents.ChangeDeepLinkHandlingMode]: (
-    data: TChangeDeepLinkHandlingModeData,
-  ) => void;
+  /**
+   * The user's own choice of how documents open in a mobile browser changed.
+   * Sent to all of that user's connections, without the mode: re-read it from
+   * `GET api/2.0/files/settings` (`deepLinkHandlingMode`).
+   */
+  [SocketEvents.ChangeDeepLinkHandlingMode]: () => void;
   [SocketEvents.ModifyFolder]: (data?: TOptSocket) => void;
   [SocketEvents.ModifyRoom]: (data: TOptSocket) => void;
   [SocketEvents.ModifyThreadFiles]: (data?: TModifyThreadFilesData) => void;
