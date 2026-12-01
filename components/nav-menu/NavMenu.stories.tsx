@@ -266,7 +266,7 @@ const meta = {
     keepExpanded: {
       control: "boolean",
       description:
-        "Leaves the open sections open when another entry becomes active or is clicked; a double click on an open section closes it. Without it the active section replaces the open one.",
+        "Leaves the open sections open when another entry becomes active. A second click on the active section shuts it, as does a chevron that never navigates. Without it the active section replaces the open one.",
       table: { defaultValue: { summary: "false" } },
     },
   },
