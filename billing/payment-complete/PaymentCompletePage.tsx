@@ -12,6 +12,8 @@ import { Loader, LoaderTypes } from "../../components/loader";
 import { useApi } from "../../providers/api";
 
 import {
+  ADMIN_WALLET,
+  ADMIN_WALLET_YEAR,
   AI_PAYWALL_START_AMOUNT,
   DOCS_CONNECT_PRODUCT,
   DOCS_CONNECT_DEVPACK_PRODUCT,
@@ -85,6 +87,7 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
     language,
     service,
     admins,
+    product,
     storage,
     storageQuantity,
     storageType,
@@ -104,6 +107,7 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
         language: "en",
         service: "",
         admins: "",
+        product: "",
         storage: "",
         storageQuantity: "",
         storageType: "",
@@ -129,6 +133,7 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
       language: urlParams.get("language") || "en",
       service: urlParams.get("service") || "",
       admins: urlParams.get("admins") || "",
+      product: urlParams.get("product") || "",
       storage: urlParams.get("storage") || "",
       storageQuantity: urlParams.get("storageQuantity") || "",
       storageType: urlParams.get("storageType") || "",
@@ -230,7 +235,7 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
         if (admins) {
           const adminsRes = await paymentApi.updateWalletPayment({
             walletQuantityRequestDto: {
-              quantity: { adminwallet: Number(admins) },
+              quantity: { [product || ADMIN_WALLET]: Number(admins) },
               productQuantityType: ProductQuantityType.Add,
             },
           });
@@ -366,6 +371,7 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
             admins={admins}
             storage={storage}
             price={price}
+            isYearTariff={product === ADMIN_WALLET_YEAR}
             docsConnectUsers={docsConnectUsers}
             formattedMonthlyPrice={formattedMonthlyPrice}
             docsConnectUrl={docsConnectUrl}

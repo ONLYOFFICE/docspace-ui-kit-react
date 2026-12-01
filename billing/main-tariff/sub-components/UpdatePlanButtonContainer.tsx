@@ -46,6 +46,7 @@ const UpdatePlanButtonContainer = ({
     getConfirmButtonLabel,
     executeWalletUpdate,
     resetTariffContainerToBasic,
+    tariffWalletProduct,
   } = store;
   const {
     maxCountManagersByQuota,
@@ -267,6 +268,7 @@ const UpdatePlanButtonContainer = ({
           minValue={topUpShortfall > 0 ? `${topUpShortfall}` : undefined}
           successParams={{
             admins: `${purchasedManagersCount}`,
+            product: tariffWalletProduct,
             storage: getConvertedSize(t, allowedStorageSizeByQuota),
             plan: isFreeTariff ? tariffPlanTitle : currentTariffPlanTitle,
             price: formatPaymentCurrency(totalPrice, 2),
