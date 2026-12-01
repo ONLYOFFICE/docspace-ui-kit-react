@@ -28,6 +28,7 @@ export enum SocketEvents {
   RestoreBackup = "restore-backup",
   StorageEncryption = "storage-encryption",
   LogoutSession = "s:logout-session",
+  ChangeDeepLinkHandlingMode = "s:change-deep-link-handling-mode",
   ModifyFolder = "s:modify-folder",
   ModifyThreadFiles = "s:modify-thread-files",
   ModifyRoom = "s:modify-room",
@@ -297,6 +298,15 @@ export type TTopUpWalletData = {
   auto: boolean;
 };
 
+/**
+ * The user's own choice of how documents open in a mobile browser, sent to that
+ * user's other tabs and devices after it changes: 0 asks each time, 1 stays in
+ * the browser, 2 opens the mobile app.
+ */
+export type TChangeDeepLinkHandlingModeData = {
+  handlingMode: 0 | 1 | 2;
+};
+
 /** Balance left on the wallet when the backend decides it is running low. */
 export type TWalletLowBalanceData = {
   amount?: number;
@@ -345,6 +355,9 @@ export type TListenEventCallbackMap = {
     loginEventId: unknown;
     redirectUrl: string | null;
   }) => void;
+  [SocketEvents.ChangeDeepLinkHandlingMode]: (
+    data: TChangeDeepLinkHandlingModeData,
+  ) => void;
   [SocketEvents.ModifyFolder]: (data?: TOptSocket) => void;
   [SocketEvents.ModifyRoom]: (data: TOptSocket) => void;
   [SocketEvents.ModifyThreadFiles]: (data?: TModifyThreadFilesData) => void;
