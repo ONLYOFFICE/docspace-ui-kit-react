@@ -11,6 +11,7 @@ import {
   type OnFilesAttached,
 } from "./attach-files";
 import { notifyAttachmentLimit } from "./notices";
+import { rememberDeviceUpload, removeDeviceUpload } from "./device-uploads";
 import type { AttachmentCap } from "./attachment-limit";
 import { reserveAttachmentChips } from "./limits";
 
@@ -56,6 +57,8 @@ export type UploadFilesToChatDeps = {
   // portal files; when absent they land in My documents.
   entityId?: string;
   foldersApi: TApiContext["foldersApi"];
+  // Removes an upload whose loading chip was dismissed while it uploaded.
+  filesApi: TApiContext["filesApi"];
   operationsApi: TApiContext["operationsApi"];
   filesSettingsApi: TApiContext["filesSettingsApi"];
   useAttachmentsStore: AttachmentsStore;
@@ -88,6 +91,7 @@ export const uploadFilesToChat = async (
   {
     entityId,
     foldersApi,
+    filesApi,
     operationsApi,
     filesSettingsApi,
     useAttachmentsStore,
@@ -243,6 +247,18 @@ export const uploadFilesToChat = async (
       if (created.id === undefined) {
         useAttachmentsStore.getState().failPendingAttachments([pendingId]);
         failed.push(file.name);
+        continue;
+      }
+
+      // The chat brought this file into the folder: once its attachment
+      // leaves the draft, the file goes too (see `device-uploads`). A chip
+      // dismissed while the file uploaded wants no attachment at all.
+      rememberDeviceUpload(created.id);
+      const stillWanted = useAttachmentsStore
+        .getState()
+        .pendingAttachments.some((pending) => pending.id === pendingId);
+      if (!stillWanted) {
+        await removeDeviceUpload(filesApi, created.id);
         continue;
       }
 

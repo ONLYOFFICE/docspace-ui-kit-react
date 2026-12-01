@@ -130,6 +130,7 @@ import {
 } from "./files/attachment-limit";
 import { CHAT_ATTACHMENT_LIMIT } from "./files/limits";
 import { uploadFilesToChat } from "./files/upload-files";
+import { removeDeviceUpload } from "./files/device-uploads";
 import { openAttachedFile } from "./files/open-file";
 import { CreatedDocumentsRenderer } from "./files/created-document-card";
 import {
@@ -732,7 +733,8 @@ const AiAgentProviders = ({
 }: AiAgentProvidersProps) => {
   const { t } = useTranslation("Common");
   const aiChatLocale = normalizeAiChatLocale(locale);
-  const { foldersApi, operationsApi, filesSettingsApi, aiApi } = useFilesApi();
+  const { foldersApi, filesApi, operationsApi, filesSettingsApi, aiApi } =
+    useFilesApi();
 
   const aiChatTranslations = useMemo(
     () => ({
@@ -1223,6 +1225,7 @@ const AiAgentProviders = ({
       uploadFilesToChat(files, {
         entityId: uploadFolderId,
         foldersApi,
+        filesApi,
         operationsApi,
         filesSettingsApi,
         useAttachmentsStore: stores.useAttachmentsStore,
@@ -1233,6 +1236,7 @@ const AiAgentProviders = ({
     [
       uploadFolderId,
       foldersApi,
+      filesApi,
       operationsApi,
       filesSettingsApi,
       stores,
@@ -1283,8 +1287,16 @@ const AiAgentProviders = ({
   );
 
   const ownCallbacks = useMemo<ChatCallbacks>(
-    () => analyzeModeCallbacks(aiChatStore),
-    [aiChatStore],
+    () => ({
+      ...analyzeModeCallbacks(aiChatStore),
+      // A file the chat uploaded from the device for the draft goes with its
+      // attachment (see `device-uploads`); a file picked from the portal is
+      // the user's and stays.
+      onDraftAttachmentRemoved: ({ entryId }) => {
+        void removeDeviceUpload(filesApi, entryId);
+      },
+    }),
+    [aiChatStore, filesApi],
   );
 
   const chatCallbacks = useMemo(
