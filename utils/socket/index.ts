@@ -65,7 +65,7 @@ export enum SocketEvents {
   ExternalDbSettings = "s:external-db-settings",
   ChangeWebPlugin = "s:change-web-plugin",
   ChangePersonalWebPlugin = "s:change-personal-web-plugin",
-  ChangePersonalWebPlugins = "s:change-personal-web-plugins",
+  ChangeMembersWebPlugin = "s:change-members-web-plugin",
   ChangeAiConfig = "s:change-ai-config",
   ChangeAiAccessSettings = "s:change-ai-access-settings",
   ChangeAppEnabled = "s:change-app-enabled",
@@ -295,7 +295,9 @@ export type TChangeAppEnabledData = {
   enabled: boolean;
 };
 
-export type TChangePersonalWebPluginsData = {
+export type TChangeMembersWebPluginData = {
+  userId: string;
+  webPluginName: string;
   enabled: boolean;
 };
 
@@ -439,8 +441,8 @@ export type TListenEventCallbackMap = {
   ) => void;
   [SocketEvents.ChangeWebPlugin]: (data: TChangeWebPluginData) => void;
   [SocketEvents.ChangePersonalWebPlugin]: (data: TChangeWebPluginData) => void;
-  [SocketEvents.ChangePersonalWebPlugins]: (
-    data: TChangePersonalWebPluginsData,
+  [SocketEvents.ChangeMembersWebPlugin]: (
+    data: TChangeMembersWebPluginData,
   ) => void;
   [SocketEvents.ChangeAiConfig]: () => void;
   [SocketEvents.ChangeAiAccessSettings]: () => void;

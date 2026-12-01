@@ -127,8 +127,8 @@ export type SectionBodyProps = {
   isIndexEditingMode?: boolean;
   /** Drops both the footer slot and the spacer under the body. */
   withoutFooter?: boolean;
-  /** Called when a drag leaves the body. */
-  onDragLeaveEmpty?: () => void;
+  /** Called when a drag leaves the body, with the drag event, whose `relatedTarget` says where the pointer went. */
+  onDragLeaveEmpty?: (e: React.DragEvent<HTMLElement>) => void;
   /** Called on every drag-over of the body, with a drag-active flag that is one render behind. */
   onDragOverEmpty?: (isDragActive: boolean) => void;
   /** Makes the body fill the section's height rather than its content's, for a chat-like page whose inner regions scroll instead. */

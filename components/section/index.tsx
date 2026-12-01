@@ -277,10 +277,13 @@ const Section = (props: SectionProps) => {
     [tracksFileDrag, onDragOverEmpty],
   );
 
-  const onBodyDragLeave = React.useCallback(() => {
-    setIsFileDragOver(false);
-    onDragLeaveEmpty?.();
-  }, [onDragLeaveEmpty]);
+  const onBodyDragLeave = React.useCallback(
+    (e: React.DragEvent<HTMLElement>) => {
+      setIsFileDragOver(false);
+      onDragLeaveEmpty?.(e);
+    },
+    [onDragLeaveEmpty],
+  );
 
   React.useEffect(() => {
     if (!isFileDragOver) return;

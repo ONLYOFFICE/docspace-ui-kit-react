@@ -145,6 +145,26 @@ describe("<Section />", () => {
       expect(screen.getByTestId("drag-probe")).toHaveTextContent("false");
     });
 
+    it("hands the drag event to onDragLeaveEmpty when the files leave the body", async () => {
+      const onDragLeaveEmpty = vi.fn();
+      renderDropSection({
+        dropPreviewLabel: "Plugins",
+        onDrop: vi.fn(),
+        onDragLeaveEmpty,
+      });
+      const file = new File(["zip"], "plugin.zip", { type: "application/zip" });
+
+      fireEvent.dragEnter(body(), fileDrag(file));
+      fireEvent.dragOver(body(), fileDrag(file));
+      fireEvent.dragLeave(body(), fileDrag(file));
+
+      await waitFor(() => expect(onDragLeaveEmpty).toHaveBeenCalled());
+      expect(onDragLeaveEmpty.mock.calls[0][0]).toHaveProperty(
+        "type",
+        "dragleave",
+      );
+    });
+
     it("reports nothing without a dropPreviewLabel", async () => {
       renderDropSection({ onDrop: vi.fn() });
       const file = new File(["zip"], "plugin.zip", { type: "application/zip" });
