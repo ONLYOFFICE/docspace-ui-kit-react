@@ -165,6 +165,19 @@ describe("<Section />", () => {
       );
     });
 
+    it("reports nothing for a drag that carries no files, such as a link dragged inside the page", () => {
+      renderDropSection({ dropPreviewLabel: "Plugins", onDrop: vi.fn() });
+      const linkDrag = {
+        dataTransfer: { files: [], items: [], types: ["text/uri-list"] },
+      };
+
+      fireEvent.dragEnter(body(), linkDrag);
+      fireEvent.dragOver(body(), linkDrag);
+
+      expect(screen.getByTestId("drag-probe")).toHaveTextContent("false");
+      expect(screen.queryByText("Drop to: Plugins")).toBeNull();
+    });
+
     it("reports nothing without a dropPreviewLabel", async () => {
       renderDropSection({ onDrop: vi.fn() });
       const file = new File(["zip"], "plugin.zip", { type: "application/zip" });
