@@ -291,11 +291,9 @@ const Section = (props: SectionProps) => {
     const stop = () => setIsFileDragOver(false);
 
     window.addEventListener("drop", stop, true);
-    window.addEventListener("dragend", stop, true);
 
     return () => {
       window.removeEventListener("drop", stop, true);
-      window.removeEventListener("dragend", stop, true);
     };
   }, [isFileDragOver]);
 

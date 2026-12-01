@@ -400,7 +400,7 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   personal web plugin, with the same `TChangeWebPluginData` as `ChangeWebPlugin`. A connection is put into the
   owner's room on its own; there is nothing to subscribe to.
 - **`SocketEvents.ChangeMembersWebPlugin` (`s:change-members-web-plugin`).** The portal sends it
-  to the `members-webplugins` room, which only the owner and DocSpace admins can join, whenever a
+  to the `members-webplugins` room, which only the owner and Full admins can join, whenever a
   member's personal web plugin is uploaded, switched, deleted or gets its settings saved, with
   `TChangeMembersWebPluginData` (`userId`, `webPluginName`, `enabled`). `enabled` is the state after
   the change, `false` after a deletion, so the event cannot tell a deletion from a switch-off: read the
