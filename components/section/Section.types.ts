@@ -306,6 +306,8 @@ export type SectionProps = React.AriaAttributes &
     clearDropPreviewLocation?: () => void;
     /** Its mere presence makes the progress button appear, even with no operations, so that a drag can show its drop preview. */
     startDropPreview?: () => void;
+    /** Turns the body into one drop target for files from the computer. While they are over it, the progress button shows "Drop to:" with this text and `Context` reports `isFileDragOver`. Needs `onDrop`. */
+    dropPreviewLabel?: string;
     // Plugin operations props
     /** Operations contributed by plugins, merged into the background operations of the progress button. */
     pluginOperations?: Operation[];

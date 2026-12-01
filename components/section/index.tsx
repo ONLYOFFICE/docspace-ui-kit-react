@@ -128,6 +128,7 @@ const Section = (props: SectionProps) => {
     clearDropPreviewLocation,
     dropTargetPreview,
     startDropPreview,
+    dropPreviewLabel,
     fullHeightBody,
 
     pluginOperations = [],
@@ -265,19 +266,51 @@ const Section = (props: SectionProps) => {
     };
   }, [onResize]);
 
+  const tracksFileDrag = !!dropPreviewLabel && !!onDrop;
+  const [isFileDragOver, setIsFileDragOver] = React.useState(false);
+
+  const onBodyDragOver = React.useCallback(
+    (isDragActive: boolean) => {
+      if (tracksFileDrag) setIsFileDragOver(true);
+      onDragOverEmpty?.(isDragActive);
+    },
+    [tracksFileDrag, onDragOverEmpty],
+  );
+
+  const onBodyDragLeave = React.useCallback(() => {
+    setIsFileDragOver(false);
+    onDragLeaveEmpty?.();
+  }, [onDragLeaveEmpty]);
+
+  React.useEffect(() => {
+    if (!isFileDragOver) return;
+
+    const stop = () => setIsFileDragOver(false);
+
+    window.addEventListener("drop", stop, true);
+    window.addEventListener("dragend", stop, true);
+
+    return () => {
+      window.removeEventListener("drop", stop, true);
+      window.removeEventListener("dragend", stop, true);
+    };
+  }, [isFileDragOver]);
+
   const providerValue = useMemo(
     () => ({
       sectionWidth: sectionSize.width,
       sectionHeight: sectionSize.height,
+      isFileDragOver,
     }),
-    [sectionSize.width, sectionSize.height],
+    [sectionSize.width, sectionSize.height, isFileDragOver],
   );
 
   const isShowOperationButton =
     secondaryActiveOperations?.length ||
     primaryOperationsArray?.length ||
     pluginOperations?.length ||
-    startDropPreview;
+    startDropPreview ||
+    tracksFileDrag;
 
   const isCompletedOperations = useMemo(() => {
     const hasMultipleOperations =
@@ -405,8 +438,8 @@ const Section = (props: SectionProps) => {
         {isSectionBodyAvailable ? (
           <SubSectionBody
             onDrop={onDrop}
-            onDragOverEmpty={onDragOverEmpty}
-            onDragLeaveEmpty={onDragLeaveEmpty}
+            onDragOverEmpty={onBodyDragOver}
+            onDragLeaveEmpty={onBodyDragLeave}
             withScroll={withBodyScroll}
             autoFocus={currentDeviceType === DeviceType.desktop}
             viewAs={viewAs}
@@ -478,8 +511,11 @@ const Section = (props: SectionProps) => {
             mainButtonVisible={mainButtonVisible}
             showCancelButton={showCancelButton}
             isInfoPanelVisible={isInfoVisible}
-            dropTargetFolderName={dropTargetPreview}
-            isDragging={dragging}
+            dropTargetFolderName={
+              dropTargetPreview ??
+              (isFileDragOver ? dropPreviewLabel : undefined)
+            }
+            isDragging={dragging || isFileDragOver}
           />
         ) : null}
       </SectionContainer>
