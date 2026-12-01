@@ -315,7 +315,7 @@ export function FilteredPage() {
   highlighted unless you draw it.
 - **`dropPreviewLabel` with `onDrop` makes the section track a drag of files from the computer
   itself.** While they are over the body, the progress button shows "Drop to:" with the label.
-  `Context` reports `isFileDragOver` until a drop, a `dragend` or leaving the body.
+  `Context` reports `isFileDragOver` until a drop or leaving the body.
 - **The section dims nothing during that drag.** The content reads `isFileDragOver` and dims what
   the drop does not go into. A table row is `display: contents`, so dim its cells, not the row.
 - **On a desktop the body takes focus and keeps it.** It focuses itself on mount and on every
