@@ -395,6 +395,20 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Added
 
+- **`SocketEvents.ChangePersonalWebPlugin` (`s:change-personal-web-plugin`).** The portal sends
+  it to the owner's own connections when they upload, switch, save the settings of or delete a
+  personal web plugin, with the same `TChangeWebPluginData` as `ChangeWebPlugin`. A connection is put into the
+  owner's room on its own; there is nothing to subscribe to.
+- **`SocketEvents.ChangeMembersWebPlugin` (`s:change-members-web-plugin`).** The portal sends it
+  to the `members-webplugins` room, which only the owner and Full admins can join, whenever a
+  member's personal web plugin is uploaded, switched, deleted or gets its settings saved, with
+  `TChangeMembersWebPluginData` (`userId`, `webPluginName`, `enabled`). `enabled` is the state after
+  the change, `false` after a deletion, so the event cannot tell a deletion from a switch-off: read the
+  members' list again on every event.
+- **`Section` takes files dropped on its body: `dropPreviewLabel`.** With it and `onDrop`, the
+  whole body is one drop target for files from the computer: while they are over it the progress
+  button shows "Drop to:" with the label, and `Context` reports `isFileDragOver`, so the content can
+  dim itself. `onDragLeaveEmpty` now receives the drag event, as `DragAndDrop` hands it on.
 - **`AsideHeader`'s `headerIcons` take a `label`**, the icon button's accessible name. `Aside` and
   `ModalDialog` pass it on
 - **`RoomIcon` takes `badgeLabel`**, the accessible name of a badge that `onBadgeClick` makes a
