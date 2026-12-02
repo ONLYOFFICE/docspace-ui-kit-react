@@ -35,7 +35,11 @@ import {
   buildScopedFolderUrl,
 } from "../../utils";
 
-import { getFilterParams, toSelectorFile } from "../FilesSelector.utils";
+import {
+  getFilterParams,
+  isCreateBlockedPath,
+  toSelectorFile,
+} from "../FilesSelector.utils";
 
 const useFilesHelper = ({
   setHasNextPage,
@@ -425,7 +429,13 @@ const useFilesHelper = ({
         if (firstLoadRef.current || startIndex === 0) {
           const { security } = current!;
 
-          if (withCreate && security?.Create) {
+          // Decided from this response's path rather than the selector state,
+          // which catches up a render later: the row would flash in, and
+          // rebuilding getFileList would load the folder a second time.
+          const withCreateItem =
+            withCreate && security?.Create && !isCreateBlockedPath(pathParts);
+
+          if (withCreateItem) {
             setTotal(total + 1);
             itemList.unshift({
               isCreateNewItem: true,
@@ -482,7 +492,7 @@ const useFilesHelper = ({
             if (specialItems.length) {
               itemList.unshift(...specialItems);
               specialItemsCountRef.current = specialItems.length;
-              const base = withCreate && security?.Create ? total + 1 : total;
+              const base = withCreateItem ? total + 1 : total;
               setTotal(base + specialItems.length);
             }
           }

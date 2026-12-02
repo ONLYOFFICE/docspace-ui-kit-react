@@ -1,6 +1,10 @@
-import { ApplyFilterOption, FilterType } from "@onlyoffice/docspace-api-sdk";
+import {
+  ApplyFilterOption,
+  FilterType,
+  FolderType,
+} from "@onlyoffice/docspace-api-sdk";
 import type { FileDtoInteger } from "@onlyoffice/docspace-api-sdk";
-import { FilesSelectorFilterTypes } from "../../enums";
+import { FilesSelectorFilterTypes, RoomsType } from "../../enums";
 import { TEMPLATE_GALLERY_FORMATS } from "../../constants";
 import type { TSelectorItem } from "../../components/selector";
 import { getTitleWithoutExtension } from "../../utils/getTitleWithoutExtension";
@@ -114,6 +118,22 @@ export const getFilterParams = (
 
   return result;
 };
+
+/** One entry of a folder's `pathParts`, with the fields the checks below read. */
+export type TPathPart = { folderType?: FolderType; roomType?: number };
+
+/**
+ * Whether the folder at the end of `path` takes no new folder: anything in a
+ * Knowledge or Result storage folder, a skill set or a knowledge base.
+ */
+export const isCreateBlockedPath = (path: TPathPart[] = []): boolean =>
+  path.some(
+    (part) =>
+      part.folderType === FolderType.Knowledge ||
+      part.folderType === FolderType.ResultStorage ||
+      part.roomType === RoomsType.InstructionsRoom ||
+      part.roomType === RoomsType.KnowledgeRoom,
+  );
 
 /** A file of the server's folder listing, as the host callbacks see it. */
 export const toSelectorFile = (file: FileDtoInteger): TFilesSelectorFile => ({

@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import type { FileDtoInteger } from "@onlyoffice/docspace-api-sdk";
+import { FolderType, type FileDtoInteger } from "@onlyoffice/docspace-api-sdk";
 
 import type { TSelectorItem } from "../../components/selector";
+import { RoomsType } from "../../enums";
 import { convertFilesToItems } from "../utils";
-import { applyResolvedTitles, toSelectorFile } from "./FilesSelector.utils";
+import {
+  applyResolvedTitles,
+  isCreateBlockedPath,
+  toSelectorFile,
+} from "./FilesSelector.utils";
 
 const encryptedDto = {
   id: 7,
@@ -102,5 +107,32 @@ describe("applyResolvedTitles", () => {
     const [resolved] = applyResolvedTitles([item], (file) => file.title);
 
     expect(resolved).toBe(item);
+  });
+});
+
+describe("isCreateBlockedPath", () => {
+  const rooms = { folderType: FolderType.VirtualRooms };
+
+  it("allows creation in an ordinary room and its folders", () => {
+    expect(
+      isCreateBlockedPath([rooms, { roomType: RoomsType.CustomRoom }]),
+    ).toBe(false);
+    expect(
+      isCreateBlockedPath([rooms, { roomType: RoomsType.CustomRoom }, {}]),
+    ).toBe(false);
+  });
+
+  it("allows creation when the path is unknown", () => {
+    expect(isCreateBlockedPath()).toBe(false);
+  });
+
+  it.each([
+    ["a Knowledge folder", { folderType: FolderType.Knowledge }],
+    ["a Result storage folder", { folderType: FolderType.ResultStorage }],
+    ["a skill set", { roomType: RoomsType.InstructionsRoom }],
+    ["a knowledge base", { roomType: RoomsType.KnowledgeRoom }],
+  ])("blocks creation in %s and the folders inside it", (_, part) => {
+    expect(isCreateBlockedPath([part])).toBe(true);
+    expect(isCreateBlockedPath([part, {}])).toBe(true);
   });
 });
