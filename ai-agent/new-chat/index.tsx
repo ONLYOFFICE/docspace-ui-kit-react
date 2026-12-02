@@ -46,7 +46,12 @@ const NewChat: React.FC<ChatProps> = observer(
     // On mobile/tablet the virtual keyboard covers the bottom of the layout
     // viewport, hiding the composer. Reserve the covered height inside the
     // chat pane so the composer (and the thread above it) stays visible.
-    const keyboardInset = useVirtualKeyboardInset(!isDesktop);
+    // The overlap is measured against the pane's own bottom edge: on iPhone
+    // the `innerHeight` formula came out as 0 under the keyboard (Bug 82722).
+    // The inset is padding inside the bounded border-box pane, so it never
+    // moves that edge.
+    const chatPanelRef = React.useRef<HTMLElement>(null);
+    const keyboardInset = useVirtualKeyboardInset(!isDesktop, chatPanelRef);
     const keyboardInsetStyle = keyboardInset
       ? { paddingBottom: keyboardInset }
       : undefined;
@@ -173,6 +178,7 @@ const NewChat: React.FC<ChatProps> = observer(
             className={classNames(styles.chatPanel, {
               [styles.analyzeMode]: isAnalyzeMode,
             })}
+            ref={chatPanelRef}
             style={keyboardInsetStyle}
           >
             {chatPanel}

@@ -112,4 +112,28 @@ describe("useVirtualKeyboardInset", () => {
     expect(scrollY).toBe(KEYBOARD_HEIGHT);
     expect(result.current).toBe(KEYBOARD_HEIGHT);
   });
+
+  it("measures the overlap against the target's bottom edge, not innerHeight", () => {
+    // Bug 82722 (iPhone): the layout viewport ends with the visual one, so the
+    // innerHeight formula gives 0, while the full-screen pane still reaches
+    // the bottom of the screen under the keyboard.
+    const pane = document.createElement("section");
+    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue({
+      bottom: INNER_HEIGHT,
+    } as DOMRect);
+    const target = { current: pane };
+    const { result } = renderHook(() => useVirtualKeyboardInset(true, target));
+
+    act(() => {
+      viewport.height = INNER_HEIGHT - KEYBOARD_HEIGHT;
+      Object.defineProperty(window, "innerHeight", {
+        value: INNER_HEIGHT - KEYBOARD_HEIGHT,
+        configurable: true,
+      });
+      viewport.dispatchEvent(new Event("resize"));
+      vi.runAllTimers();
+    });
+
+    expect(result.current).toBe(KEYBOARD_HEIGHT);
+  });
 });
