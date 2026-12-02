@@ -388,8 +388,9 @@ type AiAgentProvidersProps = {
    * The signed-in user's id. The chat remembers the skill sets, knowledge
    * bases and data sources connected to each conversation in the browser's
    * storage, and brings them back when the conversation is opened again,
-   * after a reload as well; the id keeps the records of the users of one
-   * browser profile apart. Without it one set of records serves them all.
+   * after a reload as well, and the order picked for the AI Models list;
+   * the id keeps the records of the users of one browser profile apart.
+   * Without it one set of records serves them all.
    */
   userId?: string;
   children: ReactNode;
@@ -1055,6 +1056,13 @@ const AiAgentProviders = ({
       // the thread storage has no field for them. Not during SSR, which
       // has no storage to read.
       threadSources:
+        typeof window === "undefined"
+          ? undefined
+          : { storage: settingsAdapter, scope: userId || undefined },
+      // The order picked for the AI Models list in Settings, kept the same
+      // way: in the browser's storage, per user. Without it the list opens
+      // newest first on every page load.
+      modelsSort:
         typeof window === "undefined"
           ? undefined
           : { storage: settingsAdapter, scope: userId || undefined },
