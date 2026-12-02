@@ -6,12 +6,15 @@ import { useImages, useTheme } from "@onlyoffice/ai-chat";
 import { ComboBox } from "../../../../components/combobox";
 import type { TOption } from "../../../../components/combobox/ComboBox.types";
 
+import styles from "./ComboBox.module.scss";
+
 const PLACEHOLDER_KEY = "__ai_chat_combobox_placeholder__";
 
 const ComboBoxOverride: React.FC<AiChatComboBoxProps> = (props) => {
   const {
     placeholder,
     value,
+    valuePrefix,
     className,
     isError,
     withoutBg,
@@ -68,10 +71,27 @@ const ComboBoxOverride: React.FC<AiChatComboBoxProps> = (props) => {
   );
 
   const selectedOption = React.useMemo<TOption>(() => {
-    const idx = items.findIndex((item) => item.text === value);
-    if (idx >= 0) return options[idx] ?? options[0];
-    return { key: PLACEHOLDER_KEY, label: placeholder ?? "" };
-  }, [items, value, options, placeholder]);
+    // The ticked item first: the button may name the pick shorter than its
+    // row does (the AI Models sort shows "Date added" for the row "Date
+    // added (newest first)"), so matching on the text alone found nothing
+    // and left the button blank.
+    const checkedIdx = items.findIndex((item) => item.checked);
+    const idx =
+      checkedIdx >= 0
+        ? checkedIdx
+        : items.findIndex((item) => item.text === value);
+    const picked = idx >= 0 ? options[idx] : undefined;
+    const text = value || (picked?.label ?? placeholder ?? "");
+    const label = valuePrefix ? (
+      <>
+        <span className={styles.valuePrefix}>{valuePrefix}</span>
+        {text}
+      </>
+    ) : (
+      text
+    );
+    return picked ? { ...picked, label } : { key: PLACEHOLDER_KEY, label };
+  }, [items, value, valuePrefix, options, placeholder]);
 
   const handleSelect = React.useCallback(
     (option: TOption) => {
@@ -95,6 +115,9 @@ const ComboBoxOverride: React.FC<AiChatComboBoxProps> = (props) => {
         isError ? `${className ?? ""} combo-box-error`.trim() : className
       }
       dataTestId={dataTestId}
+      // The button's label may differ from its row's (a caption, a shorter
+      // name), so the row is matched to it by key.
+      withLabel={false}
       scaled
       scaledOptions
       dropDownMaxHeight={400}
