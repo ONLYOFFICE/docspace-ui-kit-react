@@ -28,6 +28,7 @@ export enum SocketEvents {
   RestoreBackup = "restore-backup",
   StorageEncryption = "storage-encryption",
   LogoutSession = "s:logout-session",
+  ChangeDeepLinkHandlingMode = "s:change-deep-link-handling-mode",
   ModifyFolder = "s:modify-folder",
   ModifyThreadFiles = "s:modify-thread-files",
   ModifyRoom = "s:modify-room",
@@ -353,6 +354,12 @@ export type TListenEventCallbackMap = {
     loginEventId: unknown;
     redirectUrl: string | null;
   }) => void;
+  /**
+   * The user's own choice of how documents open in a mobile browser changed.
+   * Sent to all of that user's connections, without the mode: re-read it from
+   * `GET api/2.0/files/settings` (`deepLinkHandlingMode`).
+   */
+  [SocketEvents.ChangeDeepLinkHandlingMode]: () => void;
   [SocketEvents.ModifyFolder]: (data?: TOptSocket) => void;
   [SocketEvents.ModifyRoom]: (data: TOptSocket) => void;
   [SocketEvents.ModifyThreadFiles]: (data?: TModifyThreadFilesData) => void;
