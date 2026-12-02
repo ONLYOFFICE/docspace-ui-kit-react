@@ -217,6 +217,7 @@ const ContextFolderDialog: React.FC<ContextFolderDialogProps> = ({
       rootFolderType={FolderType.USER}
       disabledItems={[]}
       filterParam={FilterType.FoldersOnly}
+      withSubFolders={false}
       submitButtonLabel={t("Common:SelectAction", { defaultValue: "Select" })}
       cancelButtonLabel={t("Common:CancelButton", { defaultValue: "Cancel" })}
       descriptionText=""

@@ -156,6 +156,7 @@ const CopyToRoomDialog = ({
       rootFolderType={FolderType.USER}
       disabledItems={[]}
       filterParam={FilterType.FoldersOnly}
+      withSubFolders={false}
       submitButtonLabel={t("Common:CopyHere", { defaultValue: "Copy here" })}
       cancelButtonLabel={t("Common:CancelButton", { defaultValue: "Cancel" })}
       descriptionText=""
