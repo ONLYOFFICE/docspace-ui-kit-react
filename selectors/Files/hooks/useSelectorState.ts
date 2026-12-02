@@ -20,6 +20,7 @@ import {
   convertFilesToItems,
 } from "../../utils";
 import { SettingsContext } from "../../utils/contexts/Settings";
+import { RoomsType } from "../../../enums";
 
 type UseSelectorStateProps = Pick<
   FilesSelectorProps,
@@ -134,7 +135,9 @@ const useSelectorState = ({
     FileEntryDtoIntegerAllOfSecurity | undefined
   >(undefined);
   const [selectedTreeNode, setSelectedTreeNode] = React.useState(
-    {} as FolderDtoInteger & { path?: { folderType?: FolderType }[] },
+    {} as FolderDtoInteger & {
+      path?: { folderType?: FolderType; roomType?: number }[];
+    },
   );
   const [selectedFileInfo, setSelectedFileInfo] = React.useState<{
     id: number | string;
@@ -172,8 +175,16 @@ const useSelectorState = ({
     const isInsideResultStorageState = !!selectedTreeNode?.path?.find(
       (f) => f.folderType === FolderType.ResultStorage,
     );
+    const isInsideAiSourceRoom = !!selectedTreeNode?.path?.find(
+      (f) =>
+        f.roomType === RoomsType.InstructionsRoom ||
+        f.roomType === RoomsType.KnowledgeRoom,
+    );
     setWithCreateState(
-      withCreate && !isInsideKnowledgeState && !isInsideResultStorageState,
+      withCreate &&
+        !isInsideKnowledgeState &&
+        !isInsideResultStorageState &&
+        !isInsideAiSourceRoom,
     );
     setIsInsideKnowledge(isInsideKnowledgeState);
     setIsInsideResultStorage(isInsideResultStorageState);
