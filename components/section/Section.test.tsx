@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { screen, render, waitFor, fireEvent } from "@testing-library/react";
 
 import { DeviceType } from "../../enums";
+import { Context } from "../../utils/context";
 
 import Section from "./index";
 import SectionBody from "./sub-components/SectionBody";
@@ -87,6 +88,108 @@ describe("<Section />", () => {
     expect(screen.getByText("Footer Content")).toBeInTheDocument();
     expect(screen.getByText("Warning Content")).toBeInTheDocument();
     expect(screen.getByText("Submenu Content")).toBeInTheDocument();
+  });
+
+  describe("files from the computer dragged over the body", () => {
+    const DragProbe = () => {
+      const { isFileDragOver } = React.useContext(Context);
+
+      return <span data-testid="drag-probe">{String(!!isFileDragOver)}</span>;
+    };
+
+    const fileDrag = (file: File) => ({
+      dataTransfer: {
+        files: [file],
+        items: [{ kind: "file", type: file.type, getAsFile: () => file }],
+        types: ["Files"],
+      },
+    });
+
+    const renderDropSection = (props: Record<string, unknown>) =>
+      render(
+        <Section {...defaultProps} {...props}>
+          <SectionBody withScroll autoFocus={false} settingsStudio={false}>
+            <DragProbe />
+          </SectionBody>
+        </Section>,
+      );
+
+    const body = () => document.querySelector(".section-body") as HTMLElement;
+
+    it("tells the content and shows the drop preview while the files are over it", async () => {
+      renderDropSection({ dropPreviewLabel: "Plugins", onDrop: vi.fn() });
+      const file = new File(["zip"], "plugin.zip", { type: "application/zip" });
+
+      fireEvent.dragEnter(body(), fileDrag(file));
+      fireEvent.dragOver(body(), fileDrag(file));
+
+      await waitFor(() =>
+        expect(screen.getByTestId("drag-probe")).toHaveTextContent("true"),
+      );
+      expect(await screen.findByText("Drop to: Plugins")).toBeInTheDocument();
+    });
+
+    it("hands the dropped files to onDrop and stops reporting the drag", async () => {
+      const onDrop = vi.fn();
+      renderDropSection({ dropPreviewLabel: "Plugins", onDrop });
+      const file = new File(["zip"], "plugin.zip", { type: "application/zip" });
+
+      fireEvent.dragEnter(body(), fileDrag(file));
+      fireEvent.dragOver(body(), fileDrag(file));
+      await waitFor(() =>
+        expect(screen.getByTestId("drag-probe")).toHaveTextContent("true"),
+      );
+      fireEvent.drop(body(), fileDrag(file));
+
+      await waitFor(() => expect(onDrop).toHaveBeenCalledWith([file]));
+      expect(screen.getByTestId("drag-probe")).toHaveTextContent("false");
+    });
+
+    it("hands the drag event to onDragLeaveEmpty when the files leave the body", async () => {
+      const onDragLeaveEmpty = vi.fn();
+      renderDropSection({
+        dropPreviewLabel: "Plugins",
+        onDrop: vi.fn(),
+        onDragLeaveEmpty,
+      });
+      const file = new File(["zip"], "plugin.zip", { type: "application/zip" });
+
+      fireEvent.dragEnter(body(), fileDrag(file));
+      fireEvent.dragOver(body(), fileDrag(file));
+      fireEvent.dragLeave(body(), fileDrag(file));
+
+      await waitFor(() => expect(onDragLeaveEmpty).toHaveBeenCalled());
+      expect(onDragLeaveEmpty.mock.calls[0][0]).toHaveProperty(
+        "type",
+        "dragleave",
+      );
+    });
+
+    it("reports nothing for a drag that carries no files, such as a link dragged inside the page", () => {
+      renderDropSection({ dropPreviewLabel: "Plugins", onDrop: vi.fn() });
+      const linkDrag = {
+        dataTransfer: { files: [], items: [], types: ["text/uri-list"] },
+      };
+
+      fireEvent.dragEnter(body(), linkDrag);
+      fireEvent.dragOver(body(), linkDrag);
+
+      expect(screen.getByTestId("drag-probe")).toHaveTextContent("false");
+      expect(screen.queryByText("Drop to: Plugins")).toBeNull();
+    });
+
+    it("reports nothing without a dropPreviewLabel", async () => {
+      renderDropSection({ onDrop: vi.fn() });
+      const file = new File(["zip"], "plugin.zip", { type: "application/zip" });
+
+      fireEvent.dragEnter(body(), fileDrag(file));
+      fireEvent.dragOver(body(), fileDrag(file));
+
+      await waitFor(() =>
+        expect(screen.getByTestId("drag-probe")).toHaveTextContent("false"),
+      );
+      expect(screen.queryByText("Drop to: Plugins")).toBeNull();
+    });
   });
 
   describe("the width the floating corner moves clear of", () => {
