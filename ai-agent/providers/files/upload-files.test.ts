@@ -9,6 +9,13 @@ vi.mock("../../../components/toast", () => ({
   },
 }));
 
+vi.mock("@onlyoffice/ai-chat", () => ({
+  ATTACHMENT_PICK_FILTERS: [
+    { id: "documents", label: "Text documents", extensions: ["docx", "md"] },
+  ],
+  isSupportedImagePath: (path: string) => /\.(png|jpe?g)$/i.test(path),
+}));
+
 const mockAttachFilesToChat = vi.fn(async (..._args: unknown[]) => undefined);
 vi.mock("./attach-files", () => ({
   attachFilesToChat: (...args: unknown[]) => mockAttachFilesToChat(...args),
@@ -109,6 +116,35 @@ describe("uploadFilesToChat", () => {
     expect(mockToastError).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects a format the chat cannot read before uploading it and keeps the rest of the batch", async () => {
+    await uploadFilesToChat(
+      [makeFile("voice.ogg", "data", "audio/ogg"), makeFile("a.docx")],
+      makeDeps(),
+    );
+    expect(mockToastError).toHaveBeenCalledTimes(1);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "Unsupported file type: {{files}}",
+    );
+    expect(createUploadSessionInFolder).toHaveBeenCalledTimes(1);
+    expect(beginPendingAttachments).toHaveBeenCalledWith([
+      expect.objectContaining({ title: "a.docx" }),
+    ]);
+    const [, inputs] = mockAttachFilesToChat.mock.calls[0] as unknown[];
+    expect(inputs).toEqual([expect.objectContaining({ title: "a.docx" })]);
+  });
+
+  it("uploads an image dropped into the chat", async () => {
+    await uploadFilesToChat(
+      [makeFile("photo.PNG", "data", "image/png")],
+      makeDeps(),
+    );
+    expect(mockToastError).not.toHaveBeenCalled();
+    const [, inputs, imageIndices] = mockAttachFilesToChat.mock
+      .calls[0] as unknown[];
+    expect(inputs).toHaveLength(1);
+    expect(imageIndices).toEqual(new Set([0]));
+  });
+
   it("reserves chips up front and hands the leases to attachFilesToChat", async () => {
     await uploadFilesToChat(
       [makeFile("a.docx"), makeFile("b.docx")],
@@ -176,10 +212,7 @@ describe("uploadFilesToChat", () => {
     createUploadSessionInFolder.mockRejectedValueOnce(
       Object.assign(new Error("format"), { response: { status: 400 } }),
     );
-    await uploadFilesToChat(
-      [makeFile("a.mp4"), makeFile("b.docx")],
-      makeDeps(),
-    );
+    await uploadFilesToChat([makeFile("a.md"), makeFile("b.docx")], makeDeps());
     expect(insertFileToMyFromBody).toHaveBeenCalledTimes(1);
     // The second file still goes to the folder.
     expect(createUploadSessionInFolder).toHaveBeenCalledTimes(2);

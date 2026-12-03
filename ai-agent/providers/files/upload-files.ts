@@ -1,5 +1,9 @@
 import type { TFunction } from "i18next";
-import { useStores } from "@onlyoffice/ai-chat";
+import {
+  useStores,
+  ATTACHMENT_PICK_FILTERS,
+  isSupportedImagePath,
+} from "@onlyoffice/ai-chat";
 
 import type { TApiContext } from "../../../providers/api";
 import { toastr, type TData } from "../../../components/toast";
@@ -17,12 +21,13 @@ import { reserveAttachmentChips } from "./limits";
 
 type AttachmentsStore = ReturnType<typeof useStores>["useAttachmentsStore"];
 
-// Archives make no sense as chat attachments: the AI backend cannot extract
-// text from them, so they are rejected up front with the same "unsupported
-// file type" toast the uploader always showed. Extension-based on purpose —
-// browsers report unreliable (often empty) mime types for archives.
-const ARCHIVE_EXTENSION =
-  /\.(zip|rar|7z|tar|gz|tgz|bz2|tbz2?|xz|txz|zst|lz|lzma|cab|iso)$/i;
+const ATTACHMENT_EXTENSIONS = new Set(
+  ATTACHMENT_PICK_FILTERS.flatMap((filter) => filter.extensions),
+);
+
+const isSupportedAttachment = (file: File): boolean =>
+  ATTACHMENT_EXTENSIONS.has(file.name.split(".").pop()?.toLowerCase() ?? "") ||
+  isSupportedImagePath(file.name);
 
 // Mirrors the server-side default (SetupInfo.ChunkUploadSize); used only
 // when the portal files settings cannot be fetched.
@@ -76,15 +81,16 @@ export type UploadFilesToChatDeps = {
 };
 
 /**
- * Device upload = portal upload + regular DocSpace attach. Every file (any
- * type — DOCX/PDF/XLSX/images included) is first uploaded into the chat's
+ * Device upload = portal upload + regular DocSpace attach. Every supported
+ * file (DOCX/PDF/XLSX/images included) is first uploaded into the chat's
  * entity folder through a chunked upload session (the same flow the portal's
  * own uploader uses), then attached by its file id, so the AI backend works
  * with a stored portal file instead of a raw in-memory draft.
  *
  * Shared by the device picker (`<input onChange>`) and drag-and-drop, so both
- * routes behave identically. Archives are rejected up front; per-file failures
- * are collected and surfaced in a single toast without sinking the batch.
+ * routes behave identically. Unsupported formats are rejected up front;
+ * per-file failures are collected and surfaced in a single toast without
+ * sinking the batch.
  */
 export const uploadFilesToChat = async (
   allPicked: File[],
@@ -103,7 +109,7 @@ export const uploadFilesToChat = async (
   if (allPicked.length === 0) return;
 
   const unsupported = allPicked
-    .filter((f) => ARCHIVE_EXTENSION.test(f.name))
+    .filter((f) => !isSupportedAttachment(f))
     .map((f) => f.name);
   if (unsupported.length > 0) {
     toastr.error(
@@ -114,15 +120,15 @@ export const uploadFilesToChat = async (
     );
   }
 
-  const picked = allPicked.filter((f) => !ARCHIVE_EXTENSION.test(f.name));
+  const picked = allPicked.filter(isSupportedAttachment);
   if (picked.length === 0) return;
 
   // Loading chips first: the user sees the file names the instant the picker
   // closes, long before the chunked upload finishes. The reservation is also
   // the cap check — the store refuses anything past the attachment limit
   // (counting chips already in flight), so we never upload a file we would
-  // have to drop at attach. Archives were filtered above, so a rejected
-  // archive never flashes a chip. Ids stay aligned with `accepted` by
+  // have to drop at attach. Unsupported files were filtered above, so a
+  // rejected file never flashes a chip. Ids stay aligned with `accepted` by
   // slicing the files to the accepted count.
   // Images reserve `kind: "file"` on purpose: they settle through
   // `addAttachmentFile` and are re-keyed to images afterwards.
