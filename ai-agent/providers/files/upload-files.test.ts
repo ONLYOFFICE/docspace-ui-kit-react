@@ -9,13 +9,6 @@ vi.mock("../../../components/toast", () => ({
   },
 }));
 
-vi.mock("@onlyoffice/ai-chat", () => ({
-  ATTACHMENT_PICK_FILTERS: [
-    { id: "documents", label: "Text documents", extensions: ["docx", "md"] },
-  ],
-  isSupportedImagePath: (path: string) => /\.(png|jpe?g)$/i.test(path),
-}));
-
 const mockAttachFilesToChat = vi.fn(async (..._args: unknown[]) => undefined);
 vi.mock("./attach-files", () => ({
   attachFilesToChat: (...args: unknown[]) => mockAttachFilesToChat(...args),
@@ -74,7 +67,13 @@ const insertFileToMyFromBody = vi.fn(async (args: { title: string }) => ({
 }));
 const deleteFile = vi.fn(async () => ({ data: { response: [] } }));
 const getFilesSettings = vi.fn(async () => ({
-  data: { response: { chunkUploadSize: 1024 * 1024 } },
+  data: {
+    response: {
+      chunkUploadSize: 1024 * 1024,
+      extsFilesVectorized: [".docx", ".md", ".json"],
+      extsImage: [".png", ".heic"],
+    },
+  },
 }));
 
 const makeDeps = (): UploadFilesToChatDeps => {
@@ -143,6 +142,29 @@ describe("uploadFilesToChat", () => {
       .calls[0] as unknown[];
     expect(inputs).toHaveLength(1);
     expect(imageIndices).toEqual(new Set([0]));
+  });
+
+  it("accepts every format the portal lists for vectorization and as images", async () => {
+    await uploadFilesToChat(
+      [
+        makeFile("data.json", "{}", "application/json"),
+        makeFile("photo.heic", "data", "image/heic"),
+      ],
+      makeDeps(),
+    );
+    expect(mockToastError).not.toHaveBeenCalled();
+    const [, inputs] = mockAttachFilesToChat.mock.calls[0] as unknown[];
+    expect(inputs).toHaveLength(2);
+  });
+
+  it("leaves the format to the server when the files settings cannot be read", async () => {
+    getFilesSettings.mockRejectedValueOnce(new Error("offline"));
+    await uploadFilesToChat(
+      [makeFile("voice.ogg", "data", "audio/ogg")],
+      makeDeps(),
+    );
+    expect(createUploadSessionInFolder).toHaveBeenCalledTimes(1);
+    expect(mockToastError).not.toHaveBeenCalled();
   });
 
   it("reserves chips up front and hands the leases to attachFilesToChat", async () => {

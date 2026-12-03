@@ -1,9 +1,5 @@
 import type { TFunction } from "i18next";
-import {
-  useStores,
-  ATTACHMENT_PICK_FILTERS,
-  isSupportedImagePath,
-} from "@onlyoffice/ai-chat";
+import { useStores } from "@onlyoffice/ai-chat";
 
 import type { TApiContext } from "../../../providers/api";
 import { toastr, type TData } from "../../../components/toast";
@@ -21,13 +17,10 @@ import { reserveAttachmentChips } from "./limits";
 
 type AttachmentsStore = ReturnType<typeof useStores>["useAttachmentsStore"];
 
-const ATTACHMENT_EXTENSIONS = new Set(
-  ATTACHMENT_PICK_FILTERS.flatMap((filter) => filter.extensions),
-);
-
-const isSupportedAttachment = (file: File): boolean =>
-  ATTACHMENT_EXTENSIONS.has(file.name.split(".").pop()?.toLowerCase() ?? "") ||
-  isSupportedImagePath(file.name);
+const getExtension = (fileName: string): string => {
+  const dot = fileName.lastIndexOf(".");
+  return dot > 0 ? fileName.slice(dot).toLowerCase() : "";
+};
 
 // Mirrors the server-side default (SetupInfo.ChunkUploadSize); used only
 // when the portal files settings cannot be fetched.
@@ -108,6 +101,29 @@ export const uploadFilesToChat = async (
 ): Promise<void> => {
   if (allPicked.length === 0) return;
 
+  // The server rejects chunks above its configured limit, so the chunk size
+  // comes from the portal files settings.
+  let chunkSize = DEFAULT_CHUNK_UPLOAD_SIZE;
+  let supportedExtensions = new Set<string>();
+  try {
+    const settingsRes = await filesSettingsApi.getFilesSettings();
+    const settings = settingsRes.data.response;
+    chunkSize = settings?.chunkUploadSize ?? DEFAULT_CHUNK_UPLOAD_SIZE;
+    supportedExtensions = new Set(
+      [
+        ...(settings?.extsFilesVectorized ?? []),
+        ...(settings?.extsImage ?? []),
+      ].map((ext) => ext.toLowerCase()),
+    );
+  } catch {
+    // Keep the default; worst case an oversized chunk is rejected and the
+    // file is reported as failed.
+  }
+
+  const isSupportedAttachment = (file: File): boolean =>
+    supportedExtensions.size === 0 ||
+    supportedExtensions.has(getExtension(file.name));
+
   const unsupported = allPicked
     .filter((f) => !isSupportedAttachment(f))
     .map((f) => f.name);
@@ -123,11 +139,11 @@ export const uploadFilesToChat = async (
   const picked = allPicked.filter(isSupportedAttachment);
   if (picked.length === 0) return;
 
-  // Loading chips first: the user sees the file names the instant the picker
-  // closes, long before the chunked upload finishes. The reservation is also
-  // the cap check — the store refuses anything past the attachment limit
-  // (counting chips already in flight), so we never upload a file we would
-  // have to drop at attach. Unsupported files were filtered above, so a
+  // Loading chips first: the user sees the file names right after the files
+  // settings arrive, long before the chunked upload finishes. The reservation
+  // is also the cap check — the store refuses anything past the attachment
+  // limit (counting chips already in flight), so we never upload a file we
+  // would have to drop at attach. Unsupported files were filtered above, so a
   // rejected file never flashes a chip. Ids stay aligned with `accepted` by
   // slicing the files to the accepted count.
   // Images reserve `kind: "file"` on purpose: they settle through
@@ -157,18 +173,6 @@ export const uploadFilesToChat = async (
   // whole batch falls back to the My documents section (404 too: a scope
   // folder that disappeared mid-flight). A 400 sends that one file there.
   let targetFolderId = entityId ? Number(entityId) : undefined;
-
-  // The server rejects chunks above its configured limit, so the chunk size
-  // comes from the portal files settings.
-  let chunkSize = DEFAULT_CHUNK_UPLOAD_SIZE;
-  try {
-    const settingsRes = await filesSettingsApi.getFilesSettings();
-    chunkSize =
-      settingsRes.data.response?.chunkUploadSize ?? DEFAULT_CHUNK_UPLOAD_SIZE;
-  } catch {
-    // Keep the default; worst case an oversized chunk is rejected and the
-    // file is reported as failed.
-  }
 
   // Folder uploads go through the chunked upload session — the same flow the
   // portal's own uploader uses. The simpler `foldersApi.insertFile` cannot be
