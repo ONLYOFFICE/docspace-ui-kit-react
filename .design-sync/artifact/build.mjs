@@ -239,9 +239,10 @@ const assets = arg("assets")
 // Every asset group mirrors a folder of this repository (asset-groups.mjs),
 // and its uploads are made by hand (assets.mjs), so a refresh of a folder
 // leaves the record behind without anyone noticing: refuse to build until
-// every file on disk has an upload of the same size, and nothing is recorded
-// that is gone from disk. Sizes are compared with CRLF folded to LF, so a
-// checkout's line endings do not count as a change.
+// every file on disk has an upload of the same content (its sha256, or its
+// size for a record older than the hash), and nothing is recorded that is
+// gone from disk. Bytes are compared with CRLF folded to LF, so a checkout's
+// line endings do not count as a change.
 //
 // Logos are not checked yet: the artifact holds another revision of the three
 // logos (re-serialized, `></path>` for `/>`), and the check would refuse the
@@ -285,7 +286,13 @@ for (const [group, files] of Object.entries(assets)) {
           /[^A-Za-z0-9_./-]/g,
           (ch) => `~${ch.charCodeAt(0).toString(16).padStart(2, "0")}`,
         ),
-        { name: n, ...files[n] },
+        // The index's record shape; the hash stays in assets.json.
+        {
+          name: n,
+          blob: files[n].blob,
+          size: files[n].size,
+          type: files[n].type,
+        },
       ]),
     ),
   };

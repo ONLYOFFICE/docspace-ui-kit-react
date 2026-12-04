@@ -1,5 +1,5 @@
 // Keeps a record of one artifact's uploaded assets in step with the disk.
-// The record ({group: {name: {blob, size, type}}}) belongs to ONE artifact:
+// The record ({group: {name: {blob, size, type, sha256}}}) belongs to ONE artifact:
 // an upload's id resolves only in the artifact it was uploaded to, so every
 // artifact - ours is assets.json, another organization's gets a file of its
 // own - has its own record.
@@ -17,8 +17,9 @@
 //        A record that does not exist yet counts as empty, so a new artifact
 //        gets a plan for all of it.
 // record takes the ids the uploads returned, {"<group>/<name>": "<id>"},
-//        writes them into the record with the size and type taken from the
-//        disk (not from the upload result, which counts CRLF line endings),
+//        writes them into the record with the size, type and sha256 taken
+//        from the disk (not from the upload result, which counts CRLF line
+//        endings),
 //        and drops records whose file is gone. The record is created if
 //        missing.
 import fs from "node:fs";
@@ -84,6 +85,7 @@ if (mode === "plan") {
       blob,
       size: onDisk.size,
       type: TYPES[GROUPS[group].ext],
+      sha256: onDisk.sha256,
     };
     written++;
   }

@@ -39,6 +39,16 @@ not change.
   or `.storybook/` (`git log -1 --format=%ct -- <paths>` against the bundle's
   mtime) was built from other code: say so and ask whether to go on or to run
   `/design-sync` first.
+- With the client checkout present (`DOCSPACE_CLIENT_ROOT`, default the
+  `DocSpace/client` beside this repository),
+  `node .design-sync/sync-screenshots.mjs --check`. It exits 1 when a
+  screenshot here differs from the client's committed baseline, or the client
+  has one this checkout lacks. List them and offer to run
+  `pnpm sync-screenshots`, reread the rows of `docs/guides/screens.md` for the
+  changed pictures, and commit before publishing; going on publishes the old
+  pictures. It also warns when the client is not on `master` or a `release/*`
+  branch: pass that warning on, since a feature branch may show unshipped
+  screens. Without the checkout, say the screenshots were not checked.
 - `git status --short`. Uncommitted changes under `.design-sync/` or
   `docs/guides/` will be published as they are: list them and ask.
 

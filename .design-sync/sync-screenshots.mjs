@@ -9,6 +9,13 @@
 // checkout, not Docker:
 //
 //   pnpm sync-screenshots
+//   node .design-sync/sync-screenshots.mjs --check
+//
+// --check writes nothing: it lists what a sync would change and exits 1 when
+// anything would, so a publish can stop before it sends stale pictures. Either
+// way the script names the client's branch and warns when it is not master or
+// a release/* branch: a feature branch's baselines may show screens that never
+// shipped.
 //
 // 110-document-editor.png is the one picture no spec takes: the editor is
 // ONLYOFFICE Docs, which the client's tests replace with a stand-in. It stays
@@ -24,6 +31,7 @@
 // DOCSPACE_CLIENT_ROOT points at the client checkout. Like
 // scripts/copy-locales.js it is resolved from this script's folder, so the
 // default `../../DocSpace/client` is the client beside this repository.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,6 +56,7 @@ const sources = ["client", "login"].map((pkg) =>
     "design-reference",
   ),
 );
+const check = process.argv.includes("--check");
 const target = path.join(repo, ...GROUPS.Screenshots.dir.split("/"));
 
 const fail = (message) => {
@@ -59,6 +68,27 @@ if (!fs.existsSync(clientRoot))
   fail(
     `no DocSpace client at ${clientRoot}. Set DOCSPACE_CLIENT_ROOT to its checkout.`,
   );
+
+let branch = "";
+try {
+  branch = execFileSync(
+    "git",
+    ["-C", clientRoot, "rev-parse", "--abbrev-ref", "HEAD"],
+    {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    },
+  ).trim();
+} catch {
+  // Not a git checkout: say nothing about the branch.
+}
+if (branch) {
+  console.log(`Client checkout: ${clientRoot} (${branch})`);
+  if (branch !== "master" && !branch.startsWith("release/"))
+    console.warn(
+      `Warning: the client is on ${branch}, not master or release/*. Its baselines may show screens that never shipped.`,
+    );
+}
 
 // Name -> the file that holds it, from whichever package took it.
 const produced = new Map();
@@ -73,10 +103,12 @@ if (produced.size === 0)
     `no pictures in ${sources.join(" or ")}. Check out a client branch that has the design-reference baselines.`,
   );
 
-fs.mkdirSync(target, { recursive: true });
+if (!check) fs.mkdirSync(target, { recursive: true });
 // The group mirrors this folder, file for file (artifact/asset-groups.mjs).
 const known = new Set(
-  fs.readdirSync(target).filter((name) => name.endsWith(".png")),
+  fs.existsSync(target)
+    ? fs.readdirSync(target).filter((name) => name.endsWith(".png"))
+    : [],
 );
 
 const changed = [];
@@ -87,20 +119,26 @@ for (const [name, file] of [...produced].sort()) {
   if (!known.has(name)) added.push(name);
   else if (bytes.equals(fs.readFileSync(dest))) continue;
   else changed.push(name);
-  fs.writeFileSync(dest, bytes);
+  if (!check) fs.writeFileSync(dest, bytes);
 }
 
 const kept = [...known].filter((name) => !produced.has(name)).sort();
 const list = (names) => `:\n  ${names.join("\n  ")}`;
 
+const verb = check ? "differ from the client's baselines" : "changed";
 console.log(
-  `${changed.length} of ${known.size} screenshots changed${changed.length ? list(changed) : "."}`,
+  `${changed.length} of ${known.size} screenshots ${verb}${changed.length ? list(changed) : "."}`,
 );
 if (added.length)
   console.log(
-    `New, add a row for each to docs/guides/screens.md (${added.length})${list(added)}`,
+    `New${check ? " in the client" : ""}, add a row for each to docs/guides/screens.md (${added.length})${list(added)}`,
   );
 if (kept.length)
   console.log(
     `Kept as they were, the spec does not take them (${kept.length})${list(kept)}`,
   );
+
+if (check && (changed.length || added.length)) {
+  console.log("Run `pnpm sync-screenshots` to bring them over.");
+  process.exit(1);
+}
