@@ -177,6 +177,12 @@ screens (1440, 768, 375) are on the "Страница Форм" ("Forms page") c
 
 ## Menus
 
+- **A menu of actions is never a hand-built `DropDown` of `DropDownItem`s**,
+  though it looks the same. Rows, tiles, `Navigation` and `Article` draw
+  their own `ContextMenu` from `contextOptions` / `getContextModel` /
+  `getActions`; a lone three-dot button is `ContextMenuButton` with `getData`;
+  any other action menu is `ContextMenu` with `model`. `DropDown` is for
+  picking a value.
 - `ContextMenu` ~160px wide, white, radius 6px, soft shadow; items 36px with a
   16px icon + 13px semi-bold label; submenus open to the right with a chevron;
   separators between groups in this order: select/open/edit -> share / move /

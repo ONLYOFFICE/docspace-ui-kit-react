@@ -67,6 +67,11 @@ so RTL works. The font is Open Sans (shipped in `fonts/`).
 - `ComboBox` matches the selected option by label, not key.
 - Overlays render `position: fixed` and are closed by default: `ModalDialog`
   and `Aside` open with `visible`, `DropDown` with `open`.
+- **Never build a menu of actions from `DropDown` + `DropDownItem`.** Rows,
+  tiles, `Navigation` and `Article` draw their own menus; a lone three-dot
+  button is `ContextMenuButton`; any other action menu is `ContextMenu`, which
+  has no `open` prop and opens through its ref, `show(event)`. `DropDown` is
+  for picking a value. The README's "Known traps" has the full table.
 
 ## 4. Where the truth lives
 

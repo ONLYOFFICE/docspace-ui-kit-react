@@ -107,7 +107,23 @@ properties (`margin-inline-start`, `padding-block`) so RTL works.
   put it in a sized container.
 - `ComboBox` matches the selected option by label, not key.
 - Overlays render `position: fixed` and start closed: `ModalDialog` and
-  `Aside` open with `visible`, `DropDown` with `open`.
+  `Aside` open with `visible`, `DropDown` with `open`. `ContextMenu` has no
+  such prop: it opens through its ref, `show(event)`.
+- **Never build a menu of actions from `DropDown` + `DropDownItem`.** The
+  two look alike in a picture, so pick the component by what the menu does:
+
+  | The menu                                                             | Component                                                                         |
+  | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+  | actions of a table row, row or tile (three dots, right-click)        | `TableRow` / `Row` / tile with `contextOptions` + `getContextModel`: they draw it |
+  | actions of a folder or room header, the "+" button, the profile menu | `Navigation`, `Article` (`getActions`): they draw it                              |
+  | a lone three-dot button with a short flat list (a settings card)     | `ContextMenuButton` with `getData`: it draws its own list                         |
+  | any other menu of actions, submenus included                         | `ContextMenu` with `model`; `items` on an entry is a submenu                      |
+  | picking one value from a list                                        | `ComboBox`, `AccessRightSelect`, `LinkWithDropdown`                               |
+
+  A hand-assembled `DropDown` menu is a defect even when it looks right. It
+  has no submenus and no mobile sheet, and a developer rebuilding the design
+  takes the wrong component from it.
+
 - The kit targets React 19. On React 18 the bundle patches `use`,
   `useEffectEvent` and context providers itself; a `ref` passed as a plain
   prop to a function component is dropped there.
@@ -163,6 +179,15 @@ enumerable: false })`).
   clamp, underline). Name your own classes differently.
 - **Counters and "BETA" are `Badge`** (11px, weight 800): a hand-made pill
   with a guessed line height sets the digits below centre.
+- **An open `ContextMenu` on an artboard is opened from the logic class.**
+  Keep a ref to it and, once mounted, call
+  `ref.current.show(new MouseEvent("contextmenu", { clientX, clientY }))`
+  with the point it opens from: the three-dot button's lower corner, or the
+  pointer. Pass `containerRef` to align it under that button instead. Both
+  refs reach a DOM node (the handle carries `menuRef`), so give each the
+  non-enumerable `current` above. A click anywhere closes the menu, as in
+  the product. Do not swap
+  in a `DropDown` because it has an `open` prop.
 
 ## Screens
 
@@ -203,10 +228,11 @@ a dialog included - a simplified background is still read as the product.
 4. **Use the kit's component for every region it has one for**: `Article`
    for the left navigation, `Navigation` for a room or folder header,
    `FilterInput` for the search toolbar, `TableContainer` / `TableHeader` /
-   `TableRow` for lists, `Aside` + `Backdrop` for side panels, `ModalDialog`
-   for centred dialogs, `EmptyView` for empty states. Plain markup is for
-   layout glue and for the parts that are not kit components (the create
-   tiles above a file list). A hand-drawn look-alike of a kit component is a
+   `TableRow` for lists, the kit's menus for every menu of actions, never a
+   hand-built `DropDown` (see **Known traps**), `Aside` + `Backdrop` for
+   side panels, `ModalDialog` for centred dialogs, `EmptyView` for empty
+   states. Plain markup is for layout glue and for the parts that are not
+   kit components (the create tiles above a file list). A hand-drawn look-alike of a kit component is a
    defect, even when it looks close. Using the component is not enough:
    give it the props the product gives it. Take sizes, colours and variants
    from **Screens** and from the component's own README examples rather
