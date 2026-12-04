@@ -44,6 +44,18 @@ Read before every re-sync.
   Default `close` (its `play` clicks "Deutsch"; previews stay English),
   Without Translations `match`. Uploaded; the anchor here was refreshed from
   the uploaded `_ds_sync.json`.
+- Re-sync 2026-12-04 (converter from Claude Code 2.1.335, still `keyRecipe`
+  7; local build and grading only, nothing uploaded): 7 unchanged (the
+  error pages), 116 changed - the kit's sources moved a lot since the anchor
+  (`components/` and `locales/en` among them), so every one was re-graded
+  from fresh sheets. Result: 587 stories `match`, 41 `close`, 0 `mismatch`;
+  the closes follow the conventions below. Four owned previews changed to get
+  there (ImageEditor, OperationsProgressButton, new ErrorBoundary and
+  TranslationProvider - see Fixes). The anchor here was refreshed from that
+  run's `ds-bundle/_ds_sync.json`, which therefore vouches for a build the
+  artifact does not hold yet: it was not published, because this sync's
+  publish step is refused for anyone but the artifact's owner. The next
+  publish sends those 116 components.
 - Upload only what changed. On an anchored re-sync, write the shared files
   (bundle, CSS, styles, README, guidelines, fonts, `_vendor/`) and only the
   `components/` and `_preview/` files of the components the verdict lists in
@@ -166,9 +178,12 @@ eager: true })` is expanded to static imports (RoomLogoCoverDialog).
   (`.dropzoneWrapper` lacks `position: relative`), so in Storybook it centres
   on the page, outside the box. The preview cell is positioned and shows it in
   the box. Fix belongs in `components/dropzone/Dropzone.module.scss`.
-- ImageEditor: four stories `close` - the reference's image area is blank for
-  the SVG picture, the preview draws it. Cause on the reference side not
-  found.
+- ImageEditor: all `match` since 2026-12-04 (the reference now draws the SVG
+  picture). Its owned preview replays the upload through
+  `input[type="file"]`; it used `#customFileInput`, an id the component no
+  longer sets, and silently showed the URL picture with no zoom row. Owned
+  replays that select by id or class break this way when the component drops
+  the hook.
 - [GENERAL] Story imports of a COMPONENT's own `*.module.scss` (Card's
   `styles.connectedStatus`, Portal) got an empty map. Rollup drops unused keys
   from the shipped JS map, but the rules ship in `_ds_bundle.css`; the fork
@@ -187,14 +202,53 @@ eager: true })` is expanded to static imports (RoomLogoCoverDialog).
 - OperationsProgressButton and Toast: owned previews (fixed bottom-right
   button in a `minHeight` box; Toast clicks the story's first trigger after
   300ms). OperationsProgressButton Completed Operation is `close` - autoHide
-  slide-out caught mid-animation.
+  slide-out caught mid-animation. Since 2026-12-04 its "With cancel cross"
+  story is wrapped in `focusCancelOnMount` (focuses
+  `[data-testid="floating-button-close-icon"]` after 300ms): the cross shows
+  only on focus, which the story's `play` gives it.
+- Toast: compare may photograph the Default story before the owned
+  preview's 300ms click, so the sheet shows only the trigger. A capture at
+  500ms shows the toast identical to the reference; grade from that.
+- ErrorBoundary Default and TranslationProvider "Language switch": owned
+  previews since 2026-12-04 click once ~100ms after mount (`button`,
+  `input[value="de"]`), as the stories' `play` does, so the cards show the
+  fallback page and the German labels. This replaces the earlier
+  TranslationProvider `close` ("previews stay English").
+- RoomType "All room types" (nine rows, ~814px) and Calendar Locales run past
+  the 700px capture: `close`. A `viewport` override would make them match
+  (it re-grades the component).
+- FilterInput "Rooms listing" `close`: FilterBlock shows a rooms skeleton for
+  a fixed 500ms, and the capture fires before it ends. Its two filter-panel
+  stories are `close` too: the preview shows the panel open (the story's
+  OpenOnMount), the reference the closed bar after `play` applies it.
+- Aside closed stories: the off-screen panel's edge shows in the right 24px
+  of the single card (positioned against `.ds-single`) - `close`, inset
+  convention. RowContent "Right to left" `close` - fixed-LTR provider.
+- Full-viewport reference shots of animated loaders (AppLoader) need
+  `reducedMotion: 'reduce'` and `animations: 'disabled'`, as compare uses;
+  a plain screenshot catches the loader mid-cycle.
 - StatusMessage Toggle Visibility / Message Swap / Quick Change: end states
   reachable only through `play` - `close`.
 - Component defects found while grading (not preview faults):
   - Dropzone: `.dropzoneWrapper` lacks `position: relative` (above).
-  - RoomType: open-state border uses `var(--accent-main)` with no fallback
-    (`RoomType.module.scss` lines 153, 206) - currentColor without the portal
-    theme.
+  - RoomType: fixed by 2026-12-04 - the open-state border now falls back to
+    `--color-scheme-main-accent`, then `$light-blue-main`.
+  - ColumnarInfoBar: the close cross is invisible in every variant but
+    `page` (`.closeBtn` is 12px plus 16px padding and the svg does not
+    paint) - on both sides. Fix belongs in
+    `components/columnar-info-bar/ColumnarInfoBar.module.scss`.
+  - HelpButton "Word as the anchor": the story's `play` fails in the
+    reference build (it clicks before react-tooltip binds its listeners), so
+    the reference shows no tooltip; graded `match` on the owned preview.
+    Story fix belongs in `components/help-button/HelpButton.stories.tsx`.
+  - MainButton "Items with descriptions": in Storybook the menu stays at the
+    button's 210px (its Scrollbar goes `trackXVisible`) and the story's own
+    `play` assertion fails; the preview shows the 354px menu the story
+    describes. Graded `close`; look at components/context-menu and
+    components/scrollbar.
+  - RoomLogoCoverDialog "Room with a logo" (suspected): the selected icon cell
+    is blank - `var(--icon-hover-color)` is set by SelectIcon only when
+    `currentColorScheme` is passed. The cropped reference cannot confirm.
 - [GENERAL] A component `*.module.scss` with no shipped CSS (story-only:
   `Portal.module.scss`, which Portal.tsx never imports) or a Storybook
   helper's module (`.storybook/utils/RenameField.module.scss`, the tiles'
@@ -241,7 +295,10 @@ eager: true })` is expanded to static imports (RoomLogoCoverDialog).
   `lib/story-imports.mjs`. A converter update can change the stock module;
   diff the fork against the new stock copy and re-apply the `FORK
 (apps-ui-kit)` blocks. Any fork edit clears EVERY grade (global contract) -
-  budget a full re-grade.
+  budget a full re-grade. As of 2.1.335 the stock module has gained CSF
+  factories (`definePreview`) and a fuller storybook-API stub; the fork has
+  neither and was left as is (the repo uses no `definePreview`). Re-base it
+  the next time a full re-grade happens anyway.
 - The `.svg` MIME patch in `.ds-sync/storybook/http-serve.mjs` is lost on
   every re-stage of `.ds-sync/` (see above). Without it the reference shows
   broken images and ImageEditor / EmptyScreenContainer grade falsely.

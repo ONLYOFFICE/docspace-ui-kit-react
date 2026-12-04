@@ -61,9 +61,27 @@ function compose(S: any, key: string) {
 }
 
 export const Default = /* Default */ compose(S, "Default");
-export const UploadInProgress = /* Upload In Progress */ compose(
-  S,
-  "UploadInProgress",
+// OWNED: the story's play tabs from the circle to the cancel cross, which
+// only keyboard focus (or a real hover) reveals. Replay that focus once
+// after mount so the cross the story is named for is visible.
+function focusCancelOnMount(Story: () => any) {
+  return function FocusCancel() {
+    const ref = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => {
+      const t = window.setTimeout(() => {
+        const btn = ref.current?.querySelector<HTMLElement>(
+          '[data-testid="floating-button-close-icon"]',
+        );
+        btn?.focus();
+      }, 300);
+      return () => window.clearTimeout(t);
+    }, []);
+    return React.createElement("div", { ref }, React.createElement(Story));
+  };
+}
+
+export const UploadInProgress = /* Upload In Progress */ focusCancelOnMount(
+  compose(S, "UploadInProgress"),
 );
 export const WithAlert = /* With Alert */ compose(S, "WithAlert");
 export const CompletedOperation = /* Completed Operation */ compose(

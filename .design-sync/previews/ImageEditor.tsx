@@ -54,8 +54,9 @@ function compose(S: any, key: string) {
 }
 
 // OWNED: Default's play function ends by uploading the default user photo
-// through #customFileInput, which turns the URL source into a File and brings
+// through the hidden file input, which turns the URL source into a File and brings
 // the zoom row. Previews do not run play; replay that upload once after mount.
+// The input has no id any more; the story reaches it as input[type="file"].
 import DefaultUserPhotoUrl from "@ds-stories/assets/default_user_photo_size_82-82.png";
 
 function uploadOnMount(Story: any) {
@@ -65,7 +66,7 @@ function uploadOnMount(Story: any) {
       let cancelled = false;
       const t = setTimeout(async () => {
         const input = ref.current?.querySelector(
-          "#customFileInput",
+          'input[type="file"]',
         ) as HTMLInputElement | null;
         if (!input || cancelled) return;
         const blob = await (await fetch(DefaultUserPhotoUrl)).blob();
