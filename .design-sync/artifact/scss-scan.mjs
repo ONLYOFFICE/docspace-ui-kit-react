@@ -11,6 +11,7 @@
 //            true inside a `.dark` block.
 import fs from "node:fs";
 import path from "node:path";
+import { toPosix } from "../../scripts/lib/fs-ids.mjs";
 
 const COLORS = path.join("styles", "variables", "_colors.scss");
 // Every folder whose code ships in the package.
@@ -68,7 +69,7 @@ export function scanScss(repo) {
 
   const decls = [];
   for (const abs of files) {
-    const file = path.relative(repo, abs).split(path.sep).join("/");
+    const file = toPosix(path.relative(repo, abs));
     const text = stripComments(fs.readFileSync(abs, "utf8"));
     const local = readVars(text);
     const resolve = (raw) => {

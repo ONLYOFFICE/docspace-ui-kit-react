@@ -4,6 +4,7 @@
 // checkout alone. build.mjs, assets.mjs and export.mjs all read this table.
 import fs from "node:fs";
 import path from "node:path";
+import { toPosix } from "../../scripts/lib/fs-ids.mjs";
 
 export const GROUPS = {
   Logos: { dir: "assets/logo", ext: ".svg" },
@@ -33,7 +34,7 @@ export const listGroup = (repo, group) => {
       const full = path.join(d, e.name);
       if (e.isDirectory()) walk(full);
       else if (e.name.endsWith(ext))
-        out.set(path.relative(root, full).split(path.sep).join("/"), {
+        out.set(toPosix(path.relative(root, full)), {
           file: full,
           size: assetBytes(full).length,
         });

@@ -15,6 +15,7 @@
 // a third source; without it those styles count as not in code.
 import fs from "node:fs";
 import path from "node:path";
+import { toPosix } from "../../scripts/lib/fs-ids.mjs";
 
 import { SOURCE_DIRS } from "./scss-scan.mjs";
 import { buildTokens } from "./tokens.mjs";
@@ -116,7 +117,7 @@ for (const dir of [
   "assets",
 ])
   for (const abs of walk(dir)) {
-    const file = abs.split(path.sep).join("/");
+    const file = toPosix(abs);
     const text = fs.readFileSync(abs, "utf8");
     const record = (k, index) => {
       if (!k) return;
@@ -178,7 +179,7 @@ const SERVER_SCHEMES = path.join(
   "CustomColorThemesSettings.cs",
 );
 const serverColours = new Map(); // value key -> "scheme <name> accent|buttons"
-let serverSchemes = [];
+const serverSchemes = [];
 if (fs.existsSync(SERVER_SCHEMES)) {
   const cs = fs.readFileSync(SERVER_SCHEMES, "utf8");
   for (const m of cs.matchAll(

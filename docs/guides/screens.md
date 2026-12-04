@@ -156,7 +156,7 @@ hex values.
 ## Forms section (approved reference)
 
 The Forms page as approved on 25 November 2026 against production; the three
-screens (1440, 768, 375) are on the "Страница Форм" canvas.
+screens (1440, 768, 375) are on the "Страница Форм" ("Forms page") canvas.
 
 - Order: header, `QuickActions`, toolbar, groups row, space tiles (above).
 - **Space tile** (Room Thumbnail spec): height 104px (production draws 106px),

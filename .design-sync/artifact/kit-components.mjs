@@ -11,6 +11,7 @@
 // and is ["true", "false"] for a boolean.
 import fs from "node:fs";
 import path from "node:path";
+import { toPosix } from "../../scripts/lib/fs-ids.mjs";
 
 const pascal = (kebab) =>
   kebab.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
@@ -114,11 +115,7 @@ export function kitComponents(repo) {
     const hit =
       files.find((f) => path.basename(f) === `${c.name}.module.scss`) ??
       files.find((f) => path.basename(f) === `${c.name}.tsx`);
-    if (hit)
-      c.folder = path
-        .relative(repo, path.dirname(hit))
-        .split(path.sep)
-        .join("/");
+    if (hit) c.folder = toPosix(path.relative(repo, path.dirname(hit)));
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

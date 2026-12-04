@@ -63,7 +63,7 @@ if (R && !R.__dsContextAsProvider && !/^19\./.test(String(R.version))) {
       type.Provider &&
       type.Provider !== type &&
       props &&
-      Object.prototype.hasOwnProperty.call(props, "value")
+      Object.hasOwn(props, "value")
     ) {
       return createElement.call(this, type.Provider, ...rest);
     }

@@ -22,6 +22,7 @@
 // is not allowed to call.
 import fs from "node:fs";
 import path from "node:path";
+import { toPosix } from "../../scripts/lib/fs-ids.mjs";
 
 const argv = process.argv.slice(2);
 const input = argv.find((a) => !a.startsWith("--"));
@@ -99,7 +100,7 @@ const walk = (d) => {
     const p = path.join(d, e.name);
     if (e.isDirectory()) walk(p);
     else if (e.name.endsWith(".svg"))
-      svgs.push(path.relative(repo, p).split(path.sep).join("/"));
+      svgs.push(toPosix(path.relative(repo, p)));
   }
 };
 walk(path.join(repo, "assets"));

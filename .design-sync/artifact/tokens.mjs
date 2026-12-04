@@ -9,6 +9,7 @@
 // see the whole inventory, not just the part that became tokens.
 import fs from "node:fs";
 import path from "node:path";
+import { toPosix } from "../../scripts/lib/fs-ids.mjs";
 
 import { SOURCE_DIRS, scanScss } from "./scss-scan.mjs";
 
@@ -205,7 +206,7 @@ export function buildTokens(repo) {
   }
   for (const dir of [...SOURCE_DIRS, "providers", "hooks", "utils"])
     for (const abs of walkCode(path.join(repo, dir), /\.tsx?$/)) {
-      const file = path.relative(repo, abs).split(path.sep).join("/");
+      const file = toPosix(path.relative(repo, abs));
       if (file.startsWith("providers/theme/themes/")) continue;
       const text = fs.readFileSync(abs, "utf8");
       for (const m of text.matchAll(/globalColors\.([A-Za-z0-9]+)/g)) {
@@ -263,7 +264,7 @@ export function buildTokens(repo) {
     for (const abs of walkCode(path.join(repo, dir), /\.tsx?$/)) {
       const text = fs.readFileSync(abs, "utf8");
       if (/globalColors\.logoColors|logoColors=/.test(text))
-        coverReaders.push(path.relative(repo, abs).split(path.sep).join("/"));
+        coverReaders.push(toPosix(path.relative(repo, abs)));
     }
   const coverSrc = `${TS_COLORS_FILE}:${lineAt(tsText, tsCovers.index)} (logoColors), ${COLORS_FILE}:${lineAt(scssText, scssCovers.index)} ($logo-colors)`;
   covers.forEach((value, i) =>
@@ -451,7 +452,7 @@ export function buildTokens(repo) {
   const styleT = new Map();
   for (const dir of SOURCE_DIRS)
     for (const abs of walkCode(path.join(repo, dir), /\.tsx$/)) {
-      const file = path.relative(repo, abs).split(path.sep).join("/");
+      const file = toPosix(path.relative(repo, abs));
       const text = fs.readFileSync(abs, "utf8");
       for (const m of text.matchAll(/<(Text|Link)\b([^>]*?)\/?>/gs)) {
         const a = m[2];

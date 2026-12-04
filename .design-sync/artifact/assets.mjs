@@ -23,6 +23,7 @@
 //        missing.
 import fs from "node:fs";
 import path from "node:path";
+import { toPosix } from "../../scripts/lib/fs-ids.mjs";
 
 import { GROUPS, diffGroup, listGroup } from "./asset-groups.mjs";
 
@@ -51,10 +52,7 @@ if (mode === "plan") {
       plan.push({
         group,
         name,
-        file: path
-          .relative(REPO, d.onDisk.get(name).file)
-          .split(path.sep)
-          .join("/"),
+        file: toPosix(path.relative(REPO, d.onDisk.get(name).file)),
       });
     for (const name of d.gone) gone.push(`${group}/${name}`);
   }

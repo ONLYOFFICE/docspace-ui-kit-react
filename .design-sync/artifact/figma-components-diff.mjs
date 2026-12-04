@@ -59,7 +59,7 @@ export const SET_RULES = [
   ["Slider", /Color/, ["ColorPicker"]],
   ["Tabs", /Tabs/, ["Tabs"]],
   ["Tabs", /Item/, ["TabItem"]],
-  ["Tags", /Сhips|Room tags|Filter tags/, ["Tag"]],
+  ["Tags", /(?:C|\u0421)hips|Room tags|Filter tags/, ["Tag"]],
   ["Toast", /Toast/, ["Toast"]],
   ["Tooltip", /Tooltip/, ["Tooltip"]],
   ["Text Field", /States|Input|Placeholder|Type/, ["TextInput"]],
@@ -194,10 +194,10 @@ function optionInKit(prop, option, comps) {
   const p = norm(prop);
   const props = comps.flatMap((c) => c.props);
   if (p === "theme" && (o === "light" || o === "dark"))
-    return "тема приложения (ThemeProvider)";
+    return "app theme (ThemeProvider)";
   // Device=Desktop|Tablet|Mobile|Touchscreen: the component adapts itself.
   if (p === "device" && comps.some((c) => statesOf(c.folder).has("responsive")))
-    return "адаптивная вёрстка (сам компонент)";
+    return "responsive layout (the component itself)";
   // same-named prop with this value
   for (const k of props.filter((k) =>
     [p, `is${p}`, `has${p}`].includes(norm(k.name)),
@@ -235,7 +235,7 @@ function optionInKit(prop, option, comps) {
   const css = STATE_CSS[o];
   if (css && comps.some((c) => statesOf(c.folder).has(css)))
     return `CSS :${css}`;
-  if (NEUTRAL.has(o)) return "по умолчанию";
+  if (NEUTRAL.has(o)) return "default";
   if (
     (o === "true" || o === "on" || o === "yes") &&
     props.some((k) => norm(k.name).includes(p))
