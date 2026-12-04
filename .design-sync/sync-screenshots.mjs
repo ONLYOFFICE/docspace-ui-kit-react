@@ -1,16 +1,14 @@
 // Refreshes .design-sync/screenshots/ from a DocSpace client checkout.
 //
 // Two design-reference specs in the client checkout render the product's
-// screens on mocked data, one PNG per screen, under the names the
-// Screenshots asset group has always had: packages/client's for the portal,
-// packages/login's for the setup wizard and the sign-in page. This script
-// copies them over.
+// screens on mocked data and compare each with a committed baseline, named as
+// the Screenshots asset group has always named it: packages/client's for the
+// portal, packages/login's for the setup wizard and the sign-in page. They run
+// in the client's CI, so a screen that changes fails there until its baseline
+// is updated. This script copies the committed baselines over; it needs the
+// checkout, not Docker:
 //
-// Run by hand (`pnpm sync-screenshots`) after both specs have run, each in
-// its package's Docker image (from packages/client, then packages/login):
-//
-//   docker-compose run --rm -T -e DESIGN_REFERENCE=1 tests-local \
-//     pnpm exec playwright test __tests__/design-reference.spec.ts
+//   pnpm sync-screenshots
 //
 // 110-document-editor.png is the one picture no spec takes: the editor is
 // ONLYOFFICE Docs, which the client's tests replace with a stand-in. It stays
@@ -38,7 +36,15 @@ const clientRoot = path.resolve(
   process.env.DOCSPACE_CLIENT_ROOT || "../../DocSpace/client",
 );
 const sources = ["client", "login"].map((pkg) =>
-  path.join(clientRoot, "packages", pkg, "__tests__", "design-reference"),
+  path.join(
+    clientRoot,
+    "packages",
+    pkg,
+    "__tests__",
+    "screenshots",
+    "chromium",
+    "design-reference",
+  ),
 );
 const target = path.join(repo, ...GROUPS.Screenshots.dir.split("/"));
 
@@ -62,7 +68,7 @@ for (const dir of sources) {
 
 if (produced.size === 0)
   fail(
-    `no pictures in ${sources.join(" or ")}. Run the design-reference specs first (DESIGN_REFERENCE=1).`,
+    `no pictures in ${sources.join(" or ")}. Check out a client branch that has the design-reference baselines.`,
   );
 
 const assets = JSON.parse(
@@ -72,20 +78,25 @@ const known = new Set(Object.keys(assets.Screenshots ?? {}));
 
 fs.mkdirSync(target, { recursive: true });
 
-const copied = [];
+const changed = [];
 const unknown = [];
 for (const [name, file] of [...produced].sort()) {
   if (!known.has(name)) {
     unknown.push(name);
     continue;
   }
-  fs.copyFileSync(file, path.join(target, name));
-  copied.push(name);
+  const dest = path.join(target, name);
+  const bytes = fs.readFileSync(file);
+  if (fs.existsSync(dest) && bytes.equals(fs.readFileSync(dest))) continue;
+  fs.writeFileSync(dest, bytes);
+  changed.push(name);
 }
 
 const kept = [...known].filter((name) => !produced.has(name)).sort();
 
-console.log(`Copied ${copied.length} of ${known.size} screenshots.`);
+console.log(
+  `${changed.length} of ${known.size} screenshots changed${changed.length ? `:\n  ${changed.join("\n  ")}` : "."}`,
+);
 if (kept.length)
   console.log(
     `Kept as they were, the spec does not take them yet (${kept.length}):\n  ${kept.join("\n  ")}`,
