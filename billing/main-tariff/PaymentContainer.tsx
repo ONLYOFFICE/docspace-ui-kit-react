@@ -20,6 +20,7 @@ import BenefitsContainer from "./BenefitsContainer";
 import ContactContainer from "./ContactContainer";
 import WalletInfo from "../shared/top-up-balance/sub-components/WalletInfo";
 import SimpleTopUpDialog from "../shared/top-up-balance/SimpleTopUpDialogWrapper";
+import { useTopUpDialogVisible } from "../shared/top-up-balance/useTopUpDialogVisible";
 import StorageWarning from "../services/panels/additional-storage/StorageWarning";
 import UnlinkedCardBanner from "../shared/unlinked-card-banner";
 import styles from "./MainTariff.module.scss";
@@ -37,7 +38,7 @@ const PaymentContainer = observer(({ t }: { t: TTranslation }) => {
     formatWalletCurrency,
   } = store;
 
-  const [isTopUpVisible, setIsTopUpVisible] = useState(false);
+  const [isTopUpVisible, setIsTopUpVisible] = useTopUpDialogVisible();
   const [isCancelDowngradeLoading, setIsCancelDowngradeLoading] =
     useState(false);
 
@@ -57,6 +58,7 @@ const PaymentContainer = observer(({ t }: { t: TTranslation }) => {
     isPaymentDateValid,
     isGracePeriod,
     isNotPaidPeriod,
+    isGracePeriodUnrestricted,
     gracePeriodEndDate,
     delayDaysCount,
     paymentDate,
@@ -65,7 +67,7 @@ const PaymentContainer = observer(({ t }: { t: TTranslation }) => {
     nextTariffAdminsCount,
     fetchPortalTariff,
   } = store.tariff;
-  const { fetchBalance, showUnlinkedCardBanner } = store;
+  const { fetchBalance, showUnlinkedCardBanner, tariffWalletProduct } = store;
   const { tariffPlanTitle, planCost } = store.paymentQuotas;
 
   const startValue = planCost.value;
@@ -76,7 +78,7 @@ const PaymentContainer = observer(({ t }: { t: TTranslation }) => {
     try {
       const res = await paymentApi.updateWalletPayment({
         walletQuantityRequestDto: {
-          quantity: { adminwallet: null },
+          quantity: { [tariffWalletProduct]: null },
           productQuantityType: ProductQuantityType.Set,
         },
       });
@@ -104,7 +106,6 @@ const PaymentContainer = observer(({ t }: { t: TTranslation }) => {
     return (
       <HelpButton
         className="payment-tooltip"
-        offsetRight={0}
         iconNode={<HelpReactSvg />}
         tooltipContent={
           <>
@@ -202,23 +203,35 @@ const PaymentContainer = observer(({ t }: { t: TTranslation }) => {
   const planDescription = () => {
     if (isFreeTariff) return;
 
-    if (isGracePeriod)
+    if (isGracePeriod) {
+      const gracePeriodValues = {
+        fromDate: paymentDate,
+        byDate: gracePeriodEndDate,
+        delayDaysCount,
+        productName: getBrandName("ProductName"),
+      };
+      const gracePeriodComponents = {
+        1: <Text as="span" fontWeight={600} />,
+      };
+
       return (
         <Text fontSize="14px" lineHeight="16px">
-          <CommonTrans
-            i18nKey="GracePeriodActivatedNotice"
-            values={{
-              fromDate: paymentDate,
-              byDate: gracePeriodEndDate,
-              delayDaysCount,
-              productName: getBrandName("ProductName"),
-            }}
-            components={{
-              1: <Text as="span" fontWeight={600} />,
-            }}
-          />
+          {isGracePeriodUnrestricted ? (
+            <CommonTrans
+              i18nKey="GracePeriodAwaitingPaymentNotice"
+              values={gracePeriodValues}
+              components={gracePeriodComponents}
+            />
+          ) : (
+            <CommonTrans
+              i18nKey="GracePeriodActivatedNotice"
+              values={gracePeriodValues}
+              components={gracePeriodComponents}
+            />
+          )}
         </Text>
       );
+    }
 
     if (isPaidPeriod && isPaymentDateValid && !isNonProfit)
       return (
@@ -252,7 +265,6 @@ const PaymentContainer = observer(({ t }: { t: TTranslation }) => {
           &nbsp;
           <HelpButton
             className="payment-tooltip"
-            offsetRight={0}
             iconNode={<HelpReactSvg />}
             style={{ display: "inline-block", verticalAlign: "middle" }}
             tooltipContent={<Text>{t("RenewalChargeOrderTooltip")}</Text>}

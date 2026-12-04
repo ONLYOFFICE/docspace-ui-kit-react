@@ -26,6 +26,21 @@ const toSelectorId = (id: string): string | number =>
 type ContextRoomsDialogProps = {
   kind: ContextRoomsKind;
   onClose: () => void;
+  /**
+   * Hears what a pick of skills rooms connected and disconnected, for a
+   * host that saves them (an AI project); not called for an unchanged pick.
+   */
+  onSkillRoomsChange?: (change: {
+    added: { id: string; name: string }[];
+    removed: string[];
+  }) => void;
+  /**
+   * The icon every row of a kind is drawn with in place of the room's own
+   * logo, for a host that draws its Skill sets and Knowledge bases with one
+   * icon each; without it, or for a kind it answers nothing for, the rows
+   * keep the rooms' logos.
+   */
+  getRoomIcon?: (kind: ContextRoomsKind) => React.ReactElement | undefined;
 };
 
 /**
@@ -38,6 +53,8 @@ type ContextRoomsDialogProps = {
 const ContextRoomsDialog: React.FC<ContextRoomsDialogProps> = ({
   kind,
   onClose,
+  onSkillRoomsChange,
+  getRoomIcon,
 }) => {
   const { t } = useTranslation(["Common"]);
   const { useCloudsStore } = useStores();
@@ -72,10 +89,32 @@ const ContextRoomsDialog: React.FC<ContextRoomsDialogProps> = ({
         return [{ id, name: String(item.label ?? "") }];
       });
       if (isKnowledge) state.selectKnowledgeFolders(CONTEXT_ROOM_CLOUD, rooms);
-      else state.selectContextFolders(CONTEXT_ROOM_CLOUD, rooms);
+      else {
+        const before = state.selectedContextFolders
+          .filter((item) => item.cloud === CONTEXT_ROOM_CLOUD)
+          .map((item) => item.room.id);
+        state.selectContextFolders(CONTEXT_ROOM_CLOUD, rooms);
+        const added = rooms.filter((room) => !before.includes(room.id));
+        const removed = before.filter((id) => !seen.has(id));
+        if (added.length > 0 || removed.length > 0)
+          onSkillRoomsChange?.({ added, removed });
+      }
       onClose();
     },
-    [isKnowledge, onClose, useCloudsStore],
+    [isKnowledge, onClose, onSkillRoomsChange, useCloudsStore],
+  );
+
+  // One icon for the whole list, and one function for as long as it is
+  // the same icon: the selector reads the rooms again when it changes.
+  // The host is asked only when its function or the kind changes, so an
+  // icon it builds anew on every call does not make a new function here.
+  const kindIcon = React.useMemo(
+    () => getRoomIcon?.(kind),
+    [getRoomIcon, kind],
+  );
+  const getKindIcon = React.useMemo(
+    () => (kindIcon ? () => kindIcon : undefined),
+    [kindIcon],
   );
 
   return (
@@ -96,9 +135,7 @@ const ContextRoomsDialog: React.FC<ContextRoomsDialogProps> = ({
           ? t("Common:AIProjectKnowledgeRooms", {
               defaultValue: "Knowledge bases",
             })
-          : t("Common:InstructionsRooms", {
-              defaultValue: "Instructions rooms",
-            }),
+          : t("Common:SkillSets", { defaultValue: "Skill sets" }),
         onCloseClick: onClose,
         isCloseable: true,
       }}
@@ -109,6 +146,7 @@ const ContextRoomsDialog: React.FC<ContextRoomsDialogProps> = ({
       selectedItems={selectedItems}
       sortSelectedFirst
       onSubmit={onSubmit}
+      getRoomIcon={getKindIcon}
     />
   );
 };

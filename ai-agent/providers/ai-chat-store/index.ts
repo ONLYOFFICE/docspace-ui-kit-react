@@ -1,5 +1,12 @@
 export { default as AiChatStore } from "./AiChatStore";
 export type {
+  AiChatAgent,
+  AiChatAgentAction,
+  AiChatAgentPicker,
+  AiChatAgentPickerItem,
+  AiChatSourcesManager,
+  AiChatSourcesKind,
+  AiChatSkillRoomsChange,
   AiChatPresetRoom,
   AiChatContextFolder,
   AiChatPresetSettings,

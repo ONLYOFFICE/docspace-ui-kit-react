@@ -28,7 +28,9 @@ export enum SocketEvents {
   RestoreBackup = "restore-backup",
   StorageEncryption = "storage-encryption",
   LogoutSession = "s:logout-session",
+  ChangeDeepLinkHandlingMode = "s:change-deep-link-handling-mode",
   ModifyFolder = "s:modify-folder",
+  ModifyThreadFiles = "s:modify-thread-files",
   ModifyRoom = "s:modify-room",
   UpdateHistory = "s:update-history",
   RefreshFolder = "refresh-folder",
@@ -63,10 +65,13 @@ export enum SocketEvents {
   QuotaExceeded = "s:quota_exceeded",
   ExternalDbSettings = "s:external-db-settings",
   ChangeWebPlugin = "s:change-web-plugin",
+  ChangePersonalWebPlugin = "s:change-personal-web-plugin",
+  ChangeMembersWebPlugin = "s:change-members-web-plugin",
   ChangeAiConfig = "s:change-ai-config",
   ChangeAiAccessSettings = "s:change-ai-access-settings",
   ChangeAppEnabled = "s:change-app-enabled",
   TopUpWallet = "s:top-up-wallet",
+  ChangeTariff = "s:change-tariff",
   WalletLowBalance = "s:wallet-low-balance",
   ChangeServiceLimits = "s:change-service-limits",
   UpdateExternalShareSettings = "s:change-external-sharing-settings",
@@ -243,6 +248,21 @@ export type TOptSocket = {
 } & TOptQuota;
 
 /**
+ * A file saved to a conversation of an AI agent: an artifact of a reply or an
+ * attachment of a message. Sent to the conversation's author only, in the
+ * agent's room `DIR-{projectId}`, which carries the ids alone - the list
+ * named by `kind` is read again.
+ */
+export type TModifyThreadFilesData = {
+  cmd: "create";
+  /** The id of the saved file. */
+  id: number;
+  /** The id of the conversation, a GUID in the server's own case. */
+  threadId: string;
+  kind: "artifacts" | "attachments";
+};
+
+/**
  * Export chat event data type.
  */
 export type ExportChatEventData =
@@ -273,6 +293,12 @@ export type TChangeWebPluginData = {
 
 export type TChangeAppEnabledData = {
   id: string;
+  enabled: boolean;
+};
+
+export type TChangeMembersWebPluginData = {
+  userId: string;
+  webPluginName: string;
   enabled: boolean;
 };
 
@@ -328,8 +354,15 @@ export type TListenEventCallbackMap = {
     loginEventId: unknown;
     redirectUrl: string | null;
   }) => void;
+  /**
+   * The user's own choice of how documents open in a mobile browser changed.
+   * Sent to all of that user's connections, without the mode: re-read it from
+   * `GET api/2.0/files/settings` (`deepLinkHandlingMode`).
+   */
+  [SocketEvents.ChangeDeepLinkHandlingMode]: () => void;
   [SocketEvents.ModifyFolder]: (data?: TOptSocket) => void;
   [SocketEvents.ModifyRoom]: (data: TOptSocket) => void;
+  [SocketEvents.ModifyThreadFiles]: (data?: TModifyThreadFilesData) => void;
   [SocketEvents.UpdateHistory]: (data: {
     id: number | string;
     type: string;
@@ -414,10 +447,15 @@ export type TListenEventCallbackMap = {
     settings: Partial<Record<string, unknown>>,
   ) => void;
   [SocketEvents.ChangeWebPlugin]: (data: TChangeWebPluginData) => void;
+  [SocketEvents.ChangePersonalWebPlugin]: (data: TChangeWebPluginData) => void;
+  [SocketEvents.ChangeMembersWebPlugin]: (
+    data: TChangeMembersWebPluginData,
+  ) => void;
   [SocketEvents.ChangeAiConfig]: () => void;
   [SocketEvents.ChangeAiAccessSettings]: () => void;
   [SocketEvents.ChangeAppEnabled]: (data: TChangeAppEnabledData) => void;
   [SocketEvents.TopUpWallet]: (data: TTopUpWalletData) => void;
+  [SocketEvents.ChangeTariff]: () => void;
   [SocketEvents.WalletLowBalance]: (data: TWalletLowBalanceData) => void;
   [SocketEvents.ChangeServiceLimits]: (data: TChangeServiceLimitsData) => void;
   [SocketEvents.FormSuggestedQuestions]: (

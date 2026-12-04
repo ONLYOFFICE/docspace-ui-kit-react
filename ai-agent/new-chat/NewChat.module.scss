@@ -15,6 +15,13 @@
   --dropdown-item-padding-end-control: 12px;
 }
 
+// The analyzed form is named by AnalyzeBanner, not by a chip on the composer.
+// The widget offers no option to leave a file off the chip row, so the row is
+// hidden by the test id the widget gives it.
+.analyzeMode :global([data-testid="composer-attachments"]) {
+  display: none;
+}
+
 .chatPanel {
   container-name: chat-panel;
   container-type: inline-size;
@@ -107,6 +114,16 @@
       }
     }
 
+    // The reasoning depth after the model's name. The library draws it in
+    // the secondary text colour, which is the very colour the name is given
+    // above, and in the name's weight - so it read as part of the name. It
+    // is a setting of the model, not its name: regular weight, and the
+    // muted colour of a placeholder.
+    :global([data-testid="model-selector-value-suffix"]) {
+      font-weight: 400;
+      color: var(--text-tertiary);
+    }
+
     :global(.composer-input) {
       line-height: 22px;
       padding: 0px;
@@ -129,7 +146,13 @@
   // its markdown content with utility classes that also match [class*="--text-tertiary"],
   // and this rule would shrink the answer text. Excluding [data-role="assistant"]
   // descendants lets the lib's own styles apply untouched.
-  :global([class*="--text-tertiary"]:not([data-role="assistant"] *)) {
+  // Form fields are left out too: a field whose placeholder is tertiary
+  // (`placeholder:text-[var(--text-tertiary)]`, the clarifying-question
+  // "Other" input) matches the same substring, and the rule would override
+  // the size it takes from `--ask-user-question-input-font-size`.
+  :global(
+    [class*="--text-tertiary"]:not([data-role="assistant"] *, input, textarea)
+  ) {
     font-weight: 400;
     font-size: 10px;
     leading-trim: none;
@@ -384,11 +407,17 @@
   --aui-font-base: 13px;
 }
 
+// The icons of the chat's menus take the colour of the menu's text. A row in
+// the link tone ("Manage sources...") is left out: the library paints its
+// icon with the link colour, as the row's label, and writes that colour as
+// the shape's own fill or stroke, which a rule here would override.
+$link-paint: "var(--drop-down-menu-item-link-color";
+
 :global(.dropdown-menu-item) {
-  svg path[stroke]:not([stroke="none"]) {
+  svg path[stroke]:not([stroke="none"]):not([stroke^="#{$link-paint}"]) {
     stroke: var(--context-menu-header-text-color);
   }
-  svg path[fill]:not([fill="none"]) {
+  svg path[fill]:not([fill="none"]):not([fill^="#{$link-paint}"]) {
     fill: var(--context-menu-header-text-color);
   }
 

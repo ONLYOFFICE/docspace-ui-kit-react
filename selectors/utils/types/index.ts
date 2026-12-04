@@ -69,6 +69,7 @@ export type UseRoomsHelperProps = TUseInputItemHelper & {
   >;
   setSelectedTreeNode?: React.Dispatch<React.SetStateAction<FolderDtoInteger>>;
   isRoomDisabled?: (room: FolderDtoInteger) => boolean;
+  getRoomIcon?: (room: FolderDtoInteger) => React.ReactElement | undefined;
   /** The hint shown on a disabled room (`disabledText`); read for every room, used for the disabled ones. */
   getRoomDisabledText?: (room: FolderDtoInteger) => string | undefined;
   recentFolder?: FolderDtoInteger | null;
@@ -118,4 +119,5 @@ export type UseSocketHelperProps = {
   filterParam?: string | number;
   disableBySecurity?: string;
   isRoomDisabled?: (room: FolderDtoInteger) => boolean;
+  getRoomIcon?: (room: FolderDtoInteger) => React.ReactElement | undefined;
 };

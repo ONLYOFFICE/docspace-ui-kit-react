@@ -15,6 +15,7 @@ import { HelpButton } from "../help-button";
 import { Backdrop } from "../backdrop";
 import { Text } from "../text";
 import { useCommonTranslation } from "../../utils";
+import { pickAriaProps } from "../../utils/aria-props";
 
 import PreviewButton from "./PreviewButton";
 import ProgressList from "./ProgressList";
@@ -64,8 +65,10 @@ const OperationsProgressButton: React.FC<OperationsProgressProps> = ({
   dropTargetFolderName,
   isDragging,
   clearDropPreviewLocation,
+  ...rest
 }) => {
   const t = useCommonTranslation();
+  const aria = pickAriaProps(rest);
   const [isOpenDropdown, setIsOpenDropdown] = useState<boolean>(false);
   const [isHideTooltip, setIsHideTooltip] = useState<boolean>(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -278,6 +281,15 @@ const OperationsProgressButton: React.FC<OperationsProgressProps> = ({
       : panelOperations[0].errorCount;
   };
 
+  // The name of the button and of its progress bar: what is running.
+  const getButtonLabel = () => {
+    if (isSeveralOperations) {
+      return t("Processes", { count: allOperationsLength });
+    }
+
+    return operationsLength ? operations[0].label : panelOperations[0]?.label;
+  };
+
   const getTooltipLabel = () => {
     if (isSeveralOperations) {
       return (
@@ -465,6 +477,7 @@ const OperationsProgressButton: React.FC<OperationsProgressProps> = ({
             noUserSelect
           >
             <FloatingButton
+              {...aria}
               className={classNames(styles.floatingButton, {
                 [styles.cursorDefault]:
                   (!panelOperationsLength && !operations[0]?.showPanel) ||
@@ -472,6 +485,7 @@ const OperationsProgressButton: React.FC<OperationsProgressProps> = ({
               })}
               icon={getIcons()}
               iconUrl={getIconUrl()}
+              label={getButtonLabel()}
               alert={operationsAlert}
               completed={operationsCompleted}
               stopped={isStopped}

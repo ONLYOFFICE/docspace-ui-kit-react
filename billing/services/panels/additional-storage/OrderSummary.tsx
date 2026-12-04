@@ -48,7 +48,7 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
   const {
     formatWalletCurrency,
     storagePriceIncrement,
-    walletBalance,
+    availableCredits,
     language,
   } = paymentStore;
   const { currentStoragePlanSize, hasStorageSubscription, storageExpiryDate } =
@@ -145,8 +145,8 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
     currentStoragePlanSize!,
   );
   const remainingBalance = partialUpgradeFee
-    ? walletBalance - partialUpgradeFee
-    : walletBalance - totalPrice;
+    ? availableCredits - partialUpgradeFee
+    : availableCredits - totalPrice;
   const daysDisplay = formatRemainingDays(daysUntilStorageExpiry, language, t);
 
   return (
@@ -268,7 +268,6 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({
                 {isUpgradeStoragePlan && !isNewSubscription && (
                   <HelpButton
                     size={12}
-                    offsetRight={0}
                     place={isRTL ? "left" : "right"}
                     tooltipContent={tooltipText()}
                     dataTestId="total_due_today_help_button"

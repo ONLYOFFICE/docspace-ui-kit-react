@@ -36,7 +36,7 @@ const UpdatePlanButtonContainer = ({
     formatPaymentCurrency,
     canDowngradeTariff,
     fetchBalance,
-    walletBalance,
+    availableCredits,
     tariffDueTodayAmount,
     isTariffDueTodayCalculating,
     isCardLinkedToPortal,
@@ -46,6 +46,7 @@ const UpdatePlanButtonContainer = ({
     getConfirmButtonLabel,
     executeWalletUpdate,
     resetTariffContainerToBasic,
+    tariffWalletProduct,
   } = store;
   const {
     maxCountManagersByQuota,
@@ -99,8 +100,11 @@ const UpdatePlanButtonContainer = ({
     : managersCount - maxCountManagersByQuota;
 
   const dueTodayAmount = tariffDueTodayAmount ?? totalPrice;
-  const isBalanceInsufficient = walletBalance < dueTodayAmount;
-  const topUpShortfall = Math.max(0, Math.ceil(dueTodayAmount - walletBalance));
+  const isBalanceInsufficient = availableCredits < dueTodayAmount;
+  const topUpShortfall = Math.max(
+    0,
+    Math.ceil(dueTodayAmount - availableCredits),
+  );
   const isDelayedPaymentTopUp = isDelayedPaymentMethod && isBalanceInsufficient;
   const isCardMissingTopUp = isCardMissingOrInactive && isBalanceInsufficient;
 
@@ -264,6 +268,7 @@ const UpdatePlanButtonContainer = ({
           minValue={topUpShortfall > 0 ? `${topUpShortfall}` : undefined}
           successParams={{
             admins: `${purchasedManagersCount}`,
+            product: tariffWalletProduct,
             storage: getConvertedSize(t, allowedStorageSizeByQuota),
             plan: isFreeTariff ? tariffPlanTitle : currentTariffPlanTitle,
             price: formatPaymentCurrency(totalPrice, 2),

@@ -14,6 +14,7 @@ import { useApi } from "../../../providers/api";
 import { usePaymentStore } from "../../store/PaymentStoreProvider";
 import { getBrandName } from "../../../constants/brands";
 import WalletInfo from "../../shared/top-up-balance/sub-components/WalletInfo";
+import SpendAmount, { MIN_DISPLAYED_AMOUNT } from "../../shared/spend-amount";
 import { formatRemainingDays } from "../../utils/common";
 
 import InfoIcon from "../../../assets/info.outline.react.svg";
@@ -55,12 +56,13 @@ const MigrateToWalletDialog = observer(
       formatWalletCurrency,
       futureSubscriptionAmount,
       language,
-      walletBalance,
+      availableCredits,
       walletCodeCurrency,
       managersCount,
+      tariffWalletProduct,
     } = store;
     const { planCost, futurePlanCost } = store.paymentQuotas;
-    const { maxCountManagersByQuota } = store.quotas;
+    const { maxCountManagersByQuota, isYearTariff } = store.quotas;
     const { paymentDate, daysUntilPayment } = store.tariff;
 
     const [subscriptionDetails, setSubscriptionDetails] =
@@ -68,11 +70,19 @@ const MigrateToWalletDialog = observer(
     const [isLoading, setIsLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isAgreed, setIsAgreed] = useState(false);
-    const initialWalletBalance = useRef(walletBalance).current;
+    const initialWalletBalance = useRef(availableCredits).current;
     const initialDaysUntilPayment = useRef(daysUntilPayment).current;
     const initialPaymentDate = useRef(paymentDate).current;
 
     const organizationName = getBrandName("ProductName");
+    const formatPerPeriod = (price: string) =>
+      isYearTariff
+        ? t("MigratePerYear", { price })
+        : t("MigratePerMonth", { price });
+    const formatAutoRenews = (price: string) =>
+      isYearTariff
+        ? t("MigrateAutoRenewsBalanceFirstYear", { price })
+        : t("MigrateAutoRenewsBalanceFirst", { price });
 
     const hasFetchedRef = useRef(false);
 
@@ -110,7 +120,7 @@ const MigrateToWalletDialog = observer(
         const { data } = await rawApiClient.instance.post(
           "api/2.0/portal/payment/subscription/movetowallet",
           {
-            quantity: { adminwallet: managersCount },
+            quantity: { [tariffWalletProduct]: managersCount },
           },
         );
 
@@ -154,6 +164,11 @@ const MigrateToWalletDialog = observer(
     const cardCharge = Math.max(0, newSubscriptionAmount - walletApplied);
 
     const isDetailsReady = !isLoading && !!subscriptionDetails;
+    const cardCurrency = futurePlanCost.isoCurrencySymbol;
+    const cardChargeLabel =
+      cardCharge > 0 && cardCharge < MIN_DISPLAYED_AMOUNT
+        ? `<${formatFuturePaymentCurrency(MIN_DISPLAYED_AMOUNT, 2)}`
+        : formatFuturePaymentCurrency(cardCharge, 2);
 
     const withLoader = (node: React.ReactNode) => (
       <div className={styles.valueLoader}>
@@ -244,9 +259,7 @@ const MigrateToWalletDialog = observer(
                   <div className={styles.card}>
                     {renderRow(
                       t("MigrateCurrentTariff"),
-                      t("MigratePerMonth", {
-                        price: formatPaymentCurrency(currentTariffCost),
-                      }),
+                      formatPerPeriod(formatPaymentCurrency(currentTariffCost)),
                     )}
                     {renderRow(
                       t("RemainingPeriod"),
@@ -264,11 +277,12 @@ const MigrateToWalletDialog = observer(
                     {isDetailsReady && !isSameCurrency
                       ? renderRow(
                           t("MigrateUnusedValueRefund"),
-                          formatWalletCurrency(
-                            subscriptionDetails?.remainingBalance ?? 0,
-                            2,
-                            subscriptionDetails?.currency,
-                          ),
+                          <SpendAmount
+                            amount={subscriptionDetails?.remainingBalance ?? 0}
+                            currency={subscriptionDetails?.currency}
+                            fontSize="14px"
+                            tooltipId="migrate_unused_refund"
+                          />,
                           undefined,
                           styles.revealRow,
                         )
@@ -277,7 +291,14 @@ const MigrateToWalletDialog = observer(
                     {renderRow(
                       t("MigrateRefundToWallet"),
                       withLoader(
-                        `+ ${formatWalletCurrency(walletCredit, 2, walletCurrency)}`,
+                        <SpendAmount
+                          amount={walletCredit}
+                          currency={walletCurrency}
+                          prefix="+ "
+                          fontSize="14px"
+                          className={styles.positive}
+                          tooltipId="migrate_refund"
+                        />,
                       ),
                       styles.positive,
                     )}
@@ -299,14 +320,21 @@ const MigrateToWalletDialog = observer(
                       count: newAdmins,
                       price: formatFuturePaymentCurrency(futurePricePerAdmin),
                     }),
-                    t("MigratePerMonth", {
-                      price: formatFuturePaymentCurrency(newSubscriptionAmount),
-                    }),
+                    formatPerPeriod(
+                      formatFuturePaymentCurrency(newSubscriptionAmount),
+                    ),
                   )}
                   {renderRow(
                     t("MigrateFromWallet"),
                     withLoader(
-                      `- ${formatWalletCurrency(walletApplied, 2, walletCurrency)}`,
+                      <SpendAmount
+                        amount={walletApplied}
+                        currency={walletCurrency}
+                        prefix="- "
+                        fontSize="14px"
+                        className={styles.positive}
+                        tooltipId="migrate_wallet_applied"
+                      />,
                     ),
                     styles.positive,
                   )}
@@ -315,7 +343,14 @@ const MigrateToWalletDialog = observer(
                     <Text as="span" fontSize="14px" fontWeight={600}>
                       {t("MigrateDueOnCard")}
                     </Text>,
-                    withLoader(formatFuturePaymentCurrency(cardCharge, 2)),
+                    withLoader(
+                      <SpendAmount
+                        amount={cardCharge}
+                        currency={cardCurrency}
+                        fontSize="14px"
+                        tooltipId="migrate_card_charge"
+                      />,
+                    ),
                   )}
                 </div>,
               )}
@@ -327,9 +362,9 @@ const MigrateToWalletDialog = observer(
                   fontSize="13px"
                   color="var(--payment-benefits-icons-color)"
                 >
-                  {t("MigrateAutoRenewsBalanceFirst", {
-                    price: formatFuturePaymentCurrency(newSubscriptionAmount),
-                  })}
+                  {formatAutoRenews(
+                    formatFuturePaymentCurrency(newSubscriptionAmount),
+                  )}
                 </Text>,
               )}
             </ol>
@@ -349,9 +384,7 @@ const MigrateToWalletDialog = observer(
                 label={
                   cardCharge > 0
                     ? t("MigratePay", {
-                        amount: subscriptionDetails
-                          ? formatFuturePaymentCurrency(cardCharge, 2)
-                          : "",
+                        amount: subscriptionDetails ? cardChargeLabel : "",
                       })
                     : t("UpgradeNow")
                 }

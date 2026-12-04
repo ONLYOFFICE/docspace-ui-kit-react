@@ -3,7 +3,7 @@ import { RoomsType } from "../../enums";
 
 export const getRoomTypeTitleTranslation = (
   t: TTranslation,
-  roomType: RoomsType = 1,
+  roomType?: RoomsType,
   isTemplate: boolean = false,
   isFormSection: boolean = false,
 ) => {
@@ -30,7 +30,7 @@ export const getRoomTypeTitleTranslation = (
     case RoomsType.KnowledgeRoom:
       return t("Common:KnowledgeRoomTitle");
     case RoomsType.AiProjectRoom:
-      return t("Common:AIProjectRoomTitle");
+      return t("Common:AIAgent");
     default:
       return "";
   }
@@ -38,7 +38,7 @@ export const getRoomTypeTitleTranslation = (
 
 export const getRoomTypeDescriptionTranslation = (
   t: TTranslation,
-  roomType: RoomsType = 1,
+  roomType?: RoomsType,
   isTemplate: boolean = false,
   isFormSection: boolean = false,
 ) => {
