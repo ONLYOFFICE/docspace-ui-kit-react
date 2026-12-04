@@ -57,7 +57,20 @@ not change.
 1. `get_artifact` on the url. Keep `slug`, `version`, `title` and `read`.
    `read` other than `owner` goes into every later call as `shared_live`, and
    the `title` as `artifact_title`.
-2. `list_files` on the slug. Its answer is large: save it whole to
+2. Pick the record of uploads, `<record>` below. An upload id opens only in
+   the artifact it was uploaded to, so each artifact has its own record:
+   - the team's artifact (slug `e1ad204b-76ca-42aa-95b6-5a0de7e43d75`):
+     `.design-sync/artifact/assets.json`, committed;
+   - any other artifact - a personal preview, another organization's copy:
+     `.design-sync/artifact/assets.<name>.json`, `<name>` a short word the
+     person gives (`preview`, a team name). A record that does not exist yet
+     means every asset is uploaded, about 340 files.
+
+   Never write another artifact's ids into `assets.json`: the next publish to
+   the team's artifact would then build an index naming uploads it cannot
+   open.
+
+3. `list_files` on the slug. Its answer is large: save it whole to
    `<tmp>/listing.json` (a saved tool result will do as it is). Read its `note`
    and `owned_by_user`. A note saying the files are served to read, and that
    the user changes them on the artifact's page, means this session cannot
@@ -65,13 +78,13 @@ not change.
    edit rights. Upload nothing in that case: an upload this session cannot
    follow with a publish only fills the store, and there is no tool to take it
    back from an artifact the user does not own.
-3. The live `project/design-system.json` must hold `"editing": "code"`. If it
+4. The live `project/design-system.json` must hold `"editing": "code"`. If it
    does not, someone has taken the artifact off code sync: stop and ask.
 
 ## 3 -- assets
 
 ```bash
-node .design-sync/artifact/assets.mjs plan --assets .design-sync/artifact/assets.json --out <tmp>/assets-plan.json
+node .design-sync/artifact/assets.mjs plan --assets <record> --out <tmp>/assets-plan.json
 ```
 
 It lists every logo, screenshot and icon that was never uploaded or changed
@@ -88,7 +101,7 @@ publish.
 - Then write the ids into the record:
 
 ```bash
-node .design-sync/artifact/assets.mjs record --assets .design-sync/artifact/assets.json --ids <tmp>/asset-ids.json
+node .design-sync/artifact/assets.mjs record --assets <record> --ids <tmp>/asset-ids.json
 ```
 
 A plan with nothing to upload skips to step 4. The three logos are a known
@@ -98,7 +111,7 @@ uploaded once.
 ## 4 -- build
 
 ```bash
-node .design-sync/artifact/build.mjs --out <tmp>/build --assets .design-sync/artifact/assets.json --by "<name>"
+node .design-sync/artifact/build.mjs --out <tmp>/build --assets <record> --by "<name>"
 ```
 
 `--by` is the person publishing: the argument, else `git config user.name`.
@@ -136,8 +149,11 @@ One call at a time: each returns the version the next one needs.
   plan from step 5, run against the new listing, must say 0 changed and 0 new.
 - Report: the artifact's url, how many files and uploads went out, what was
   left out (files not removed, refusals), and the new version.
-- `git status --short`: after uploads, `.design-sync/artifact/assets.json`
-  changed. If `/design-sync` ran before this, `.design-sync/sync-anchor.json`
-  is refreshed from `ds-bundle/_ds_sync.json` (`.design-sync/NOTES.md`,
-  "Verification anchor"). Offer to commit them; commit only when asked, and
-  never push.
+- `git status --short`: after uploads, `<record>` changed. Offer to commit
+  `assets.json` after a publish to the team's artifact. A personal preview's
+  record stays out of git: add it to `.git/info/exclude`. Another
+  organization's record is committed only when that team asks for it.
+- If `/design-sync` ran before this, `.design-sync/sync-anchor.json` is
+  refreshed from `ds-bundle/_ds_sync.json` (`.design-sync/NOTES.md`,
+  "Verification anchor"). Offer to commit it with the team's record. Commit
+  only when asked, and never push.
