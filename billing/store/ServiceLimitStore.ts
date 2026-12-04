@@ -101,23 +101,20 @@ class ServiceLimitStore {
       ? DateTime.fromISO(toZonedIso(usage.periodEnd)).setZone(timezone)
       : DateTime.now().setZone(timezone);
 
-    const { data } = await this.#api.get(
-      "api/2.0/portal/payment/customer/usage",
-      {
-        params: {
-          offset: 0,
-          limit: 25,
-          StartDate: this.#paymentStore.formatDate(from),
-          EndDate: this.#paymentStore.formatDate(to),
-          mergeByok: true,
-        },
-      },
-    );
+    try {
+      const collection = await this.#paymentStore.fetchUsageCollection({
+        startDate: this.#paymentStore.formatDate(from),
+        endDate: this.#paymentStore.formatDate(to),
+        mergeByok: true,
+      });
 
-    runInAction(() => {
-      this.portalLimitUsage = (data?.response?.collection ??
-        []) as TServiceUsage[];
-    });
+      runInAction(() => {
+        this.portalLimitUsage = collection;
+      });
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === "CanceledError") return;
+      throw error;
+    }
   };
 
   fetchUserLimit = async () => {

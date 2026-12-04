@@ -32,10 +32,10 @@ export const AddonRow = ({
   title,
   unit,
   value,
-  className = "",
+  className,
   children,
 }: AddonRowProps) => (
-  <div className={`${styles.addonRow} ${className}`}>
+  <div className={[styles.addonRow, className].filter(Boolean).join(" ")}>
     <div className={styles.addonRowMain}>
       <Text
         fontSize="14px"

@@ -69,7 +69,7 @@
   "AIRoomDescription": "A versatile chat powered by your chosen text model. Use it to solve everyday tasks and collaborate on text documents, spreadsheets, and presentations. All files added to the room are automatically used as context during your conversations with the chat.",
   "AIRoomTitle": "AI Room",
   "AISearch": "AI search",
-  "AIToolsAndSearch": "AI agents, tools & search",
+  "AIToolsAndSearch": "AI agents & tools, AI search",
   "AISearchEnabled": "AI search service successfully enabled.",
   "AISearchRequiresAIFeatures": "AI Search requires AI features.",
   "AISearchSpendMonth": "For {{month}}",

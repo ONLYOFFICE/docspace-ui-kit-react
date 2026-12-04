@@ -17,11 +17,11 @@ export const isLimitActive = (
   Boolean(limit?.enabled && limit.amountValue !== null);
 
 export const findUsage = (list: TServiceUsage[], service: string) =>
+  list.find((usage) => usage.service === service) ??
   list.find(
     (usage) =>
-      usage.service === service ||
-      (!!usage.service &&
-        (service.includes(usage.service) || usage.service.includes(service))),
+      !!usage.service &&
+      (service.includes(usage.service) || usage.service.includes(service)),
   );
 
 export const getAiTitle = (t: TTranslation, services: TActiveService[]) =>

@@ -21,8 +21,6 @@ import { UsageBar, getBarClass } from "./UsageBar";
 import type { BarSegment } from "./UsageBar";
 import styles from "../ActiveAddons.module.scss";
 
-const LEGEND_SEPARATOR = "·";
-
 type AiPortalLimitRowProps = {
   services: TActiveService[];
   limit: TActiveLimit;
@@ -90,9 +88,8 @@ export const AiPortalLimitRow = observer(
         <UsageBar segments={segments} />
         {hasPerServiceSpending && services.length > 1 ? (
           <Text fontSize="12px" className={styles.addonLegend}>
-            {spentByService.map(({ item, amount }, index) => (
+            {spentByService.map(({ item, amount }) => (
               <span key={item.service} className={styles.addonLegendItem}>
-                {index > 0 ? <span>{LEGEND_SEPARATOR}</span> : null}
                 <span
                   className={`${styles.addonLegendDot} ${getBarClass(item.service)}`}
                 />

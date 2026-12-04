@@ -26,7 +26,7 @@ export const PerUserLimitHint = observer(
       ),
     };
     const components = {
-      1: (
+      1: onOpenContacts ? (
         <Link
           fontSize="12px"
           fontWeight={600}
@@ -34,6 +34,8 @@ export const PerUserLimitHint = observer(
           onClick={onOpenContacts}
           dataTestId="overview_addons_contacts_link"
         />
+      ) : (
+        <span />
       ),
     };
 

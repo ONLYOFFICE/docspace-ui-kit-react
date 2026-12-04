@@ -38,7 +38,7 @@ const ActiveAddons = ({
   const otherServices = payAsYouGo.filter((item) => !isAiService(item));
 
   return (
-    <div className={overviewStyles.card}>
+    <div className={overviewStyles.card} data-testid="overview_active_addons">
       <div className={overviewStyles.cardHeader}>
         <Text fontSize="14px" fontWeight={700}>
           {t("ActiveAddons")}
