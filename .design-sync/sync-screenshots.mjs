@@ -15,9 +15,11 @@
 // committed, and the script leaves it alone.
 //
 // The names are the contract: an agent that read the design system last month
-// asks for `13-room-collaboration-contents.png`, so the script copies only the
-// names the Screenshots group already holds (assets.json) and reports the rest.
-// A name the spec does not produce yet keeps the picture already here.
+// asks for `13-room-collaboration-contents.png`, so a picture here is never
+// renamed or removed by this script. A name the spec does not produce keeps
+// the picture already here, and is listed; a name the spec adds is a new
+// picture of the group, and is listed too - give it a row in the index of
+// docs/guides/screens.md.
 //
 // DOCSPACE_CLIENT_ROOT points at the client checkout. Like
 // scripts/copy-locales.js it is resolved from this script's folder, so the
@@ -71,37 +73,34 @@ if (produced.size === 0)
     `no pictures in ${sources.join(" or ")}. Check out a client branch that has the design-reference baselines.`,
   );
 
-const assets = JSON.parse(
-  fs.readFileSync(path.join(here, "artifact", "assets.json"), "utf8"),
-);
-const known = new Set(Object.keys(assets.Screenshots ?? {}));
-
 fs.mkdirSync(target, { recursive: true });
+// The group mirrors this folder, file for file (artifact/asset-groups.mjs).
+const known = new Set(
+  fs.readdirSync(target).filter((name) => name.endsWith(".png")),
+);
 
 const changed = [];
-const unknown = [];
+const added = [];
 for (const [name, file] of [...produced].sort()) {
-  if (!known.has(name)) {
-    unknown.push(name);
-    continue;
-  }
   const dest = path.join(target, name);
   const bytes = fs.readFileSync(file);
-  if (fs.existsSync(dest) && bytes.equals(fs.readFileSync(dest))) continue;
+  if (!known.has(name)) added.push(name);
+  else if (bytes.equals(fs.readFileSync(dest))) continue;
+  else changed.push(name);
   fs.writeFileSync(dest, bytes);
-  changed.push(name);
 }
 
 const kept = [...known].filter((name) => !produced.has(name)).sort();
+const list = (names) => `:\n  ${names.join("\n  ")}`;
 
 console.log(
-  `${changed.length} of ${known.size} screenshots changed${changed.length ? `:\n  ${changed.join("\n  ")}` : "."}`,
+  `${changed.length} of ${known.size} screenshots changed${changed.length ? list(changed) : "."}`,
 );
+if (added.length)
+  console.log(
+    `New, add a row for each to docs/guides/screens.md (${added.length})${list(added)}`,
+  );
 if (kept.length)
   console.log(
-    `Kept as they were, the spec does not take them yet (${kept.length}):\n  ${kept.join("\n  ")}`,
-  );
-if (unknown.length)
-  console.log(
-    `Skipped, not a name of the Screenshots group (${unknown.length}):\n  ${unknown.join("\n  ")}`,
+    `Kept as they were, the spec does not take them (${kept.length})${list(kept)}`,
   );

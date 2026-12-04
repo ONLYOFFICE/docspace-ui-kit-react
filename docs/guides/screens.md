@@ -1,7 +1,8 @@
 # ONLYOFFICE Apps screens: layout guide
 
 How the real ONLYOFFICE Apps screens are put together from this kit, measured
-from 82 screenshots of the product (1440x900, light theme, fake data). The
+from 93 screenshots of the product (desktop 1440x900, tablet 768x1024, phone
+375x812; light theme, fake data). The
 portal renders them on mocked data in the client's design-reference
 Playwright specs, so every picture shows the same people, rooms and files. The
 pictures themselves are in the project under `screenshots/` - open the one
@@ -39,11 +40,17 @@ hex values.
   `#555F65`), then a 73px user block on `#F3F4F4` with a top border, padding
   16px 20px - `Avatar` size `base` (40px), 12px gap, name 13px/600, and a
   `ContextMenuButton` in `#A3A9AE` (its menu opens upward).
-- **Tablet (768)**: the panel collapses to 60px - logo mark, toggle, then
-  icon-only items 40x40 on a 44px step with the 20px icon set; the active item
-  is `#DFE2E3`; an unread counter becomes an 8px accent dot on the icon.
+- **Tablet (768)**: the panel collapses to 60px - the collapse toggle (no
+  logo), then icon-only items 40x40 on a 44px step with the 20px icon set, in
+  the tree's order and gaps; the active item is `#DFE2E3`; an unread counter
+  becomes an 8px accent dot on the icon. The Developer Tools bar and the user
+  block shrink to an icon and an `Avatar`
+  (`screenshots/130-tablet-rooms-list.png`).
 - **Mobile (375)**: no panel. A 48px top bar, padding 0 16px, no border:
-  burger (20px), logo (24px tall, centred), `Avatar` 32px.
+  burger (20px), logo (24px tall, centred), `Avatar` 32px
+  (`screenshots/135-mobile-rooms-list.png`). The burger slides the full tree
+  in from the left over a dimmed page, with the Developer Tools bar at its
+  foot (`screenshots/138-mobile-navigation-open.png`).
 - The tree, exactly as the owner sees it with Rooms open
   (`screenshots/12-rooms-list.png`). Copy it as written - entries,
   order, nesting and the gaps between groups - rather than from memory:
@@ -148,7 +155,10 @@ hex values.
   then three 32px square `IconButton`s - filter, sort, view switch - 8px gaps
   (1px `#D0D5DA` border, radius 3px, icons `#A3A9AE`). Tablet drops the view
   switch; mobile drops the "+ New" button too and uses a 48px round accent
-  button 16px from the bottom-right corner instead.
+  button 16px from the bottom-right corner instead (`FloatingButton` in
+  `MainButtonMobile`). Its menu is a white sheet above the button, which turns
+  into a minus: the create items, then an accent block with "Upload files"
+  at the bottom (`screenshots/139-mobile-new-menu.png`).
 - Where the user cannot create, there is no "+ New" and the search starts at
   the content edge: Archive, Trash, Favorites, Guests, a group's members and
   any read-only room (19-21, 27, 32, 107, 121-123). People lists have two
@@ -178,6 +188,10 @@ hex values.
   selection paint the full row light grey; selecting rows replaces the
   **section header** at the top of the page with `TableGroupMenu`, and the
   table header stays (101, 102, 106).
+- On a tablet and a phone the table becomes rows (`RowContainer` / `Row`):
+  32px icon or `RoomLogo`, the name 15px semi-bold with the date in 12px grey
+  under it, no columns; a tablet keeps the quick actions (share, link) before
+  the `ContextMenuButton` (130-132, 135-137).
 - The tile view uses `FileTile` / `FolderTile` / `RoomTile` in a
   `TileContainer`; `Tag`s on rooms are outlined grey.
 - Files, Rooms and Forms show a strip of create tiles above the toolbar, and
@@ -237,6 +251,12 @@ the groups row and the space tiles below.
   | File (100, 109)      | Select, Edit, Preview (Fill for a PDF form) / Ask AI / Share, Move or copy, Download, Rename / Mark as favorite, Block, More options / Delete              |
   | Room (96)            | Select, Open / Pin to top, Disable notifications / Edit room, Invite people, Copy shared link, More options / Leave the room, Move to Archive, Delete room |
   | File as Viewer (125) | the same groups, holding only the actions the role has                                                                                                     |
+  | + New (145, 146)     | Document, Spreadsheet, Presentation, PDF Form (submenu), Folder / Upload files, Upload folder                                                              |
+
+- The "+ New" menu opens under its button, left-aligned with it, with the
+  first item focused (`screenshots/145-files-new-menu.png`). On a phone a
+  row's menu is a bottom sheet: the item's icon and name as its header, then
+  the same groups full width (`screenshots/140-mobile-file-context-menu.png`).
 
 - `DropDown` lists with descriptions (user types): ~354px wide, 66px items -
   13px semi-bold title + 12px grey description; the current item is grey.
@@ -397,3 +417,14 @@ the groups row and the space tiles below.
 | `screenshots/123-viewer-forms-room-filler.png`                 | Form filling room as Form filler: no folders, only the form                             |
 | `screenshots/124-viewer-files-before-email-activation.png`     | My documents of a User with e-mail not activated: empty, five create-file rows          |
 | `screenshots/125-viewer-file-context-menu.png`                 | File context menu as Viewer                                                             |
+| `screenshots/130-tablet-rooms-list.png`                        | Tablet: rooms list as rows, the 60px icon-only navigation                               |
+| `screenshots/131-tablet-files-my-documents.png`                | Tablet: My documents                                                                    |
+| `screenshots/132-tablet-room-contents.png`                     | Tablet: room "Q4 Marketing Campaign"                                                    |
+| `screenshots/135-mobile-rooms-list.png`                        | Phone: rooms list, top bar with burger, floating + button                               |
+| `screenshots/136-mobile-files-my-documents.png`                | Phone: My documents                                                                     |
+| `screenshots/137-mobile-room-contents.png`                     | Phone: room "Q4 Marketing Campaign"                                                     |
+| `screenshots/138-mobile-navigation-open.png`                   | Phone: the navigation opened from the burger                                            |
+| `screenshots/139-mobile-new-menu.png`                          | Phone: the floating + button's create menu                                              |
+| `screenshots/140-mobile-file-context-menu.png`                 | Phone: a file's menu as a bottom sheet                                                  |
+| `screenshots/145-files-new-menu.png`                           | "+ New" menu in My documents                                                            |
+| `screenshots/146-room-new-menu.png`                            | "+ New" menu in a room                                                                  |

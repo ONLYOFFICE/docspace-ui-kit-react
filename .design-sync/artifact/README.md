@@ -193,7 +193,7 @@ enumerable: false })`).
 
 How real ONLYOFFICE Apps screens are composed from these components - the
 app shell, lists and tables, panels and dialogs, settings pages, empty
-states - is in the **Screens** section, measured from 82 product
+states - is in the **Screens** section, measured from 93 product
 screenshots. The screenshots themselves are in the **Screenshots** asset
 group; open the one closest to what you are building.
 

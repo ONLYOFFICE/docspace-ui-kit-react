@@ -262,24 +262,25 @@ eager: true })` is expanded to static imports (RoomLogoCoverDialog).
 - Toolchain at first sync: Node 25.9, pnpm 12.11.2, Storybook 10, converter
   bundled with Claude Code 2.1.321.
 - The screen layout guide lives at `docs/guides/screens.md` (picked up by the
-  converter's default `guidelinesGlob`). It is distilled from the 82 product
+  converter's default `guidelinesGlob`). It is distilled from the 93 product
   screenshots of the Screenshots asset group, committed at
   `.design-sync/screenshots/` so an artifact can be filled without a client
-  checkout. Since 2026-12-04 81 of them are rendered on mocked data by two
+  checkout. Since 2026-12-04 all but one are rendered on mocked data by two
   Playwright specs in DocSpace-client, `packages/client` and `packages/login`
   `__tests__/design-reference.spec.ts`. They are Playwright baselines,
   committed in the client under
   `__tests__/screenshots/chromium/design-reference/`, and the client's CI
   fails when a screen stops matching its picture. `pnpm sync-screenshots`
   copies the baselines here, no Docker needed, and lists the ones that
-  changed. It copies only the names the group already holds: the names are the contract with designs
-  made earlier, so a new screen needs a new name in the group first. The 82nd,
+  changed. The names are the contract with designs made earlier: the script
+  never renames or removes a picture, and lists a name the spec adds so it
+  gets a row in the guide's index. The one hand-made picture,
   `110-document-editor.png`, is ONLYOFFICE Docs, which the client's tests
   replace with a stand-in; it stays as it was. After a refresh the group's
   uploads in `artifact/assets.json` are stale until the next sync re-uploads
   them. Rewrite the matching rows of the guide's index when a picture changes
-  what it shows. They were uploaded to the project under `screenshots/` - outside every path
-  this sync writes or deletes, so re-syncs leave them alone. The guide cannot
+  what it shows. They were uploaded to the project under `screenshots/` -
+  outside every path this sync writes or deletes, so re-syncs leave them alone. The guide cannot
   live under `.design-sync/`: the guideline path mirrors the source path, and a
   dot folder in the project path is treated as local. `docs/guides/` is not in
   `package.json` `files` and Storybook indexes only `.mdx` there.
