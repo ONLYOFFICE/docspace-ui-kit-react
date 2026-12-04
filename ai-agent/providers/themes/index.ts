@@ -37,6 +37,7 @@ type BasePalette = {
   checkboxCheckMarkBackground: string;
   checkboxBackgroundChecked: string;
   checkboxBorderNormal: string;
+  checkboxBackground: string;
 
   iconNormal: string;
   iconSuccess: string;
@@ -193,7 +194,7 @@ const buildTokens = (
   "--checkbox-active-icon-color": "var(--background-normal)",
   "--checkbox-active-pressed-color": "var(--highlight-accent-button-pressed)",
   "--checkbox-background-checked": p.checkboxBackgroundChecked,
-  "--checkbox-bg-color": "var(--background-normal)",
+  "--checkbox-bg-color": p.checkboxBackground,
   "--checkbox-bg-hover-color": "var(--highlight-button-hover)",
   "--checkbox-bg-pressed-color": "var(--highlight-button-pressed)",
   "--checkbox-border-normal": p.checkboxBorderNormal,
@@ -202,6 +203,7 @@ const buildTokens = (
 
   // Radio button
   "--radio-button-active-color": "var(--background-accent-button)",
+  "--radio-button-bg-color": "var(--checkbox-bg-color)",
   "--radio-button-color": "var(--checkbox-border-normal)",
 
   // Toggle button
@@ -262,6 +264,8 @@ const buildTokens = (
 
   // Tool fallback
   "--tool-fallback-color": "var(--text-normal)",
+
+  "--ask-user-question-input-font-size": "13px",
 
   // Model config card
   "--model-config-card-background-color": "var(--layout-background-color)",
@@ -506,6 +510,7 @@ const portalBasePalette: BasePalette = {
   checkboxCheckMarkBackground: globalColors.white,
   checkboxBackgroundChecked: globalColors.lightBlueMain,
   checkboxBorderNormal: globalColors.grayStrong,
+  checkboxBackground: globalColors.white,
 
   iconNormal: globalColors.black,
   iconSuccess: globalColors.mainGreen,
@@ -600,6 +605,8 @@ const portalDarkPalette: BasePalette = {
   checkboxCheckMarkBackground: globalColors.white,
   checkboxBackgroundChecked: globalColors.lightBlueMain,
   checkboxBorderNormal: globalColors.grayDarkStrong,
+
+  checkboxBackground: globalColors.darkGrayLight,
 
   iconNormal: globalColors.white,
   iconSuccess: globalColors.mainGreen,

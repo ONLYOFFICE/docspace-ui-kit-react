@@ -146,7 +146,13 @@
   // its markdown content with utility classes that also match [class*="--text-tertiary"],
   // and this rule would shrink the answer text. Excluding [data-role="assistant"]
   // descendants lets the lib's own styles apply untouched.
-  :global([class*="--text-tertiary"]:not([data-role="assistant"] *)) {
+  // Form fields are left out too: a field whose placeholder is tertiary
+  // (`placeholder:text-[var(--text-tertiary)]`, the clarifying-question
+  // "Other" input) matches the same substring, and the rule would override
+  // the size it takes from `--ask-user-question-input-font-size`.
+  :global(
+    [class*="--text-tertiary"]:not([data-role="assistant"] *, input, textarea)
+  ) {
     font-weight: 400;
     font-size: 10px;
     leading-trim: none;
