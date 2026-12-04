@@ -27,6 +27,7 @@
   "scripts": {
     "sync-locales": "node scripts/copy-locales.js",
     "sync-images": "node scripts/copy-images.js",
+    "sync-screenshots": "node .design-sync/sync-screenshots.mjs",
     "sync-assets": "pnpm run sync-locales && pnpm run sync-images",
     "build": "pnpm run clean && rollup -c --silent && tsc -p tsconfig.build.json && node scripts/normalize-types.mjs && node scripts/finalize-dist.mjs && node scripts/order-styles.mjs && node scripts/check-dist.mjs",
     "build:watch": "rollup -c -w",

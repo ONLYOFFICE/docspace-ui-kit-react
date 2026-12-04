@@ -2,6 +2,8 @@
 
 How the real ONLYOFFICE Apps screens are put together from this kit, measured
 from 82 screenshots of the product (1440x900, light theme, fake data). The
+portal renders them on mocked data in the client's design-reference
+Playwright specs, so every picture shows the same people, rooms and files. The
 pictures themselves are in the project under `screenshots/` - open the one
 closest to what you are building (index at the end). Sizes are read off the
 images and are approximate; component defaults win over these numbers, and
@@ -59,18 +61,22 @@ hex values.
       Archive
       Trash
                                  (gap)
+                                 (gap)
   Forms
-  Private                        [BETA]
-  AI rooms
+  Encrypted rooms
+  AI Chat
   ...
   [Developer Tools            >]
   [avatar] Emma Carter          [...]
   ```
 
-  People is not in this tree. Which entries appear depends on the role and
-  on the apps enabled in Settings > Apps: a User sees fewer
-  (`screenshots/121-viewer-rooms-list.png`), so check the screenshot of the
-  role you are drawing.
+  People is not in this tree. Only the open app shows its sub-items: with
+  Files open, Shared with me, Recent files, Favorite files and Trash
+  (`screenshots/109-form-context-menu.png`); with AI Chat open, Agents, Skill
+  sets and Knowledge bases (`screenshots/26-ai-rooms.png`). Which entries
+  appear depends on the role and on the apps enabled in Settings > Apps: a
+  User has no Templates (`screenshots/121-viewer-rooms-list.png`), so check
+  the screenshot of the role you are drawing.
 
 - People and Settings swap the tree for a "Back" item plus a flat list of
   their sections, same item styles. Settings as the owner of a Community
@@ -90,6 +96,7 @@ hex values.
   Storage management                          catalog-settings-storage-management.svg
   AI settings                                 AI.svg
   Apps                                        catalog.devtools-plugin-sdk.react.svg
+  Workspace deletion
   Upgrade                                     gift.react.svg
   ...
   [Developer Tools            >]              catalog.developer.react.svg, arrow.right.react.svg
@@ -101,7 +108,8 @@ hex values.
   (`catalog.devtools-javascript-sdk.react.svg`), Plugin SDK
   (`catalog.devtools-plugin-sdk.react.svg`), Webhooks
   (`catalog.devtools-webhooks.react.svg`), OAuth 2.0
-  (`catalog.devtools-oauth.react.svg`), API keys
+  (`catalog.devtools-oauth.react.svg`) when the portal has OAuth enabled
+  (`screenshots/73-devtools-oauth.png`), API keys
   (`catalog.devtools-api-keys.react.svg`); no Developer Tools bar.
 
 - **Content** starts 20px right of the nav (x=272) with a 20px right gutter.
@@ -258,30 +266,30 @@ screens (1440, 768, 375) are on the "Страница Форм" ("Forms page") c
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `screenshots/01-wizard-empty.png`                              | First-run wizard, empty                                                                |
 | `screenshots/02-wizard-filled.png`                             | Wizard filled: owner e-mail, password, language, time zone, licence accepted           |
-| `screenshots/03-after-wizard.png`                              | Home right after the wizard; owner e-mail not activated yet                            |
+| `screenshots/03-after-wizard.png`                              | Home right after the wizard; the owner's e-mail not activated yet (banner on top)      |
 | `screenshots/05-email-activated.png`                           | Home after the e-mail activation link was opened                                       |
 | `screenshots/06-login-page.png`                                | Sign-in page                                                                           |
 | `screenshots/10-home-dashboard.png`                            | Home (Dashboard) of the owner                                                          |
 | `screenshots/11-files-my-documents.png`                        | Files (My documents) with folders, documents, uploads, a favourite and a shared file   |
 | `screenshots/12-rooms-list.png`                                | Rooms list: Collaboration, Custom, VDR and Public rooms with tags                      |
-| `screenshots/13-room-collaboration-contents.png`               | Collaboration room "Q4 Marketing Campaign" contents                                    |
+| `screenshots/13-room-collaboration-contents.png`               | Collaboration room "Q4 Marketing Campaign": folders and documents                      |
 | `screenshots/14-room-custom-vendor-contracts.png`              | Custom room "Vendor Contracts"                                                         |
 | `screenshots/15-room-vdr-investor.png`                         | Virtual Data Room "Investor Data Room" with indexed folders                            |
 | `screenshots/16-room-public-press-kit.png`                     | Public room "Press Kit 2026"                                                           |
 | `screenshots/17-forms-section.png`                             | Forms section with the Form filling room                                               |
 | `screenshots/18-form-filling-room.png`                         | Form filling room: Complete / In process folders and a PDF form                        |
-| `screenshots/19-rooms-archive.png`                             | Rooms archive with an archived room                                                    |
-| `screenshots/20-files-trash.png`                               | Trash with a deleted document                                                          |
+| `screenshots/19-rooms-archive.png`                             | Rooms archive with the archived room "Summer Campaign 2025"                            |
+| `screenshots/20-files-trash.png`                               | Trash: deleted files with their original location and auto-delete date                 |
 | `screenshots/21-files-favorites.png`                           | Favorite files                                                                         |
 | `screenshots/22-files-recent.png`                              | Recent files (empty)                                                                   |
 | `screenshots/23-shared-with-me.png`                            | Shared with me (owner: empty)                                                          |
 | `screenshots/24-rooms-templates.png`                           | Room templates (empty)                                                                 |
-| `screenshots/25-private-rooms.png`                             | Private rooms (Beta), empty                                                            |
-| `screenshots/26-ai-rooms.png`                                  | AI rooms: no AI provider configured                                                    |
+| `screenshots/25-private-rooms.png`                             | Encrypted rooms, empty                                                                 |
+| `screenshots/26-ai-rooms.png`                                  | AI Chat > Agents, empty                                                                |
 | `screenshots/27-rooms-trash.png`                               | Rooms trash                                                                            |
 | `screenshots/30-people-members.png`                            | Members: owner, Full admin, Room admins, Users, pending invitations                    |
 | `screenshots/31-people-groups.png`                             | Groups with heads of group                                                             |
-| `screenshots/32-people-guests.png`                             | Guests invited to rooms by e-mail (pending)                                            |
+| `screenshots/32-people-guests.png`                             | Guests invited to rooms by e-mail                                                      |
 | `screenshots/33-profile.png`                                   | My profile: login settings and active sessions                                         |
 | `screenshots/34-profile-notifications.png`                     | My profile: notification switches                                                      |
 | `screenshots/35-profile-menu.png`                              | Profile menu                                                                           |
@@ -291,7 +299,7 @@ screens (1440, 768, 375) are on the "Страница Форм" ("Forms page") c
 | `screenshots/43-settings-security-access.png`                  | Security: external sharing links, password strength, 2FA, trusted domains, IP rules... |
 | `screenshots/44-settings-customization-metadata-templates.png` | Customization: metadata templates                                                      |
 | `screenshots/48-settings-security-login-history.png`           | Security: login history                                                                |
-| `screenshots/49-settings-security-audit-trail.png`             | Security: audit trail with the actions done while seeding                              |
+| `screenshots/49-settings-security-audit-trail.png`             | Security: audit trail of room, file, user and settings events                          |
 | `screenshots/50-settings-backup.png`                           | Backup: manual data backup                                                             |
 | `screenshots/51-settings-auto-backup.png`                      | Backup: automatic backup                                                               |
 | `screenshots/52-settings-restore.png`                          | Restore                                                                                |
@@ -304,20 +312,20 @@ screens (1440, 768, 375) are on the "Страница Форм" ("Forms page") c
 | `screenshots/59-settings-data-import.png`                      | Data import sources                                                                    |
 | `screenshots/60-settings-storage-management.png`               | Storage management: disk space, quotas, statistics                                     |
 | `screenshots/61-settings-ai-models.png`                        | AI settings: AI models                                                                 |
-| `screenshots/62-settings-apps.png`                             | Apps: Files, Rooms, Forms, Private switches                                            |
+| `screenshots/62-settings-apps.png`                             | Apps: Files, Rooms, Forms, AI Arbiter, Encrypted rooms switches                        |
 | `screenshots/63-settings-upgrade-bonus.png`                    | Upgrade (Community edition)                                                            |
 | `screenshots/65-about-this-program.png`                        | About this program                                                                     |
 | `screenshots/70-devtools-js-sdk.png`                           | Developer Tools: Embed SDK                                                             |
 | `screenshots/71-devtools-plugin-sdk.png`                       | Developer Tools: Plugin SDK                                                            |
-| `screenshots/72-devtools-webhooks.png`                         | Developer Tools: webhooks (none: example.com hosts are refused by DNS check)           |
+| `screenshots/72-devtools-webhooks.png`                         | Developer Tools: webhooks                                                              |
 | `screenshots/73-devtools-oauth.png`                            | Developer Tools: OAuth 2.0 applications                                                |
-| `screenshots/74-devtools-api-keys.png`                         | Developer Tools: API keys with the "Reporting integration" key                         |
+| `screenshots/74-devtools-api-keys.png`                         | Developer Tools: three API keys with their permissions and state                       |
 | `screenshots/91-create-room-choose-type.png`                   | Create room: choose room type                                                          |
 | `screenshots/92-create-room-collaboration-form.png`            | Create room: Collaboration room form                                                   |
 | `screenshots/93-room-info-members.png`                         | Room info panel: members and their roles, incl. a group                                |
 | `screenshots/94-room-info-history.png`                         | Room info panel: history                                                               |
 | `screenshots/95-room-info-details.png`                         | Room info panel: details                                                               |
-| `screenshots/96-room-context-menu.png`                         | Room actions menu (owner)                                                              |
+| `screenshots/96-room-context-menu.png`                         | Room row menu (owner)                                                                  |
 | `screenshots/97-room-invite-dialog.png`                        | Invite to room: by link or by e-mail with a role                                       |
 | `screenshots/98-public-room-links.png`                         | Public room info: shared links                                                         |
 | `screenshots/99-vdr-room-info-members.png`                     | VDR members: Room manager, Content creator, Editor, guest Viewer                       |
@@ -326,15 +334,15 @@ screens (1440, 768, 375) are on the "Страница Форм" ("Forms page") c
 | `screenshots/102-file-info-panel.png`                          | File info panel                                                                        |
 | `screenshots/103-people-invite-menu.png`                       | Invite to the portal: choose user type                                                 |
 | `screenshots/104-people-invite-dialog.png`                     | Invite User dialog                                                                     |
-| `screenshots/105-people-change-type.png`                       | Change user type menu                                                                  |
+| `screenshots/105-people-change-type.png`                       | Change user type: the Type column's dropdown                                           |
 | `screenshots/106-people-profile-info.png`                      | Profile info panel of a Room admin                                                     |
 | `screenshots/107-group-members.png`                            | Group "Marketing" members                                                              |
 | `screenshots/108-create-group-dialog.png`                      | Add group dialog                                                                       |
-| `screenshots/109-form-context-menu.png`                        | PDF form context menu in a Form filling room                                           |
-| `screenshots/110-document-editor.png`                          | Document editor opened from a room                                                     |
-| `screenshots/120-viewer-home.png`                              | User Grace Lee (Viewer in a room) after sign-in, e-mail not activated                  |
-| `screenshots/121-viewer-rooms-list.png`                        | Rooms list as User: only rooms she was invited to                                      |
-| `screenshots/122-viewer-room-q4-read-only.png`                 | Room as Viewer: no "New" button                                                        |
-| `screenshots/123-viewer-forms-room-filler.png`                 | Form filling room as Form filler: sees no forms of others                              |
+| `screenshots/109-form-context-menu.png`                        | PDF context menu in My documents: Fill, Edit, Share, Move or copy...                   |
+| `screenshots/110-document-editor.png`                          | Document editor opened from a room (the one picture not rendered from mocked data)     |
+| `screenshots/120-viewer-home.png`                              | Home of the User Ethan Brooks, e-mail not activated                                    |
+| `screenshots/121-viewer-rooms-list.png`                        | Rooms list as User: only the three rooms he was invited to                             |
+| `screenshots/122-viewer-room-q4-read-only.png`                 | Room "Q4 Marketing Campaign" as Viewer: no "New" button                                |
+| `screenshots/123-viewer-forms-room-filler.png`                 | Form filling room as Form filler: no folders, only the form                            |
 | `screenshots/124-viewer-files-before-email-activation.png`     | Files of a user whose e-mail is not activated: no access                               |
 | `screenshots/125-viewer-file-context-menu.png`                 | File context menu as Viewer                                                            |

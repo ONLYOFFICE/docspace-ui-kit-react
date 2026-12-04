@@ -262,11 +262,20 @@ eager: true })` is expanded to static imports (RoomLogoCoverDialog).
 - Toolchain at first sync: Node 25.9, pnpm 12.11.2, Storybook 10, converter
   bundled with Claude Code 2.1.321.
 - The screen layout guide lives at `docs/guides/screens.md` (picked up by the
-  converter's default `guidelinesGlob`). It is distilled from the product
-  screenshots in `../DocSpace/screenshots` (taken 2026-11-12, fake data).
-  The 82 of them in the Screenshots asset group are committed at
-  `.design-sync/screenshots/`, so an artifact can be filled without that
-  checkout; they were uploaded to the project under `screenshots/` - outside every path
+  converter's default `guidelinesGlob`). It is distilled from the 82 product
+  screenshots of the Screenshots asset group, committed at
+  `.design-sync/screenshots/` so an artifact can be filled without a client
+  checkout. Since 2026-12-04 81 of them are rendered on mocked data by two
+  Playwright specs in DocSpace-client, `packages/client` and `packages/login`
+  `__tests__/design-reference.spec.ts`, run in each package's Docker image
+  with `DESIGN_REFERENCE=1`. `pnpm sync-screenshots` copies them here, under
+  the names the group already holds: the names are the contract with designs
+  made earlier, so a new screen needs a new name in the group first. The 82nd,
+  `110-document-editor.png`, is ONLYOFFICE Docs, which the client's tests
+  replace with a stand-in; it stays as it was. After a refresh the group's
+  uploads in `artifact/assets.json` are stale until the next sync re-uploads
+  them. Rewrite the matching rows of the guide's index when a picture changes
+  what it shows. They were uploaded to the project under `screenshots/` - outside every path
   this sync writes or deletes, so re-syncs leave them alone. The guide cannot
   live under `.design-sync/`: the guideline path mirrors the source path, and a
   dot folder in the project path is treated as local. `docs/guides/` is not in
