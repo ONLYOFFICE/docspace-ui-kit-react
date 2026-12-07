@@ -1,6 +1,7 @@
 import { observer } from "mobx-react";
 
 import { useCommonTranslation } from "../../../../../utils/i18n";
+import { CommonTrans } from "../../../../../utils/i18n/CommonTrans";
 
 import { usePaymentStore } from "../../../../store/PaymentStoreProvider";
 import { useServicesStore } from "../../../../store/ServicesStoreProvider";
@@ -10,7 +11,7 @@ import type { TActiveService } from "../../../../types";
 
 import { findUsage, getAiTitle } from "../utils";
 import type { TActiveLimit } from "../utils";
-import { AddonRow } from "./AddonRow";
+import { AddonRow, Muted } from "./AddonRow";
 import { PerUserLimitHint } from "./PerUserLimitHint";
 import styles from "../ActiveAddons.module.scss";
 
@@ -42,10 +43,19 @@ export const AiUserLimitRow = observer(
         unit={getCurrencySymbol(currency, language)}
         className={styles.addonRowWithHint}
         value={
-          <SpendAmount
-            amount={totalSpent}
-            currency={currency}
-            tooltipId="addon-spend-ai-per-user"
+          <CommonTrans
+            i18nKey="SpentThisMonth"
+            values={{
+              amount: (
+                <SpendAmount
+                  key="amount"
+                  amount={totalSpent}
+                  currency={currency}
+                  tooltipId="addon-spend-ai-per-user"
+                />
+              ),
+            }}
+            components={{ 1: <Muted /> }}
           />
         }
       >

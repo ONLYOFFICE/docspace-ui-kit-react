@@ -640,6 +640,7 @@
   "SpendRatePerAdmin": "{{price}}/admin",
   "SpendRatePerGB": "{{price}}/GB",
   "SpendRatePerUser": "{{price}}/user",
+  "SpentThisMonth": "{{amount}} <1>this month</1>",
   "StartupSuggestion": "Do more with {{planName}} plan",
   "StartupTitle": "You are using free {{planName}} plan",
   "StoppedOperation": "{{operationName}}: Stopped",

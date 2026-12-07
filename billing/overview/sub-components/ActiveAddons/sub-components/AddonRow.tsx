@@ -3,7 +3,7 @@ import { Text } from "../../../../../components/text";
 import overviewStyles from "../../../Overview.module.scss";
 import styles from "../ActiveAddons.module.scss";
 
-export const Muted = ({ children }: { children: React.ReactNode }) => (
+export const Muted = ({ children }: { children?: React.ReactNode }) => (
   <Text
     as="span"
     fontSize="13px"
