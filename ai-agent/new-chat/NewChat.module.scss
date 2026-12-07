@@ -377,20 +377,35 @@
     --ai-chat-divider-color: #{colors.$gray-dark-strong};
   }
 
-  display: grid;
-  // minmax(0, 1fr), not bare 1fr: a bare fr track has an auto minimum, so
-  // any fixed-width descendant (like the lib's Analyzing row) widens the
-  // chat column past the free space instead of overflowing inside it.
-  grid-template-columns: 380px minmax(0, 1fr);
-  // Without an explicit row track the single implicit row is `auto`: it
-  // sizes to the tallest column's content, so a long chat history makes
-  // the whole grid overflow the section and history + chat scroll
-  // together. `minmax(0, 1fr)` pins the row to the grid height so each
-  // column stays bounded and scrolls internally.
-  grid-template-rows: minmax(0, 1fr);
+  // The view takes the space its host leaves and never the height of what
+  // it shows: the two columns are laid out in `.splitViewGrid`, which is
+  // out of flow. `flex: 1 1 0` sizes it in a flex column host (the chat
+  // panel, an agent's page); `height: 100%` in a host of a set height.
+  position: relative;
+  flex: 1 1 0;
   height: 100%;
   min-height: 0;
   box-sizing: border-box;
+
+  // The columns fill the view by `inset: 0`, not by `height: 100%`. On an
+  // agent's page the view sits in the section's scroll body, whose height
+  // is only a `min-height`: a percentage height has nothing to resolve
+  // against there, the row below sized to the longer column, and a long
+  // history scrolled the whole page with the conversation beside it.
+  .splitViewGrid {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    // minmax(0, 1fr), not bare 1fr: a bare fr track has an auto minimum, so
+    // any fixed-width descendant (like the lib's Analyzing row) widens the
+    // chat column past the free space instead of overflowing inside it.
+    grid-template-columns: 380px minmax(0, 1fr);
+    // Without an explicit row track the single implicit row is `auto`: it
+    // sizes to the tallest column's content. `minmax(0, 1fr)` pins the row
+    // to the grid height so each column stays bounded and scrolls
+    // internally.
+    grid-template-rows: minmax(0, 1fr);
+  }
 
   .historyColumn {
     height: 100%;

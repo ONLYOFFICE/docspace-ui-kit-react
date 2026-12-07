@@ -150,19 +150,21 @@ const NewChat: React.FC<ChatProps> = observer(
         }
         return (
           <section className={styles.splitView}>
-            <div className={styles.historyColumn}>
-              <ChatList
-                hideHeader
-                alwaysShowActions
-                className={styles.chatListWrapper}
-              />
-            </div>
-            <div
-              className={classNames(styles.chatPanel, {
-                [styles.analyzeMode]: isAnalyzeMode,
-              })}
-            >
-              {chatPanel}
+            <div className={styles.splitViewGrid}>
+              <div className={styles.historyColumn}>
+                <ChatList
+                  hideHeader
+                  alwaysShowActions
+                  className={styles.chatListWrapper}
+                />
+              </div>
+              <div
+                className={classNames(styles.chatPanel, {
+                  [styles.analyzeMode]: isAnalyzeMode,
+                })}
+              >
+                {chatPanel}
+              </div>
             </div>
           </section>
         );
