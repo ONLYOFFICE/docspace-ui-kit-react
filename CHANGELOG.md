@@ -395,6 +395,10 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Added
 
+- **The AI chat has a debug mode, switched in `localStorage`.** The chat stores
+  `docspace.ai-agent.debug` as `"false"` on its first load. Changed to `"true"` in the
+  browser's developer tools, it shows after a reload what each reply's requests spent (tokens,
+  cache, price, time) and makes an export write the whole transcript
 - **`SocketEvents.ChangePersonalWebPlugin` (`s:change-personal-web-plugin`).** The portal sends
   it to the owner's own connections when they upload, switch, save the settings of or delete a
   personal web plugin, with the same `TChangeWebPluginData` as `ChangeWebPlugin`. A connection is put into the
