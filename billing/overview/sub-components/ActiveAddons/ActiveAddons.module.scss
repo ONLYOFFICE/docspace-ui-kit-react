@@ -47,6 +47,12 @@
   white-space: nowrap;
 }
 
+.addonUsageGroup {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
 .addonMuted {
   color: var(--payment-secondary-text-color);
 }

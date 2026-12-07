@@ -43,20 +43,22 @@ export const AiUserLimitRow = observer(
         unit={getCurrencySymbol(currency, language)}
         className={styles.addonRowWithHint}
         value={
-          <CommonTrans
-            i18nKey="SpentThisMonth"
-            values={{
-              amount: (
-                <SpendAmount
-                  key="amount"
-                  amount={totalSpent}
-                  currency={currency}
-                  tooltipId="addon-spend-ai-per-user"
-                />
-              ),
-            }}
-            components={{ 1: <Muted /> }}
-          />
+          <span className={styles.addonUsageGroup}>
+            <CommonTrans
+              i18nKey="SpentThisMonth"
+              values={{
+                amount: (
+                  <SpendAmount
+                    key="amount"
+                    amount={totalSpent}
+                    currency={currency}
+                    tooltipId="addon-spend-ai-per-user"
+                  />
+                ),
+              }}
+              components={{ 1: <Muted /> }}
+            />
+          </span>
         }
       >
         <PerUserLimitHint limit={limit} onOpenContacts={onOpenContacts} />
