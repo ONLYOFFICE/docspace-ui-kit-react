@@ -1234,6 +1234,46 @@ class PaymentStore {
     }
   };
 
+  fetchUsageCollection = async ({
+    serviceName,
+    startDate,
+    endDate,
+    participantName,
+    signal,
+    mergeByok,
+  }: {
+    serviceName?: string;
+    startDate?: string;
+    endDate?: string;
+    participantName?: string;
+    signal?: AbortSignal;
+    mergeByok?: boolean;
+  } = {}): Promise<TServiceUsage[]> => {
+    const abortController = new AbortController();
+    this.addAbortController(abortController);
+    signal?.addEventListener("abort", () => abortController.abort(), {
+      once: true,
+    });
+
+    const { data } = await this.#rawApiClient.instance.get(
+      "api/2.0/portal/payment/customer/usage",
+      {
+        signal: abortController.signal,
+        params: {
+          offset: 0,
+          limit: 25,
+          ServiceName: serviceName,
+          StartDate: startDate,
+          EndDate: endDate,
+          ParticipantName: participantName,
+          mergeByok: mergeByok || undefined,
+        },
+      },
+    );
+
+    return (data?.response?.collection ?? []) as TServiceUsage[];
+  };
+
   fetchWalletUsage = async ({
     serviceName,
     from,
@@ -1249,32 +1289,18 @@ class PaymentStore {
     signal?: AbortSignal;
     mergeByok?: boolean;
   } = {}) => {
-    const abortController = new AbortController();
-    this.addAbortController(abortController);
-    signal?.addEventListener("abort", () => abortController.abort(), {
-      once: true,
-    });
-
     try {
-      const { data } = await this.#rawApiClient.instance.get(
-        "api/2.0/portal/payment/customer/usage",
-        {
-          signal: abortController.signal,
-          params: {
-            offset: 0,
-            limit: 25,
-            ServiceName: serviceName,
-            StartDate: from ? this.formatDate(from, "start") : undefined,
-            EndDate: to ? this.formatDate(to, "end") : undefined,
-            ParticipantName: participantName,
-            mergeByok: mergeByok || undefined,
-          },
-        },
-      );
+      const collection = await this.fetchUsageCollection({
+        serviceName,
+        startDate: from ? this.formatDate(from, "start") : undefined,
+        endDate: to ? this.formatDate(to, "end") : undefined,
+        participantName,
+        signal,
+        mergeByok,
+      });
 
       runInAction(() => {
-        this.serviceUsage = (data?.response?.collection ??
-          []) as TServiceUsage[];
+        this.serviceUsage = collection;
       });
     } catch (error: unknown) {
       if (error instanceof Error && error.name === "CanceledError") return;

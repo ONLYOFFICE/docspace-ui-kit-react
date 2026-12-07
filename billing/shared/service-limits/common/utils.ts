@@ -79,7 +79,7 @@ export const isCurrencySymbolAfter = (
   }
 };
 
-const toZonedIso = (value: string): string =>
+export const toZonedIso = (value: string): string =>
   /(Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`;
 
 export const formatPeriodEnd = (
