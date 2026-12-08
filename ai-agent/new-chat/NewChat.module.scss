@@ -326,6 +326,14 @@
 // builds the list from Tailwind arbitrary-value utilities (no stable class
 // names), so we target the tokens baked into those utility strings.
 .chatListWrapper {
+  // Shown in place of the chat, the list is a flex item of the panel's
+  // column, and `flex: 1 1 0` keeps its rows out of the panel's own height.
+  // With `height: 100%` alone a list longer than the panel counted in the
+  // least height of every flex ancestor up to the page's main container,
+  // which then grew past the window by the height of the bar above it, and
+  // the whole page scrolled. Beside the chat the list is the block child of
+  // `.historyColumn`, where the height applies.
+  flex: 1 1 0;
   height: 100%;
   min-height: 0;
   display: flex;
