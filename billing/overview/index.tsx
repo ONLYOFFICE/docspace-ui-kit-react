@@ -27,6 +27,8 @@ type BillingOverviewProps = {
   onViewUsage?: () => void;
   /** Navigate to the add-ons section. */
   onManageAddons?: () => void;
+  /** Navigate to Contacts, where AI spending per user is shown. */
+  onOpenContacts?: () => void;
   /** Navigate to the payment-method section. */
   onManagePaymentMethod?: () => void;
   /** Navigate to the wallet section (upcoming payments live there). */
@@ -38,6 +40,7 @@ const BillingOverview = ({
   onEditPlan,
   onViewUsage,
   onManageAddons,
+  onOpenContacts,
   onManagePaymentMethod,
   onUpcomingDetails,
 }: BillingOverviewProps) => {
@@ -69,7 +72,10 @@ const BillingOverview = ({
 
           <div className={styles.grid2}>
             <MonthToDateSpend onViewUsage={onViewUsage} />
-            <ActiveAddons onManageAddons={onManageAddons} />
+            <ActiveAddons
+              onManageAddons={onManageAddons}
+              onOpenContacts={onOpenContacts}
+            />
           </div>
 
           <div className={styles.grid2}>
