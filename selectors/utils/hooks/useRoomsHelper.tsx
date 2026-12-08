@@ -69,6 +69,7 @@ const useRoomsHelper = ({
   isRoomDisabled,
   getRoomDisabledText,
   getRoomIcon,
+  onLoadError,
 
   recentFolder,
   favoritesFolder,
@@ -101,6 +102,12 @@ const useRoomsHelper = ({
   React.useEffect(() => {
     initRef.current = isInit;
   }, [isInit]);
+
+  const onLoadErrorRef = React.useRef(onLoadError);
+
+  React.useEffect(() => {
+    onLoadErrorRef.current = onLoadError;
+  }, [onLoadError]);
 
   // The type dropdown only opens outside the Forms section (a forms-scoped
   // listing gets createRoomType and creates the room straight away), so it is
@@ -391,7 +398,10 @@ const useRoomsHelper = ({
         setIsRoot?.(false);
         setIsInit(false);
       } catch (error) {
-        if (isLatest()) toastr.error(error as TData);
+        if (!isLatest()) return;
+
+        if (onLoadErrorRef.current) onLoadErrorRef.current(error);
+        else toastr.error(error as TData);
       } finally {
         if (isLatest()) {
           requestRunning.current = false;

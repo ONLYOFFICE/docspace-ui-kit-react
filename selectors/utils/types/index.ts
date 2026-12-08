@@ -70,6 +70,8 @@ export type UseRoomsHelperProps = TUseInputItemHelper & {
   setSelectedTreeNode?: React.Dispatch<React.SetStateAction<FolderDtoInteger>>;
   isRoomDisabled?: (room: FolderDtoInteger) => boolean;
   getRoomIcon?: (room: FolderDtoInteger) => React.ReactElement | undefined;
+  /** Receives a failed room-list request in place of the error toast. */
+  onLoadError?: (error: unknown) => void;
   /** The hint shown on a disabled room (`disabledText`); read for every room, used for the disabled ones. */
   getRoomDisabledText?: (room: FolderDtoInteger) => string | undefined;
   recentFolder?: FolderDtoInteger | null;
