@@ -396,8 +396,9 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   280px or 400px cap used to spill out of the dialog, and with `autoMaxHeight` the dialog grew
   past the bottom of the screen, taking the footer buttons with it. The modal is now also capped
   at the screen height less 32px (64px on a phone), `autoMaxHeight` lifts only the fixed cap, and
-  the body scrolls between the header and the footer. A body that sets its own `overflow` or
-  height keeps doing so; its content is clipped at the body's edges like any scrolling box.
+  the body scrolls between the header and the footer. Only a modal whose content does not fit
+  switches to that layout: one that fits keeps its spacing to the pixel, and content running into
+  the footer's bottom padding by a few pixels does not count as not fitting.
 
 ### Added
 

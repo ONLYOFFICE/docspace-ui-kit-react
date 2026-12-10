@@ -325,6 +325,9 @@ export function RenameDialog({
 - **The modal never runs past the screen.** Its height is capped at 280px, or 400px with
   `isLarge`, and never exceeds the screen height less 32px, 64px on a phone. `autoMaxHeight`
   keeps only the screen cap. Taller content scrolls in the body, between the header and footer.
+- A modal whose content fits keeps its plain layout, so the top margin of the body's first element
+  still merges with the header's. The scrolling layout takes over only when the footer, or a
+  body with no footer, ends below the modal by more than its bottom padding.
 - **`isHuge` does nothing on its own.** It only caps the width at 730px, and the modal keeps its
   fixed 400px width until `autoMaxWidth` lets it grow with its content.
 - **`ModalDialog.Container` needs both `displayType="aside"` and `containerVisible`.** In the

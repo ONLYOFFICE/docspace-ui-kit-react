@@ -437,6 +437,20 @@ export const Default: Story = {
 
     const modal = await open(context);
     await expect(modal).toHaveAttribute("aria-modal", "true");
+
+    const header = within(modal).getByTestId("aside-header");
+    const heading = within(modal).getByRole("heading", { name: "Section 1" });
+    await expect(
+      heading.getBoundingClientRect().top -
+        header.getBoundingClientRect().bottom,
+    ).toBeCloseTo(
+      Math.max(
+        parseFloat(getComputedStyle(header).marginBottom),
+        parseFloat(getComputedStyle(heading).marginTop),
+      ),
+      0,
+    );
+
     await expect(screen.getByRole("dialog")).toBe(modal);
     await expect(within(modal).getByText("Change password")).toBeVisible();
     await expect(within(modal).getAllByText(/^Section \d+$/)).toHaveLength(1);

@@ -104,8 +104,6 @@
   &.displayTypeModal {
     --modal-dialog-screen-max-height: calc(100dvh - 32px);
 
-    display: flex;
-    flex-direction: column;
     padding: 0;
     height: auto;
     max-height: min(
@@ -133,6 +131,16 @@
 
     &.autoMaxWidth {
       width: auto;
+    }
+
+    &.overflowing {
+      display: flex;
+      flex-direction: column;
+
+      > .body,
+      > .formWrapper > .body {
+        overflow-y: auto;
+      }
     }
 
     @include mixins.mobile {
@@ -210,10 +218,6 @@
     :global(#modal-scroll > .scroll-wrapper > .scroller > .scroll-body) {
       margin-inline-end: 0 !important;
     }
-  }
-
-  &.displayTypeModal {
-    overflow-y: auto;
   }
 
   &.displayTypeModal:not(&.withoutPadding) {

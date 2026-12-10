@@ -13,6 +13,7 @@ import { ModalBackdrop } from "./ModalBackdrop";
 import { FormWrapper } from "./FormWrapper";
 import { omitAriaProps, pickAriaProps } from "../../../utils/aria-props";
 import { ModalSubComponentsProps } from "../ModalDialog.types";
+import { useContentOverflow } from "../hooks/useContentOverflow";
 
 const ASIDE_PADDING_AFTER_LAST_ITEM = "12px";
 
@@ -75,6 +76,11 @@ const Modal = ({
   // Tab and Shift+Tab cycle through the dialog and never reach the page
   // behind it. `hideContent` swaps the content node, so the trap follows it.
   useFocusTrap(contentRef, !!visible && !hideContent);
+
+  const isOverflowing = useContentOverflow(
+    contentRef,
+    currentDisplayType === "modal" && !!visible && !isLoading && !hideContent,
+  );
 
   const headerComponent = React.isValidElement(header)
     ? (header.props as { children: React.ReactNode }).children
@@ -152,6 +158,7 @@ const Modal = ({
     [styles.autoMaxHeight]: autoMaxHeight,
     [styles.autoMaxWidth]: autoMaxWidth,
     [styles.withBorder]: withBorder,
+    [styles.overflowing]: isOverflowing,
   });
 
   const headerClassName = classNames(
