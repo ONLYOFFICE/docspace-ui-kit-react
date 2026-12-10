@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 
 import styles from "../ModalDialog.module.scss";
 
+const FORM_SELECTOR = ":scope > form";
 const BODY_SELECTOR = ":scope > .modal-body, :scope > form > .modal-body";
 const FOOTER_SELECTOR = ":scope > .modal-footer, :scope > form > .modal-footer";
 
@@ -36,10 +37,9 @@ export const useContentOverflow = (
     }
 
     const measure = () => {
-      const applied = content.classList.contains(styles.overflowing);
       content.classList.remove(styles.overflowing);
       const overflowing = overflowsIn(content);
-      if (applied) content.classList.add(styles.overflowing);
+      content.classList.toggle(styles.overflowing, overflowing);
       setIsOverflowing(overflowing);
     };
 
@@ -48,25 +48,32 @@ export const useContentOverflow = (
         ? null
         : new ResizeObserver(measure);
 
-    const observe = () => {
-      if (!resizeObserver) return;
-
-      resizeObserver.disconnect();
-      resizeObserver.observe(content);
-
-      const body = content.querySelector(BODY_SELECTOR);
-      if (body)
-        Array.from(body.children).forEach((child) =>
-          resizeObserver.observe(child),
-        );
-    };
-
     const mutationObserver = new MutationObserver(() => {
       observe();
       measure();
     });
 
-    mutationObserver.observe(content, { childList: true, subtree: true });
+    const observe = () => {
+      const form = content.querySelector(FORM_SELECTOR);
+      const body = content.querySelector(BODY_SELECTOR);
+
+      mutationObserver.disconnect();
+      mutationObserver.observe(content, { childList: true });
+      if (form) mutationObserver.observe(form, { childList: true });
+      if (body) mutationObserver.observe(body, { childList: true });
+
+      if (!resizeObserver) return;
+
+      resizeObserver.disconnect();
+      resizeObserver.observe(content);
+      if (body) {
+        resizeObserver.observe(body);
+        Array.from(body.children).forEach((child) =>
+          resizeObserver.observe(child),
+        );
+      }
+    };
+
     observe();
     measure();
 
