@@ -60,18 +60,20 @@ export const useContentOverflow = (
       mutationObserver.disconnect();
       mutationObserver.observe(content, { childList: true });
       if (form) mutationObserver.observe(form, { childList: true });
-      if (body) mutationObserver.observe(body, { childList: true });
+      if (body)
+        mutationObserver.observe(body, { childList: true, subtree: true });
 
       if (!resizeObserver) return;
 
+      const sections = [
+        ...Array.from(content.children),
+        ...(form ? Array.from(form.children) : []),
+        ...(body ? Array.from(body.children) : []),
+      ];
+
       resizeObserver.disconnect();
       resizeObserver.observe(content);
-      if (body) {
-        resizeObserver.observe(body);
-        Array.from(body.children).forEach((child) =>
-          resizeObserver.observe(child),
-        );
-      }
+      sections.forEach((section) => resizeObserver.observe(section));
     };
 
     observe();
