@@ -825,6 +825,103 @@ export const LongContentAutoMaxHeight: Story = {
   },
 };
 
+const GrowingTemplate = (args: ModalDialogProps) => {
+  const [isVisible, setIsVisible] = useState(false);
+  const [blocksCount, setBlocksCount] = useState(1);
+
+  return (
+    <>
+      <Button
+        label="Show"
+        primary
+        size={ButtonSize.medium}
+        onClick={() => setIsVisible(true)}
+      />
+      <ModalDialog
+        {...args}
+        visible={isVisible}
+        onClose={() => setIsVisible(false)}
+      >
+        <ModalDialog.Header>Change password</ModalDialog.Header>
+        <ModalDialog.Body>
+          {Array(blocksCount)
+            .fill(null)
+            .map((_, index) => (
+              <p key={`section-${String(index)}`}>
+                Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
+                eiusmod tempor incididunt ut labore et dolore magna aliqua.
+              </p>
+            ))}
+        </ModalDialog.Body>
+        <ModalDialog.Footer>
+          <Button
+            label="Add sections"
+            primary
+            size={ButtonSize.normal}
+            onClick={() => setBlocksCount(60)}
+            scale
+          />
+          <Button
+            label="Remove sections"
+            size={ButtonSize.normal}
+            onClick={() => setBlocksCount(1)}
+            scale
+          />
+        </ModalDialog.Footer>
+      </ModalDialog>
+    </>
+  );
+};
+
+const bodyOf = (modal: HTMLElement) => {
+  const body = modal.querySelector(".modal-body");
+  if (!body) throw new Error("The dialog has no body");
+  return body;
+};
+
+export const ContentChangesWhileOpen: Story = {
+  name: "Content changing while open",
+  render: (args) => <GrowingTemplate {...args} />,
+  args: {
+    displayType: ModalDialogType.modal,
+    autoMaxHeight: true,
+    children: <>test</>,
+  },
+  play: async (context) => {
+    const { userEvent } = context;
+    const modal = await open(context);
+    const body = bodyOf(modal);
+
+    await expect(getComputedStyle(body).overflowY).toBe("visible");
+
+    await userEvent.click(
+      within(modal).getByRole("button", { name: "Add sections" }),
+    );
+    await waitFor(async () => {
+      await expect(getComputedStyle(body).overflowY).toBe("auto");
+      await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      await expect(modal.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        window.innerHeight,
+      );
+    });
+
+    await userEvent.click(
+      within(modal).getByRole("button", { name: "Remove sections" }),
+    );
+    await waitFor(() =>
+      expect(getComputedStyle(body).overflowY).toBe("visible"),
+    );
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Content added to an open modal switches its body to scrolling once it no longer fits, and content taken away switches it back.",
+      },
+    },
+  },
+};
+
 export const WithFooterBorder: Story = {
   name: "With a footer border",
   render: (args) => <Template {...args} />,
