@@ -302,7 +302,7 @@ describe("<NavMenu />", () => {
     });
   });
 
-  describe("keepExpanded: second click", () => {
+  describe("keepExpanded: click on a section", () => {
     const withFilesHandler = (onClick: () => void): NavMenuGroup[] => [
       {
         ...groups[0],
@@ -325,7 +325,7 @@ describe("<NavMenu />", () => {
       expect(onClick).toHaveBeenCalledTimes(1);
     });
 
-    it("closes the open active section on a click without running its onClick", async () => {
+    it("runs onClick on the open active section and leaves it open", async () => {
       const user = userEvent.setup();
       const onClick = vi.fn();
       render(
@@ -336,17 +336,15 @@ describe("<NavMenu />", () => {
         />,
       );
       const filesButton = screen.getByRole("button", { name: "AI Files" });
-      const roomsButton = screen.getByRole("button", { name: "AI Rooms" });
-      await user.click(roomsButton);
 
       await user.click(filesButton);
+      await user.click(filesButton);
 
-      expect(filesButton).toHaveAttribute("aria-expanded", "false");
-      expect(roomsButton).toHaveAttribute("aria-expanded", "true");
-      expect(onClick).not.toHaveBeenCalled();
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+      expect(onClick).toHaveBeenCalledTimes(2);
     });
 
-    it("opens the closed active section again on the next click", async () => {
+    it("opens the active section closed by its chevron again on a click", async () => {
       const user = userEvent.setup();
       const onClick = vi.fn();
       render(
@@ -357,8 +355,9 @@ describe("<NavMenu />", () => {
         />,
       );
       const filesButton = screen.getByRole("button", { name: "AI Files" });
+      await user.click(screen.getByTestId("nav-menu-expand-ai-files"));
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
 
-      await user.click(filesButton);
       await user.click(filesButton);
 
       expect(filesButton).toHaveAttribute("aria-expanded", "true");
@@ -389,7 +388,7 @@ describe("<NavMenu />", () => {
         <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
       );
       const filesButton = screen.getByRole("button", { name: "AI Files" });
-      await user.click(filesButton);
+      await user.click(screen.getByTestId("nav-menu-expand-ai-files"));
 
       rerender(
         <NavMenu groups={[...groups]} activeItemId="ai-files" keepExpanded />,
@@ -404,7 +403,7 @@ describe("<NavMenu />", () => {
         <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
       );
       const filesButton = screen.getByRole("button", { name: "AI Files" });
-      await user.click(filesButton);
+      await user.click(screen.getByTestId("nav-menu-expand-ai-files"));
 
       rerender(
         <NavMenu groups={groups} activeItemId="favorites" keepExpanded />,
@@ -419,7 +418,7 @@ describe("<NavMenu />", () => {
         <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
       );
       const filesButton = screen.getByRole("button", { name: "AI Files" });
-      await user.click(filesButton);
+      await user.click(screen.getByTestId("nav-menu-expand-ai-files"));
 
       rerender(
         <NavMenu groups={groups} activeItemId="ai-agents" keepExpanded />,
