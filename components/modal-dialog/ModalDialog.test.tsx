@@ -41,6 +41,24 @@ describe("ModalDialog", () => {
     expect(screen.getByText("Modal Footer")).toBeInTheDocument();
   });
 
+  it("renders where ResizeObserver does not exist", () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+
+    try {
+      render(
+        <ModalDialog {...defaultProps}>
+          <ModalDialog.Header>Modal Header</ModalDialog.Header>
+          <ModalDialog.Body>Modal Body Content</ModalDialog.Body>
+          <ModalDialog.Footer>Modal Footer</ModalDialog.Footer>
+        </ModalDialog>,
+      );
+
+      expect(screen.getByText("Modal Footer")).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("calls onClose when close button is clicked", async () => {
     render(
       <ModalDialog {...defaultProps}>

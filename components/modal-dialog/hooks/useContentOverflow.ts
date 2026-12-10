@@ -43,9 +43,14 @@ export const useContentOverflow = (
       setIsOverflowing(overflowing);
     };
 
-    const resizeObserver = new ResizeObserver(measure);
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(measure);
 
     const observe = () => {
+      if (!resizeObserver) return;
+
       resizeObserver.disconnect();
       resizeObserver.observe(content);
 
@@ -66,7 +71,7 @@ export const useContentOverflow = (
     measure();
 
     return () => {
-      resizeObserver.disconnect();
+      resizeObserver?.disconnect();
       mutationObserver.disconnect();
     };
   }, [contentRef, enabled]);
