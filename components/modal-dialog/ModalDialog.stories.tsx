@@ -73,7 +73,7 @@ const meta = {
     autoMaxHeight: {
       control: "boolean",
       description:
-        "**`MODAL-ONLY`** Lifts the height cap, so the modal grows with its content.",
+        "**`MODAL-ONLY`** Lifts the height cap, so the modal grows with its content up to the height of the screen.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -344,13 +344,17 @@ const closeCross = (root: HTMLElement) =>
 const backdropLayer = () =>
   document.getElementById("modal-onMouseDown-close") as HTMLElement;
 
-const Template = ({ ...args }: ModalDialogProps) => {
+const Template = ({
+  blocks,
+  ...args
+}: ModalDialogProps & { blocks?: number }) => {
   const [isVisible, setIsVisible] = useState(false);
 
   const openModal = () => setIsVisible(true);
   const closeModal = () => setIsVisible(false);
 
-  const blocksCount = args.displayType === ModalDialogType.modal ? 1 : 20;
+  const blocksCount =
+    blocks ?? (args.displayType === ModalDialogType.modal ? 1 : 20);
 
   useEffect(() => {
     setIsVisible(!!args.visible);
@@ -742,6 +746,66 @@ export const AutoSizeModal: Story = {
   <ModalDialog.Header>Auto Size</ModalDialog.Header>
   <ModalDialog.Body>Content</ModalDialog.Body>
 </ModalDialog>`,
+      },
+    },
+  },
+};
+
+const expectBodyScrollsOnScreen = (modal: HTMLElement) =>
+  waitFor(async () => {
+    const box = modal.getBoundingClientRect();
+    const send = within(modal)
+      .getByRole("button", { name: "Send" })
+      .getBoundingClientRect();
+    const body = modal.querySelector(".modal-body");
+
+    await expect(box.top).toBeGreaterThanOrEqual(0);
+    await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(send.bottom).toBeLessThanOrEqual(box.bottom);
+    await expect(body).not.toBeNull();
+    await expect(body?.scrollHeight).toBeGreaterThan(body?.clientHeight ?? 0);
+  });
+
+export const LongContent: Story = {
+  name: "Long content",
+  render: (args) => <Template {...args} blocks={40} />,
+  args: {
+    displayType: ModalDialogType.modal,
+    children: <>test</>,
+  },
+  play: async (context) => {
+    const modal = await open(context);
+    await expect(modal.getBoundingClientRect().height).toBeLessThanOrEqual(280);
+    await expectBodyScrollsOnScreen(modal);
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Content taller than the height cap scrolls inside the body, between the header and the footer.",
+      },
+    },
+  },
+};
+
+export const LongContentAutoMaxHeight: Story = {
+  name: "Long content, sized to content",
+  render: (args) => <Template {...args} blocks={40} />,
+  args: {
+    displayType: ModalDialogType.modal,
+    autoMaxHeight: true,
+    children: <>test</>,
+  },
+  play: async (context) => {
+    const modal = await open(context);
+    await expect(modal.getBoundingClientRect().height).toBeGreaterThan(280);
+    await expectBodyScrollsOnScreen(modal);
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "With `autoMaxHeight` the modal grows with its content up to the height of the screen, and the body scrolls past that.",
       },
     },
   },

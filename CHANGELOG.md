@@ -392,6 +392,12 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   open and every visit from it. The new `utils/panel-width` holds that storage
   (`createPanelWidthStorage`), so a host keeps the info panel's width the same way, and
   `CHAT_PANEL_MIN_WIDTH`, the 360px the chat cannot be dragged below.
+- **`ModalDialog`'s body scrolls, and the modal stays on the screen.** Content taller than the
+  280px or 400px cap used to spill out of the dialog, and with `autoMaxHeight` the dialog grew
+  past the bottom of the screen, taking the footer buttons with it. The modal is now also capped
+  at the screen height less 32px (64px on a phone), `autoMaxHeight` lifts only the fixed cap, and
+  the body scrolls between the header and the footer. A body that sets its own `overflow` or
+  height keeps doing so; its content is clipped at the body's edges like any scrolling box.
 
 ### Added
 
