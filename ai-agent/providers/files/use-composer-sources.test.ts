@@ -140,15 +140,15 @@ describe("useComposerSourceLists", () => {
     });
   });
 
-  describe("Data sources", () => {
+  describe("Working folders", () => {
     const folder = (id: number, kind?: "room" | "folder") => ({
       cloud: CONTEXT_ROOM_CLOUD,
       room: { id: String(id), name: `Folder ${id}`, kind },
     });
 
-    it("offers only Manage sources while no folder is connected", () => {
+    it("offers only Manage working folders while no folder is connected", () => {
       const { composerDataSources } = lists();
-      expect(texts(composerDataSources)).toEqual(["Manage sources..."]);
+      expect(texts(composerDataSources)).toEqual(["Manage working folders..."]);
       expect(composerDataSources[0]).toMatchObject(MANAGE_ROW);
       composerDataSources[0].onClick?.();
       expect(onAddContextFolder).toHaveBeenCalledTimes(1);
@@ -160,7 +160,7 @@ describe("useComposerSourceLists", () => {
       expect(texts(composerDataSources)).toEqual([
         "Folder 1",
         "Folder 2",
-        "Manage sources...",
+        "Manage working folders...",
       ]);
       expect(composerDataSources[1].items).toBeUndefined();
       expect(composerDataSources[1].checked).toBeUndefined();
@@ -210,7 +210,7 @@ describe("useComposerSourceLists", () => {
       const { composerDataSources } = lists();
       expect(texts(composerDataSources)).toEqual([
         "Folder 1",
-        "Manage sources...",
+        "Manage working folders...",
       ]);
       expect(composerDataSources[0].trailingAction).toBeDefined();
     });

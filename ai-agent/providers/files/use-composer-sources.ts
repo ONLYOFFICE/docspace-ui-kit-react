@@ -150,9 +150,9 @@ export const useComposerSourceLists = ({
     i18n.language,
   ]);
 
-  // Data sources: the folders and rooms the user connected as the chat's
+  // Working folders: the folders and rooms the user connected as the chat's
   // context - any of the portal, several at once, each removed from its
-  // own row; "Manage sources..." connects one more until the limit.
+  // own row; "Manage working folders..." connects one more until the limit.
   const composerDataSources = React.useMemo(() => {
     const rows = contextFolders
       .filter((item) => item.cloud === CONTEXT_ROOM_CLOUD)
@@ -170,7 +170,9 @@ export const useComposerSourceLists = ({
       ...rows,
       {
         id: "data-source-manage",
-        text: t("Common:ManageSources", { defaultValue: "Manage sources..." }),
+        text: t("Common:ManageSources", {
+          defaultValue: "Manage working folders...",
+        }),
         icon: "btn-gear",
         tone: "link",
         onClick: onAddContextFolder,
