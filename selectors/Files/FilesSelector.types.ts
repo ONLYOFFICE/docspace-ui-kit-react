@@ -81,6 +81,7 @@ export interface UseRootHelperProps {
   withAIRoomsTreeFolder?: boolean;
   withRoomsTreeFolder?: boolean;
   withFormsTreeFolder?: boolean;
+  withPrivateTreeFolder?: boolean;
   isUserOnly?: boolean;
   setRecentFolder?: (folder?: FolderDtoInteger) => void;
   setFavoritesFolder?: (folder?: FolderDtoInteger) => void;
@@ -190,6 +191,8 @@ export type UseFilesHelpersProps = {
   withFavoritesTreeFolder?: boolean;
   activeSpecialScope?: SpecialFolderScope | null;
   formsSection?: boolean;
+  /** The host lists the "Private" section, so a private room's path starts at it. */
+  withPrivateTreeFolder?: boolean;
   onFilesLoaded?: (
     files: TFilesSelectorFile[],
     context: TFilesSelectorLoadedFiles,
@@ -259,6 +262,13 @@ export type FilesSelectorProps = TInfoBar &
     withAIRoomsTreeFolder?: boolean;
     withRoomsTreeFolder?: boolean;
     withFormsTreeFolder?: boolean;
+    /**
+     * Lists the "Private" section at the root, off the Rooms root: private
+     * rooms are never part of the Rooms listing. Off by default; a host turns
+     * it on where a private room may be picked. The section offers no room
+     * creation and no Recent / Favorites rows.
+     */
+    withPrivateTreeFolder?: boolean;
     /**
      * The room types the Rooms section lists when no `roomType` is given.
      * Defaults to the ordinary rooms; pass Instructions or Knowledge rooms
@@ -340,6 +350,19 @@ export type FilesSelectorProps = TInfoBar &
 
     isMultiSelect?: boolean;
     onSelectItem?: (item: TSelectorItem) => void;
+    /**
+     * With `isMultiSelect`, gives every folder below the root a checkbox:
+     * the box ticks the folder, a click on the row still opens it. Ticked
+     * folders stay ticked across navigation and are reported through
+     * `onFolderToggle`; `onSubmit` keeps reporting the folder that is open.
+     */
+    withFolderSelection?: boolean;
+    /**
+     * A folder's checkbox was ticked or cleared (`item.isSelected` is its
+     * state before the click). `breadCrumbs` is the path of the folder that
+     * is open, i.e. where the ticked folder sits.
+     */
+    onFolderToggle?: (item: TSelectorItem, breadCrumbs: TBreadCrumb[]) => void;
     isPortalView?: boolean;
     maxSelectedItems?: number;
     renderInPortal?: boolean;

@@ -40,12 +40,14 @@ function resolveTheme(
   systemTheme: ThemeKeys | undefined,
   lang: string,
   colorScheme: CustomColorThemesSettingsItem | undefined,
+  readsLivePreference: boolean,
 ): TTheme {
   const interfaceDirection = getDirectionByLanguage(lang);
   const fontFamily = getFontFamilyDependingOnLanguage(lang);
 
   const resolvedSystemTheme =
-    initialTheme === ThemeKeys.SystemStr || systemTheme === undefined
+    systemTheme === undefined ||
+    (initialTheme === ThemeKeys.SystemStr && readsLivePreference)
       ? getSystemTheme()
       : systemTheme;
 
@@ -68,9 +70,9 @@ function resolveTheme(
 }
 
 export type UseThemeProps = {
-  /** Theme to use; a new value is applied in place, without a remount. Left out, the system's own preference is followed. */
+  /** Theme to use; a new value is applied in place, without a remount. Left out, `systemTheme` or the system's own preference is followed. */
   initialTheme?: ThemeKeys;
-  /** Theme to treat as the system's, instead of reading `prefers-color-scheme`. */
+  /** Theme to treat as the system's, read when `initialTheme` is left out. With `ThemeKeys.SystemStr` it decides the first render, so the server and the hydrating browser agree, and the real preference wins after mount. */
   systemTheme?: ThemeKeys;
   /** The portal's accent palette. Outside the portal there is none — leave it out. */
   colorTheme?: CustomColorThemesSettingsDto;
@@ -91,7 +93,13 @@ const useTheme = ({
   >(() => findColorTheme(colorTheme));
 
   const [theme, setTheme] = React.useState<TTheme>(() =>
-    resolveTheme(initialTheme, systemTheme, effectiveLang, currentColorTheme),
+    resolveTheme(
+      initialTheme,
+      systemTheme,
+      effectiveLang,
+      currentColorTheme,
+      false,
+    ),
   );
 
   // `colorTheme` is the only way a palette gets in. What stood here was an
@@ -107,7 +115,13 @@ const useTheme = ({
 
   const getUserTheme = React.useCallback(() => {
     setTheme(
-      resolveTheme(initialTheme, systemTheme, effectiveLang, currentColorTheme),
+      resolveTheme(
+        initialTheme,
+        systemTheme,
+        effectiveLang,
+        currentColorTheme,
+        true,
+      ),
     );
 
     setCookie(SYSTEM_THEME_KEY, getSystemTheme());

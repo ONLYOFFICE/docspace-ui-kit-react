@@ -168,6 +168,10 @@
       }
     }
 
+    :global(.dark) & svg path {
+      fill: var(--room-icon-color, var(--room-icon-text-color));
+    }
+
     div:first-child {
       display: flex;
       justify-content: center;
@@ -195,7 +199,10 @@
   justify-content: center;
   bottom: -6px;
   border-radius: 50%;
-  background-color: var(--accent-main);
+  background-color: var(
+    --accent-main,
+    var(--color-scheme-main-accent, #{colors.$light-blue-main})
+  );
 
   :global(.light) & {
     --room-icon-fill: #{colors.$white};
@@ -443,4 +450,15 @@
   transform: translateY(0);
   position: relative;
   color: var(--room-icon-text-color, #{colors.$black});
+
+  :global(.light) .roomIcon[data-is-wrong-image] & {
+    color: colors.$black;
+  }
+
+  :global(.dark) .roomIcon:not(.isArchive) & {
+    color: var(
+      --room-icon-color,
+      var(--room-icon-text-color, #{colors.$black})
+    );
+  }
 }

@@ -5,6 +5,8 @@ React context providing section dimensions (width and height) to child component
 ## What It Does
 
 - Creates a `Context` with `sectionWidth` and `sectionHeight` values
+- Adds `isFileDragOver`: `true` while files from the computer are dragged over the body of a
+  `Section` given a `dropPreviewLabel`, so its content can dim what the drop does not go into
 - Exports `Provider` and `Consumer` for use in component trees
 - Used by components that need to adapt layout based on the available section size
 

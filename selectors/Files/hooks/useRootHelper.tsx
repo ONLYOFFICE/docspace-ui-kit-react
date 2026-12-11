@@ -12,11 +12,14 @@ import { getDefaultBreadCrumb } from "../../utils";
 import {
   AI_HUB_ROOT_FOLDER_TYPE,
   FORMS_ROOT_FOLDER_TYPE,
+  PRIVATE_ROOMS_ROOT_FOLDER_TYPE,
+  PRIVATE_SECTION_ID,
   FORMS_SECTION_ID,
 } from "../../utils/constants";
 import { LoadersContext } from "../../utils/contexts/Loaders";
 
 import CatalogDocumentsSvg from "../../../assets/icons/16/catalog.documents.react.svg";
+import CatalogFormSvg from "../../../assets/icons/16/catalog.form.react.svg";
 import CatalogRoomsSvg from "../../../assets/icons/16/catalog.rooms.react.svg";
 import CatalogArchiveSvg from "../../../assets/icons/16/catalog.archive.react.svg";
 import CatalogSharedSvg from "../../../assets/icons/16/catalog.shared.outline.svg";
@@ -73,6 +76,7 @@ const useRootHelper = ({
   withAIRoomsTreeFolder,
   withRoomsTreeFolder,
   withFormsTreeFolder,
+  withPrivateTreeFolder,
   setRecentFolder,
   setFavoritesFolder,
 
@@ -153,7 +157,7 @@ const useRootHelper = ({
               title = t("Rooms");
               break;
             case AI_HUB_ROOT_FOLDER_TYPE as FolderType:
-              title = t("AiRooms");
+              title = t("Common:AIChat");
               break;
             default:
               break;
@@ -185,7 +189,26 @@ const useRootHelper = ({
             foldersCount: folder.foldersCount!,
             security: folder.security!,
             isFolder: true,
-            avatar: <CatalogDocumentsSvg />,
+            // The Forms section's own icon, as the sidebar draws it: My
+            // documents already has the documents one.
+            avatar: <CatalogFormSvg />,
+            disableMultiSelect: true,
+          });
+        }
+
+        // Private rooms sit under the rooms root too, and the Rooms listing
+        // never returns them: they are reached through an entry of their own.
+        if (withPrivateTreeFolder && isRoomsRoot) {
+          newItems.push({
+            label: t("Private"),
+            id: PRIVATE_SECTION_ID,
+            parentId: folder.parentId!,
+            rootFolderType: PRIVATE_ROOMS_ROOT_FOLDER_TYPE as FolderType,
+            filesCount: folder.filesCount!,
+            foldersCount: folder.foldersCount!,
+            security: folder.security!,
+            isFolder: true,
+            avatar: <CatalogPrivateSvg />,
             disableMultiSelect: true,
           });
         }
@@ -218,6 +241,7 @@ const useRootHelper = ({
     withAIRoomsTreeFolder,
     withRoomsTreeFolder,
     withFormsTreeFolder,
+    withPrivateTreeFolder,
     setRecentFolder,
     setFavoritesFolder,
   ]);

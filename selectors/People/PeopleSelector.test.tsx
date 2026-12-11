@@ -93,17 +93,191 @@ const submit = {
   disableSubmitButton: false,
 };
 
-describe("<PeopleSelector /> Groups tab", () => {
-  beforeEach(() => {
-    mocks.getGroups.mockReset();
-    mocks.searchUsersByExtendedFilter.mockReset();
-    mocks.getUsersWithRoomShared.mockReset();
-    mocks.getGroupsWithRoomsShared.mockReset();
-    mocks.getGroups.mockResolvedValue(groups(["Legal", "Sales"]));
-    mocks.searchUsersByExtendedFilter.mockResolvedValue(people(["Alex"]));
-    mocks.getGroupsWithRoomsShared.mockResolvedValue(groups(["Shared"]));
+// A stable array, as a caller's memoized one: a new one every render would
+// rebuild the page loader and ask for page 0 again.
+const EXCLUDED = ["u-Bella"];
+const EXCLUDED_PAGE = ["u-Alex", "u-Bella"];
+
+// Asks for the page after `rows` drawn rows, as the Selector does. The loader
+// is async: the braced body keeps its promise from `act`, which would take it
+// for an async scope left unawaited.
+const loadAfter = (rows: number) =>
+  act(() => {
+    mocks.lastProps.loadNextPage(rows);
   });
 
+beforeEach(() => {
+  mocks.getGroups.mockReset();
+  mocks.searchUsersByExtendedFilter.mockReset();
+  mocks.getUsersWithRoomShared.mockReset();
+  mocks.getGroupsWithRoomsShared.mockReset();
+  mocks.getGroups.mockResolvedValue(groups(["Legal", "Sales"]));
+  mocks.searchUsersByExtendedFilter.mockResolvedValue(people(["Alex"]));
+  mocks.getGroupsWithRoomsShared.mockResolvedValue(groups(["Shared"]));
+});
+
+describe("<PeopleSelector /> paging", () => {
+  // `count` is one page at most: read as the total it ended the list at the
+  // first page, and the rest was never asked for.
+  it("asks for the next page while the portal has more people", async () => {
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Alex", "Bella"], 3),
+    );
+    render(<PeopleSelector {...submit} />);
+
+    await waitFor(() => expect(labels()).toEqual(["Alex", "Bella"]));
+    expect(mocks.lastProps.totalItems).toBe(3);
+    expect(mocks.lastProps.hasNextPage).toBe(true);
+
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Chris"], 3),
+    );
+    loadAfter(2);
+
+    await waitFor(() => expect(labels()).toEqual(["Alex", "Bella", "Chris"]));
+    expect(mocks.searchUsersByExtendedFilter).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startIndex: 2 }),
+      expect.anything(),
+    );
+    expect(mocks.lastProps.hasNextPage).toBe(false);
+  });
+
+  // The Selector asks by the rows it draws, one fewer than the rows loaded
+  // once the current user is left out: the portal is asked by its own rows.
+  // The user used to be counted off again on every page, and the list ended
+  // a row early.
+  it("counts the current user off once across the pages", async () => {
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Alex", "Me"], 5),
+    );
+    render(
+      <PeopleSelector
+        withOutCurrentAuthorizedUser
+        currentUserId="u-Me"
+        {...submit}
+      />,
+    );
+
+    await waitFor(() => expect(labels()).toEqual(["Alex"]));
+    expect(mocks.lastProps.totalItems).toBe(4);
+    expect(mocks.lastProps.hasNextPage).toBe(true);
+
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Bella", "Chris"], 5),
+    );
+    loadAfter(1);
+
+    await waitFor(() => expect(labels()).toEqual(["Alex", "Bella", "Chris"]));
+    expect(mocks.searchUsersByExtendedFilter).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startIndex: 2 }),
+      expect.anything(),
+    );
+    expect(mocks.lastProps.totalItems).toBe(4);
+    expect(mocks.lastProps.hasNextPage).toBe(true);
+
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Dana"], 5),
+    );
+    loadAfter(3);
+
+    await waitFor(() =>
+      expect(labels()).toEqual(["Alex", "Bella", "Chris", "Dana"]),
+    );
+    expect(mocks.searchUsersByExtendedFilter).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startIndex: 4 }),
+      expect.anything(),
+    );
+    expect(mocks.lastProps.totalItems).toBe(4);
+    expect(mocks.lastProps.hasNextPage).toBe(false);
+  });
+
+  it("counts nobody off a list the current user is not in", async () => {
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Alex", "Bella"]),
+    );
+    render(
+      <PeopleSelector
+        withOutCurrentAuthorizedUser
+        currentUserId="u-Me"
+        {...submit}
+      />,
+    );
+
+    await waitFor(() => expect(labels()).toEqual(["Alex", "Bella"]));
+    expect(mocks.lastProps.totalItems).toBe(2);
+    expect(mocks.lastProps.hasNextPage).toBe(false);
+  });
+
+  it("counts an excluded row off once and loads past it", async () => {
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Alex", "Bella"], 4),
+    );
+    render(<PeopleSelector excludeItems={EXCLUDED} {...submit} />);
+
+    await waitFor(() => expect(labels()).toEqual(["Alex"]));
+    expect(mocks.lastProps.totalItems).toBe(3);
+
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Chris", "Dana"], 4),
+    );
+    loadAfter(1);
+
+    await waitFor(() => expect(labels()).toEqual(["Alex", "Chris", "Dana"]));
+    expect(mocks.searchUsersByExtendedFilter).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startIndex: 2 }),
+      expect.anything(),
+    );
+    expect(mocks.lastProps.totalItems).toBe(3);
+    expect(mocks.lastProps.hasNextPage).toBe(false);
+  });
+
+  // The Selector asks for the next page from the rows it draws: a first page
+  // with every row left out used to leave a loader and no request behind it.
+  it("loads on past a page with every row left out", async () => {
+    mocks.searchUsersByExtendedFilter
+      .mockResolvedValueOnce(people(["Alex", "Bella"], 4))
+      .mockResolvedValueOnce(people(["Chris", "Dana"], 4));
+    render(<PeopleSelector excludeItems={EXCLUDED_PAGE} {...submit} />);
+
+    await waitFor(() => expect(labels()).toEqual(["Chris", "Dana"]));
+    expect(mocks.searchUsersByExtendedFilter).toHaveBeenCalledTimes(2);
+    expect(mocks.searchUsersByExtendedFilter).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startIndex: 2 }),
+      expect.anything(),
+    );
+    expect(mocks.lastProps.totalItems).toBe(2);
+    expect(mocks.lastProps.hasNextPage).toBe(false);
+  });
+
+  it("ends an empty list once every page had its rows left out", async () => {
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Alex", "Bella"]),
+    );
+    render(<PeopleSelector excludeItems={EXCLUDED_PAGE} {...submit} />);
+
+    await waitFor(() => expect(mocks.lastProps.hasNextPage).toBe(false));
+    expect(labels()).toEqual([]);
+    expect(mocks.lastProps.totalItems).toBe(0);
+    expect(mocks.searchUsersByExtendedFilter).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the list on an empty page", async () => {
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Alex", "Bella"], 3),
+    );
+    render(<PeopleSelector {...submit} />);
+
+    await waitFor(() => expect(mocks.lastProps.hasNextPage).toBe(true));
+
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(people([], 3));
+    loadAfter(2);
+
+    await waitFor(() => expect(mocks.lastProps.hasNextPage).toBe(false));
+    expect(labels()).toEqual(["Alex", "Bella"]);
+  });
+});
+
+describe("<PeopleSelector /> Groups tab", () => {
   it("lists the portal's groups when there is no roomId", async () => {
     render(<PeopleSelector withGroups isGroupsOnly {...submit} />);
 
@@ -132,10 +306,9 @@ describe("<PeopleSelector /> Groups tab", () => {
 
   // The current user is left out of people, never of groups: a group list
   // has no current user in it to subtract.
-  // Known failure: the selector takes the page's `count` for the total, not
-  // `total`, so it stops after the first page. `it.fails` keeps the push
-  // green until that is fixed, then fails and asks to be turned back into `it`.
-  it.fails("counts every portal group without the current user", async () => {
+  // The selector used to take the page's `count` for the total, not `total`,
+  // and stopped after the first page.
+  it("counts every portal group without the current user", async () => {
     mocks.getGroups.mockResolvedValue(groups(["Legal", "Sales"], 3));
     render(
       <PeopleSelector
@@ -194,10 +367,9 @@ describe("<PeopleSelector /> paging", () => {
     expect(mocks.lastProps.hasNextPage).toBe(true);
   };
 
-  // Known failure: the selector takes the page's `count` for the total, not
-  // `total`, so it stops after the first page. `it.fails` keeps the push
-  // green until that is fixed, then fails and asks to be turned back into `it`.
-  it.fails("goes on past the first page of the portal's people", async () => {
+  // The selector used to take the page's `count` for the total, not `total`,
+  // and stopped after the first page.
+  it("goes on past the first page of the portal's people", async () => {
     mocks.searchUsersByExtendedFilter
       .mockResolvedValueOnce(people(names(PAGE), TOTAL))
       .mockResolvedValueOnce(people(names(PAGE, "Member", PAGE + 1), TOTAL));
@@ -207,10 +379,9 @@ describe("<PeopleSelector /> paging", () => {
     await loadsTheSecondPage(mocks.searchUsersByExtendedFilter);
   });
 
-  // Known failure: the selector takes the page's `count` for the total, not
-  // `total`, so it stops after the first page. `it.fails` keeps the push
-  // green until that is fixed, then fails and asks to be turned back into `it`.
-  it.fails("goes on past the first page of a room's people", async () => {
+  // The selector used to take the page's `count` for the total, not `total`,
+  // and stopped after the first page.
+  it("goes on past the first page of a room's people", async () => {
     mocks.getUsersWithRoomShared
       .mockResolvedValueOnce(people(names(PAGE), TOTAL))
       .mockResolvedValueOnce(people(names(PAGE, "Member", PAGE + 1), TOTAL));
@@ -220,10 +391,9 @@ describe("<PeopleSelector /> paging", () => {
     await loadsTheSecondPage(mocks.getUsersWithRoomShared);
   });
 
-  // Known failure: the selector takes the page's `count` for the total, not
-  // `total`, so it stops after the first page. `it.fails` keeps the push
-  // green until that is fixed, then fails and asks to be turned back into `it`.
-  it.fails("goes on past the first page of a room's groups", async () => {
+  // The selector used to take the page's `count` for the total, not `total`,
+  // and stopped after the first page.
+  it("goes on past the first page of a room's groups", async () => {
     mocks.getGroupsWithRoomsShared
       .mockResolvedValueOnce(groups(names(PAGE), TOTAL))
       .mockResolvedValueOnce(groups(names(PAGE, "Member", PAGE + 1), TOTAL));
@@ -240,5 +410,84 @@ describe("<PeopleSelector /> paging", () => {
 
     await waitFor(() => expect(labels()).toHaveLength(42));
     expect(mocks.lastProps.hasNextPage).toBe(false);
+  });
+});
+
+describe("<PeopleSelector /> marks", () => {
+  const NO_KEY = { label: "No key", description: "Cannot be invited yet." };
+  const markOf = (label: string) =>
+    mocks.lastProps.items.find((item) => item.label === label)?.mark;
+
+  it("marks the rows of a page once the answer arrives", async () => {
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Alex", "Bella"]),
+    );
+    let answer: (marks: Record<string, typeof NO_KEY>) => void = () => {};
+    const getItemMarks = vi.fn(
+      () =>
+        new Promise<Record<string, typeof NO_KEY>>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    render(<PeopleSelector getItemMarks={getItemMarks} {...submit} />);
+
+    await waitFor(() => expect(labels()).toEqual(["Alex", "Bella"]));
+    expect(getItemMarks).toHaveBeenCalledWith([
+      expect.objectContaining({ id: "u-Alex" }),
+      expect.objectContaining({ id: "u-Bella" }),
+    ]);
+    expect(markOf("Bella")).toBeUndefined();
+
+    await act(async () => answer({ "u-Bella": NO_KEY }));
+
+    expect(markOf("Bella")).toEqual(NO_KEY);
+    expect(markOf("Alex")).toBeUndefined();
+  });
+
+  it("asks for the people of the next page", async () => {
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Alex"], 2),
+    );
+    const getItemMarks = vi.fn(async () => ({ "u-Chris": NO_KEY }));
+    render(<PeopleSelector getItemMarks={getItemMarks} {...submit} />);
+    await waitFor(() => expect(labels()).toEqual(["Alex"]));
+
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(
+      people(["Chris"], 2),
+    );
+    loadAfter(1);
+
+    await waitFor(() => expect(markOf("Chris")).toEqual(NO_KEY));
+    expect(getItemMarks).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: "u-Chris" }),
+    ]);
+  });
+
+  it("marks nobody when the answer fails", async () => {
+    mocks.searchUsersByExtendedFilter.mockResolvedValueOnce(people(["Alex"]));
+    const getItemMarks = vi.fn(async () => {
+      throw new Error("offline");
+    });
+    render(<PeopleSelector getItemMarks={getItemMarks} {...submit} />);
+
+    await waitFor(() => expect(getItemMarks).toHaveBeenCalled());
+    await act(async () => {});
+
+    expect(markOf("Alex")).toBeUndefined();
+  });
+
+  it("asks for no marks for groups", async () => {
+    const getItemMarks = vi.fn(async () => ({}));
+    render(
+      <PeopleSelector
+        withGroups
+        isGroupsOnly
+        getItemMarks={getItemMarks}
+        {...submit}
+      />,
+    );
+
+    await waitFor(() => expect(labels()).toEqual(["Legal", "Sales"]));
+    expect(getItemMarks).not.toHaveBeenCalled();
   });
 });

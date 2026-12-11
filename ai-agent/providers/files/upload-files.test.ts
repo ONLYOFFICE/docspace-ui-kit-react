@@ -21,20 +21,30 @@ import { uploadFilesToChat, type UploadFilesToChatDeps } from "./upload-files";
 // ---------------------------------------------------------------------------
 
 let nextLease = 0;
+// The loading chips still on screen: a lease leaves when it fails or the
+// user dismisses its chip.
+let pending: { id: string; kind: "file" | "image" }[] = [];
 const beginPendingAttachments = vi.fn((inputs: { title: string }[]): string[] =>
-  inputs.map(() => `pnd-${++nextLease}`),
+  inputs.map(() => {
+    const id = `pnd-${++nextLease}`;
+    pending.push({ id, kind: "file" });
+    return id;
+  }),
 );
-const failPendingAttachments = vi.fn();
+const failPendingAttachments = vi.fn((ids: string[]) => {
+  pending = pending.filter((p) => !ids.includes(p.id));
+});
 
 // `pendingAttachments` is what the cap-drift check reads back off the store
-// when a reservation comes back short (see limits.reserveAttachmentChips).
+// when a reservation comes back short (see limits.reserveAttachmentChips),
+// and what tells the uploader a chip is still wanted.
 const makeStore = () => ({
   getState: () => ({
     beginPendingAttachments,
     failPendingAttachments,
     attachmentFiles: [],
     attachmentImages: [],
-    pendingAttachments: [] as { kind: "file" | "image" }[],
+    pendingAttachments: pending,
   }),
 });
 
@@ -55,6 +65,7 @@ const uploadSession = vi.fn(async (args: { file: File }) => ({
 const insertFileToMyFromBody = vi.fn(async (args: { title: string }) => ({
   data: { response: { id: ++nextFileId, title: args.title } },
 }));
+const deleteFile = vi.fn(async () => ({ data: { response: [] } }));
 const getFilesSettings = vi.fn(async () => ({
   data: { response: { chunkUploadSize: 1024 * 1024 } },
 }));
@@ -63,6 +74,7 @@ const makeDeps = (): UploadFilesToChatDeps => {
   const deps = {
     entityId: "42",
     foldersApi: { insertFileToMyFromBody },
+    filesApi: { deleteFile },
     operationsApi: { createUploadSessionInFolder, uploadSession },
     filesSettingsApi: { getFilesSettings },
     useAttachmentsStore: makeStore(),
@@ -86,6 +98,7 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   nextLease = 0;
   nextFileId = 0;
+  pending = [];
 });
 
 describe("uploadFilesToChat", () => {
@@ -111,7 +124,10 @@ describe("uploadFilesToChat", () => {
   });
 
   it("truncates the batch to what the reservation accepted", async () => {
-    beginPendingAttachments.mockReturnValueOnce(["pnd-1"]);
+    beginPendingAttachments.mockImplementationOnce(() => {
+      pending.push({ id: "pnd-1", kind: "file" });
+      return ["pnd-1"];
+    });
     await uploadFilesToChat(
       [makeFile("a.docx"), makeFile("b.docx")],
       makeDeps(),
@@ -156,10 +172,52 @@ describe("uploadFilesToChat", () => {
     expect(settledIds).toEqual(["pnd-1"]);
   });
 
+  it("sends a file the folder refuses (400) to My documents and keeps the folder for the rest", async () => {
+    createUploadSessionInFolder.mockRejectedValueOnce(
+      Object.assign(new Error("format"), { response: { status: 400 } }),
+    );
+    await uploadFilesToChat(
+      [makeFile("a.mp4"), makeFile("b.docx")],
+      makeDeps(),
+    );
+    expect(insertFileToMyFromBody).toHaveBeenCalledTimes(1);
+    // The second file still goes to the folder.
+    expect(createUploadSessionInFolder).toHaveBeenCalledTimes(2);
+    expect(failPendingAttachments).not.toHaveBeenCalled();
+  });
+
   it("fails the settled leases when the final attach throws", async () => {
     mockAttachFilesToChat.mockRejectedValueOnce(new Error("attach failed"));
     await uploadFilesToChat([makeFile("a.docx")], makeDeps());
     expect(failPendingAttachments).toHaveBeenCalledWith(["pnd-1"]);
     expect(mockToastError).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes, past the trash, a file whose loading chip was dismissed while it uploaded", async () => {
+    // The user dismisses the second chip while the first file uploads.
+    uploadSession.mockImplementationOnce(async (args: { file: File }) => {
+      pending = pending.filter((p) => p.id !== "pnd-2");
+      return {
+        data: {
+          response: { file: { id: ++nextFileId, title: args.file.name } },
+        },
+      };
+    });
+
+    await uploadFilesToChat(
+      [makeFile("a.docx"), makeFile("b.docx")],
+      makeDeps(),
+    );
+
+    expect(deleteFile).toHaveBeenCalledTimes(1);
+    expect(deleteFile).toHaveBeenCalledWith({
+      fileId: 2,
+      _delete: { deleteAfter: false, immediately: true },
+      returnSingleOperation: true,
+    });
+    const [, inputs, , settledIds] = mockAttachFilesToChat.mock
+      .calls[0] as unknown[];
+    expect(inputs).toHaveLength(1);
+    expect(settledIds).toEqual(["pnd-1"]);
   });
 });

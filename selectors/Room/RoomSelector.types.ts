@@ -42,6 +42,13 @@ export type RoomSelectorProps = TSelectorHeader &
     /** Lists a room but greys it out, with `getRoomDisabledText` as the hint on it. */
     isRoomDisabled?: (room: FolderDtoInteger) => boolean;
     getRoomDisabledText?: (room: FolderDtoInteger) => string | undefined;
+    /**
+     * The icon a room's row is drawn with in place of the room's own logo
+     * (picture, cover or coloured initials); `undefined` keeps the logo.
+     */
+    getRoomIcon?: (room: FolderDtoInteger) => React.ReactElement | undefined;
+    /** Receives a failed room-list request in place of the error toast, so the host can react to it (a sign-out, for one). */
+    onLoadError?: (error: unknown) => void;
     setIsDataReady?: (value: boolean) => void;
     submitButtonLabel?: string;
 

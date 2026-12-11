@@ -1,0 +1,6 @@
+// The caption before the picked value ("Sort:" before "Date added"), in the
+// secondary text colour, as the library's own ComboBox draws it.
+.valuePrefix {
+  color: var(--text-secondary);
+  margin-inline-end: var(--combo-box-value-prefix-gap, 4px);
+}

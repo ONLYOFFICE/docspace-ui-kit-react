@@ -13,6 +13,7 @@ import { getCorrectDate } from "../../../utils/date/getCorrectDate";
 import { usePaymentStore } from "../../store/PaymentStoreProvider";
 import type { TInvoice } from "../../types";
 
+import { getInitiatorLabel } from "../getInitiatorLabel";
 import InvoiceLink from "../InvoiceLink";
 import styles from "../InvoiceHistory.module.scss";
 
@@ -62,6 +63,21 @@ const TableView = ({
         cell: (invoice) => (
           <Text fontSize="12px" fontWeight={600} className={styles.cellText}>
             {formatWalletCurrency(invoice.amount, 2, invoice.currency)}
+          </Text>
+        ),
+      },
+      {
+        id: "Type",
+        title: t("Type"),
+        width: { type: "flex", min: 120 },
+        cell: (invoice) => (
+          <Text
+            fontSize="12px"
+            fontWeight={600}
+            className={styles.cellText}
+            dataTestId="invoice_type"
+          >
+            {getInitiatorLabel(t, invoice.initiator, false)}
           </Text>
         ),
       },

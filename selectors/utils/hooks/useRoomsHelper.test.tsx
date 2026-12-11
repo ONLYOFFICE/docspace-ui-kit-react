@@ -75,6 +75,42 @@ describe("useRoomsHelper", () => {
     expect(result.current.loaders.showBreadCrumbsLoader).toBe(false);
   });
 
+  it("hands a failed request to onLoadError instead of the toast", async () => {
+    const error = new Error("request failed");
+    mocks.getRoomsFolder.mockRejectedValue(error);
+    const onLoadError = vi.fn();
+
+    const { result } = setup({ onLoadError });
+
+    await act(async () => {
+      await result.current.rooms.getRoomList(0);
+    });
+
+    expect(onLoadError).toHaveBeenCalledWith(error);
+  });
+
+  it("keeps getRoomList stable when onLoadError is a new function every render", () => {
+    const stable = {
+      isRoomsOnly: true,
+      isInit: false,
+      setIsInit: vi.fn(),
+      setHasNextPage: vi.fn(),
+      setTotal: vi.fn(),
+      subscribe: vi.fn(),
+    };
+
+    const { result, rerender } = renderHook(
+      ({ onLoadError }: { onLoadError: () => void }) =>
+        useRoomsHelper({ ...stable, onLoadError }).getRoomList,
+      { wrapper, initialProps: { onLoadError: () => {} } },
+    );
+
+    const first = result.current;
+    rerender({ onLoadError: () => {} });
+
+    expect(result.current).toBe(first);
+  });
+
   it("releases the request lock so a retry can run", async () => {
     mocks.getRoomsFolder.mockRejectedValueOnce(new Error("request failed"));
 
@@ -150,7 +186,7 @@ describe("useRoomsHelper", () => {
     expect(mocks.getRoomsFolder).toHaveBeenCalledTimes(1);
   });
 
-  it("omits the form filling room from the create-room type dropdown", async () => {
+  it("omits the form filling room and the AI rooms from the create-room type dropdown", async () => {
     mocks.getRoomsFolder.mockResolvedValue({
       data: {
         response: {
@@ -181,6 +217,12 @@ describe("useRoomsHelper", () => {
     // not offer them, so a form restored into a new room cannot land in one.
     expect(roomTypeKeys).not.toContain(String(RoomsType.FormRoom));
     expect(roomTypeKeys).toContain(String(RoomsType.CustomRoom));
+
+    // A skill set, a knowledge base and an agent are created in the AI
+    // section, never from the Rooms section of a selector.
+    expect(roomTypeKeys).not.toContain(String(RoomsType.InstructionsRoom));
+    expect(roomTypeKeys).not.toContain(String(RoomsType.KnowledgeRoom));
+    expect(roomTypeKeys).not.toContain(String(RoomsType.AiProjectRoom));
   });
 
   const emptyRooms = () =>
@@ -300,5 +342,39 @@ describe("useRoomsHelper", () => {
     ]);
     expect(requestedSearchArea()).toBe("AiHub");
     expect(setItems).toHaveBeenCalledWith([]);
+  });
+
+  it("lists the Private section through its search area, without a type filter, a create row or Recent", async () => {
+    mocks.getRoomsFolder.mockResolvedValue({
+      data: {
+        response: {
+          folders: [],
+          total: 0,
+          count: 0,
+          current: { id: 2, title: "Rooms", security: { Create: true } },
+        },
+      },
+    });
+
+    const setItems = vi.fn();
+    const setTotal = vi.fn();
+    const { result } = setup({
+      formsSection: false,
+      privateSection: true,
+      withCreate: true,
+      withRecentTreeFolder: true,
+      recentFolder: { id: 9, title: "Recent" },
+      setItems,
+      setTotal,
+    });
+
+    await act(async () => {
+      await result.current.rooms.getRoomList(0);
+    });
+
+    expect(requestedTypes()).toBeUndefined();
+    expect(requestedSearchArea()).toBe("PrivateRooms");
+    expect(setItems).toHaveBeenCalledWith([]);
+    expect(setTotal).toHaveBeenCalledWith(0);
   });
 });

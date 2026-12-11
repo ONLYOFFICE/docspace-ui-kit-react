@@ -7,6 +7,7 @@ import classNames from "classnames";
 
 import { ButtonKeys } from "../../enums";
 import { consumeKey } from "../../utils/consume-key";
+import { groupRoleWhenNamed, pickAriaProps } from "../../utils/aria-props";
 
 import { Aside } from "../aside";
 import { Backdrop } from "../backdrop";
@@ -150,7 +151,6 @@ const Selector = ({
 
   useAside,
   onClose,
-  withBlur,
   withoutBackground,
   withInfoBadge,
   injectedElement,
@@ -162,6 +162,7 @@ const Selector = ({
   hideBackButton,
 
   displayFileExtension,
+  ...rest
 }: SelectorProps) => {
   const selectorRef = React.useRef<HTMLDivElement>(null);
   const [footerVisible, setFooterVisible] = React.useState<boolean>(false);
@@ -224,10 +225,20 @@ const Selector = ({
   const onSelectLimitReachedRef = React.useRef(onSelectLimitReached);
   onSelectLimitReachedRef.current = onSelectLimitReached;
 
-  const onSelectAction = (item: TSelectorItem, isDoubleClick: boolean) => {
+  const onSelectAction = (
+    item: TSelectorItem,
+    isDoubleClick: boolean,
+    fromCheckbox?: boolean,
+  ) => {
+    // A row ticked only through its checkbox: a click on the row itself is
+    // the host's (it opens the folder) and changes no selection.
+    const isRowClickOnly =
+      isMultiSelect && !!item.selectByCheckboxOnly && !fromCheckbox;
+
     if (
       onSelectLimitReachedRef.current &&
       isMultiSelect &&
+      !isRowClickOnly &&
       !item.isSelected &&
       !(item.disableMultiSelect && !forceIsMultiSelect) &&
       maxSelectedItems &&
@@ -243,10 +254,12 @@ const Selector = ({
       },
       isDoubleClick,
       () => onSubmitAction(item, true),
+      fromCheckbox,
     );
 
     if (isMultiSelect) {
       if (item.disableMultiSelect && !forceIsMultiSelect) return;
+      if (isRowClickOnly) return;
 
       if (item.isSelected) {
         setNewSelectedItems((value) => {
@@ -561,16 +574,17 @@ const Selector = ({
     }
   }, [items, selectedItems, isMultiSelect, selectedItemProp]);
 
-  const breadCrumbsProps: TSelectorBreadCrumbs = withBreadCrumbs
-    ? {
-        withBreadCrumbs,
-        breadCrumbs,
-        onSelectBreadCrumb,
-        breadCrumbsLoader,
-        isBreadCrumbsLoading,
-        bodyIsLoading: isLoading,
-      }
-    : {};
+  const breadCrumbsProps: TSelectorBreadCrumbs & { bodyIsLoading?: boolean } =
+    withBreadCrumbs
+      ? {
+          withBreadCrumbs,
+          breadCrumbs,
+          onSelectBreadCrumb,
+          breadCrumbsLoader,
+          isBreadCrumbsLoading,
+          bodyIsLoading: isLoading,
+        }
+      : {};
 
   const tempRenderedItemsLength = renderedItems.filter(
     (x) => !x.isDisabled,
@@ -711,6 +725,8 @@ const Selector = ({
 
   const selectorComponent = (
     <div
+      {...pickAriaProps(rest)}
+      role={groupRoleWhenNamed(rest)}
       ref={selectorRef}
       id={id}
       className={classNames(styles.selector, className)}

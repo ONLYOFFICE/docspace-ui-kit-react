@@ -40,14 +40,16 @@ describe("ListComponent", () => {
   });
 
   it("renders children content correctly in row mode", () => {
-    render(<ListComponent {...defaultProps} />);
+    render(<ListComponent {...defaultProps} />, { container: rowContainer });
     // react-virtualized renders rows as they appear in viewport
     expect(screen.getByText("Item 0")).toBeInTheDocument();
     expect(screen.getByText("Item 1")).toBeInTheDocument();
   });
 
   it("draws viewAs table as the row list", () => {
-    render(<ListComponent {...defaultProps} viewAs="table" />);
+    render(<ListComponent {...defaultProps} viewAs="table" />, {
+      container: rowContainer,
+    });
 
     const item = screen.getByText("Item 0").parentElement;
     expect(item).toHaveClass("row-list-item", "window-item");
@@ -70,17 +72,6 @@ describe("ListComponent", () => {
     expect(listElement?.className).not.toContain("table");
   });
 
-  it("takes its width from #rowContainer", () => {
-    render(<ListComponent {...defaultProps} />);
-
-    const listElement = document.querySelector<HTMLElement>(
-      ".ReactVirtualized__List",
-    );
-    expect(
-      listElement?.style.getPropertyValue("--infinite-loader-measured-width"),
-    ).toBe("1000px");
-  });
-
   it("renders loading skeletons when items are not loaded", async () => {
     // filesLength = 10, itemCount = 20 means indices 10-19 are "loading"
     render(
@@ -90,6 +81,7 @@ describe("ListComponent", () => {
         filesLength={1}
         hasMoreFiles={true}
       />,
+      { container: rowContainer },
     );
     // Rows that are not loaded make the loader call loadMoreItems and redraw
     // once it resolves; let that happen inside act.
@@ -114,6 +106,7 @@ describe("ListComponent", () => {
         filesLength={1}
         hasMoreFiles={true}
       />,
+      { container: rowContainer },
     );
     // Rows that are not loaded make the loader call loadMoreItems and redraw
     // once it resolves; let that happen inside act.
@@ -131,11 +124,49 @@ describe("ListComponent", () => {
         filesLength={1}
         hasMoreFiles={true}
       />,
+      { container: rowContainer },
     );
     // Rows that are not loaded make the loader call loadMoreItems and redraw
     // once it resolves; let that happen inside act.
     await act(async () => {});
     expect(screen.queryAllByTestId("rows-skeleton").length).toBe(0);
+  });
+
+  it("takes a row list's width from the element it sits in, whatever its id", () => {
+    const lists = [700, 500].map((width, index) => {
+      const holder = document.createElement("div");
+      holder.id = `files-${index}`;
+      document.body.appendChild(holder);
+      vi.spyOn(holder, "getBoundingClientRect").mockReturnValue({
+        width,
+      } as DOMRect);
+      render(<ListComponent {...defaultProps} />, { container: holder });
+      return holder;
+    });
+
+    const widths = lists.map(
+      (holder) =>
+        holder.querySelector<HTMLElement>(".ReactVirtualized__List")?.style
+          .width,
+    );
+    expect(widths).toEqual(["700px", "500px"]);
+    expect(lists[0]).toHaveTextContent("Item 0");
+
+    lists.forEach((holder) => holder.remove());
+  });
+
+  it("measures a row list once where there is no ResizeObserver", () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+    try {
+      render(<ListComponent {...defaultProps} />, { container: rowContainer });
+
+      expect(
+        rowContainer.querySelector<HTMLElement>(".ReactVirtualized__List")
+          ?.style.width,
+      ).toBe("1000px");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("calculates height from scroll element when WindowScroller height is undefined", () => {

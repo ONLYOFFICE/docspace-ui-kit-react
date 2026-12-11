@@ -36,7 +36,8 @@ const DeviceUploader = React.forwardRef<
 >(({ entityId, onFilesAttached }, ref) => {
   const { t } = useTranslation(["Common"]);
   const { useAttachmentsStore } = useStores();
-  const { foldersApi, operationsApi, filesSettingsApi } = useFilesApi();
+  const { foldersApi, filesApi, operationsApi, filesSettingsApi } =
+    useFilesApi();
   // What the composer accepts here, and why (see `AttachmentCap`).
   const attachmentCap = useAttachmentLimit();
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -46,6 +47,7 @@ const DeviceUploader = React.forwardRef<
       uploadFilesToChat(files, {
         entityId,
         foldersApi,
+        filesApi,
         operationsApi,
         filesSettingsApi,
         useAttachmentsStore,
@@ -56,6 +58,7 @@ const DeviceUploader = React.forwardRef<
     [
       useAttachmentsStore,
       foldersApi,
+      filesApi,
       operationsApi,
       filesSettingsApi,
       entityId,

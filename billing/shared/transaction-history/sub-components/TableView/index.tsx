@@ -20,6 +20,7 @@ import {
 } from "../../../../wallet/utils";
 import { getTransactionSourceLabel, hasTransactionSource } from "../../utils";
 import { TokenUsageAnchor } from "../TokenUsage";
+import { BonusSplitAnchor } from "../BonusSplit/sub-components/BonusSplitAnchor";
 import { ByokMarkAnchor } from "../ByokMark/sub-components/ByokMarkAnchor";
 
 import styles from "../../styles/TransactionHistory.module.scss";
@@ -128,21 +129,24 @@ const TableView = ({ serviceName }: TransactionHistoryProps) => {
         title: t("Amount"),
         cellClassName: styles.cell,
         width: { type: "flex", min: 120 },
-        cell: ({ credit, debit, currency }) => {
+        cell: (transaction) => {
+          const { credit, debit, currency } = transaction;
           const isCredit = (credit ?? 0) > 0;
           return (
-            <CellText
-              className={classNames({
-                [styles.transactionRowAmountCredit]: isCredit,
-              })}
-            >
-              {accountingLedgersFormat(
-                language,
-                credit || debit || 0,
-                isCredit,
-                currency ?? "",
-              )}
-            </CellText>
+            <BonusSplitAnchor transaction={transaction}>
+              <CellText
+                className={classNames({
+                  [styles.transactionRowAmountCredit]: isCredit,
+                })}
+              >
+                {accountingLedgersFormat(
+                  language,
+                  credit || debit || 0,
+                  isCredit,
+                  currency ?? "",
+                )}
+              </CellText>
+            </BonusSplitAnchor>
           );
         },
       },

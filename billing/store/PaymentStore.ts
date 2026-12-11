@@ -35,6 +35,7 @@ export type WalletOperationDto = Omit<
   sourceTitle?: string | null;
   sourceType?: TransactionSourceType | null;
   tokenUsage?: OperationTokenUsage | null;
+  sources?: OperationSource[] | null;
   cost?: number | null;
   byok?: boolean;
   provider?: string | null;
@@ -43,15 +44,25 @@ export type WalletOperationDto = Omit<
 import { toastr } from "../../components/toast";
 import type { TData } from "../../components/toast";
 import type {
+  OperationSource,
   TAccountingPrice,
   TActiveService,
   TBalance,
+  TGoodwill,
+  TGoodwillLot,
   TInvoice,
+  TInvoiceInitiatorFilter,
+  TPromoCodeResult,
   TInvoicesPage,
   TServiceUsage,
   TUsagePeriodKey,
 } from "../types";
-import { formatCurrencyValue, formatPercentValue } from "../utils/common";
+import {
+  daysUntil,
+  formatCurrencyValue,
+  formatPercentValue,
+  sumAmounts,
+} from "../utils/common";
 import {
   getCardLinkedOnFreeTariff,
   getCardLinkedOnNonProfit,
@@ -90,6 +101,8 @@ import {
   DOCS_CONNECT_DEVPACK_SERVICE,
   DOCS_CONNECT_PRODUCT,
   DOCS_CONNECT_DEVPACK_PRODUCT,
+  ADMIN_WALLET,
+  ADMIN_WALLET_YEAR,
 } from "../constants";
 import type { TTranslation } from "../../utils/common";
 import {
@@ -110,6 +123,10 @@ import type {
   TWalletServiceQuota,
 } from "../types";
 import type { TApiClient } from "../../providers/api/ApiProvider";
+import {
+  clearPromoCodeReturn,
+  isPromoCodeReturn,
+} from "../shared/promo-code/promoCodeReturn";
 import CurrentTariffStatusStore from "./CurrentTariffStatusStore";
 import CurrentQuotasStore from "./CurrentQuotasStore";
 import PaymentQuotasStore from "./PaymentQuotasStore";
@@ -117,17 +134,26 @@ import PaymentQuotasStore from "./PaymentQuotasStore";
 export const TOTAL_SIZE = "total_size";
 
 const INVOICES_PAGE_SIZE = 25;
+const INVOICES_LOADER_DELAY = 500;
 
 export type TTransactionFilterContact = {
   id: string;
   displayName?: string;
 };
 
+const PROMO_EXPIRY_WARNING_DAYS = 7;
+
 const getTransactionType = (key: string) => ({
   isCredit: key !== "debit",
   isDebit: key !== "credit",
 });
 
+// The billing pages live under the portal settings, which only admins and the
+// owner can open, so everyone who reaches this store is an admin. A reading
+// such as "an ordinary user sees the payer's data here" or "a guest triggers
+// a billing request from this page" does not apply: there is no such user on
+// these pages. The flags that matter here are `isOwner` and `isPayer`, which
+// tell admins apart from each other.
 class PaymentStore {
   private paymentApi: PaymentApi;
 
@@ -138,6 +164,12 @@ class PaymentStore {
   #rawApiClient: TApiClient;
 
   #openingInvoiceIds = new Set<number>();
+
+  #invoicesRequestId = 0;
+
+  #invoicesLoaderTimerId: ReturnType<typeof setTimeout> | null = null;
+
+  #isFetchingInvoices = false;
 
   private abortControllers: AbortController[] = [];
 
@@ -252,6 +284,8 @@ class PaymentStore {
 
   previousBalance: TBalance = 0;
 
+  goodwill: TGoodwill | null = null;
+
   cardLinked = "";
 
   transactionHistory: WalletOperationDto[] = [];
@@ -268,6 +302,16 @@ class PaymentStore {
 
   isLoadingMoreInvoices = false;
 
+  isInvoicesLoading = false;
+
+  invoiceFilterInitiator: TInvoiceInitiatorFilter = "all";
+
+  invoiceFilterStartDate: DateTime = (
+    subtractFromDate(now(), 4, "weeks") ?? now()
+  ).setLocale(getCookie(LANGUAGE) ?? "en");
+
+  invoiceFilterEndDate: DateTime = now().setLocale(getCookie(LANGUAGE) ?? "en");
+
   activeServices: TActiveService[] = [];
 
   autoPayments: TenantWalletSettings | null = null;
@@ -279,6 +323,8 @@ class PaymentStore {
   isAutomaticPaymentsEnabled: boolean = false;
 
   isVisibleWalletSettings = false;
+
+  topUpDialogTab: "purchase" | "promo" = "purchase";
 
   upToBalanceError = false;
 
@@ -391,6 +437,8 @@ class PaymentStore {
       clearTimeout(this._transactionTimerId);
       this._transactionTimerId = null;
     }
+
+    this.#clearInvoicesLoaderTimer();
   };
 
   get isAlreadyPaid() {
@@ -472,6 +520,10 @@ class PaymentStore {
     );
   }
 
+  get tariffWalletProduct() {
+    return this.quotas.isYearTariff ? ADMIN_WALLET_YEAR : ADMIN_WALLET;
+  }
+
   get needsWalletMigration() {
     return (
       !this.quotas.isFreeTariff && !this.tariff.hasTariffWalletSubscription
@@ -500,12 +552,57 @@ class PaymentStore {
     return getWalletBalanceAmount(this.balance);
   }
 
+  get promoLots(): TGoodwillLot[] {
+    return this.goodwill?.lots ?? [];
+  }
+
+  get hasPromoCredits() {
+    return this.promoLots.length > 0;
+  }
+
+  get promoBalance(): number {
+    return sumAmounts(this.promoLots.map((lot) => lot.remaining));
+  }
+
+  get promoGranted(): number {
+    return sumAmounts(this.promoLots.map((lot) => lot.amount));
+  }
+
+  get promoDaysLeft(): number {
+    const lot = this.nextExpiringPromoLot;
+    if (!lot?.expiresAt) return 0;
+
+    return Math.max(0, daysUntil(lot.expiresAt));
+  }
+
+  get nextExpiringPromoLot(): TGoodwillLot | null {
+    let next: TGoodwillLot | null = null;
+
+    for (const lot of this.promoLots) {
+      if (!lot.expiresAt) continue;
+      if (!next || Date.parse(lot.expiresAt) < Date.parse(next.expiresAt!))
+        next = lot;
+    }
+
+    return next;
+  }
+
+  get isPromoExpiringSoon() {
+    if (!this.nextExpiringPromoLot) return false;
+
+    return this.promoDaysLeft <= PROMO_EXPIRY_WARNING_DAYS;
+  }
+
+  get availableCredits(): number {
+    return sumAmounts([this.walletBalance, this.promoBalance]);
+  }
+
   get isLowWalletBalance() {
     if (!this.isCardLinkedToPortal) return false;
 
     if (!this.isAiToolsServiceOn) return false;
 
-    return this.walletBalance < 1;
+    return this.availableCredits < 1;
   }
 
   get wasFirstTopUp() {
@@ -608,8 +705,8 @@ class PaymentStore {
 
   get availableBackupsCount() {
     if (this.backupServicePrice === 0) return 0;
-    if (this.walletBalance === 0) return 0;
-    return Math.floor(this.walletBalance / this.backupServicePrice);
+    if (this.availableCredits === 0) return 0;
+    return Math.floor(this.availableCredits / this.backupServicePrice);
   }
 
   get allowedStorageSizeByQuota() {
@@ -665,6 +762,18 @@ class PaymentStore {
 
   setVisibleWalletSetting = (isVisibleWalletSettings: boolean) => {
     this.isVisibleWalletSettings = isVisibleWalletSettings;
+  };
+
+  setTopUpDialogTab = (tab: "purchase" | "promo") => {
+    this.topUpDialogTab = tab;
+  };
+
+  applyPromoCodeReturn = () => {
+    if (!isPromoCodeReturn()) return;
+
+    this.setTopUpDialogTab("promo");
+    this.setVisibleWalletSetting(true);
+    clearPromoCodeReturn();
   };
 
   setIsShowTariffDeactivatedModal = (value: boolean) => {
@@ -733,7 +842,17 @@ class PaymentStore {
     const { data } = await this.#rawApiClient.instance.get(
       "api/2.0/portal/payment/customer/deposits",
       {
-        params: { status: "Completed", offset, limit: INVOICES_PAGE_SIZE },
+        params: {
+          status: "Completed",
+          startDate: this.formatDate(this.invoiceFilterStartDate, "start"),
+          endDate: this.formatDate(this.invoiceFilterEndDate, "end"),
+          initiator:
+            this.invoiceFilterInitiator === "all"
+              ? undefined
+              : this.invoiceFilterInitiator,
+          offset,
+          limit: INVOICES_PAGE_SIZE,
+        },
         signal: abortController.signal,
       },
     );
@@ -747,46 +866,89 @@ class PaymentStore {
     };
   };
 
+  #clearInvoicesLoaderTimer = () => {
+    if (this.#invoicesLoaderTimerId === null) return;
+
+    clearTimeout(this.#invoicesLoaderTimerId);
+    this.#invoicesLoaderTimerId = null;
+  };
+
   fetchInvoices = async () => {
+    const requestId = ++this.#invoicesRequestId;
+
+    this.#isFetchingInvoices = true;
+    this.#clearInvoicesLoaderTimer();
+    this.#invoicesLoaderTimerId = setTimeout(() => {
+      runInAction(() => {
+        if (requestId !== this.#invoicesRequestId) return;
+        this.#invoicesLoaderTimerId = null;
+        this.isInvoicesLoading = true;
+      });
+    }, INVOICES_LOADER_DELAY);
+
     try {
       const { collection, total } = await this.#requestInvoices(0);
+
+      if (requestId !== this.#invoicesRequestId) return;
 
       runInAction(() => {
         this.invoices = collection;
         this.invoicesTotal = total;
       });
     } catch (error: unknown) {
+      if (requestId !== this.#invoicesRequestId) return;
       if (error instanceof Error && error.name === "CanceledError") return;
       toastr.error(error as Error);
     }
 
+    this.#clearInvoicesLoaderTimer();
+    this.#isFetchingInvoices = false;
+
     runInAction(() => {
       this.isInitInvoices = true;
+      this.isInvoicesLoading = false;
     });
   };
 
   invoiceHistoryInit = async () => {
-    if (!this.isOwner) {
-      try {
-        await this.tariff.fetchCustomerInfo();
-      } catch (error: unknown) {
-        if (error instanceof Error && error.name === "CanceledError") return;
-        console.error(error);
-      }
-    }
+    await this.fetchInvoices();
+  };
 
-    if (this.isStripePortalAvailable) {
-      await this.fetchInvoices();
-      return;
-    }
+  get isInvoiceFilterModified(): boolean {
+    return (
+      this.invoiceFilterInitiator !== "all" ||
+      !isSameDay(this.invoiceFilterStartDate, this.defaultFilterStartDate) ||
+      !isSameDay(this.invoiceFilterEndDate, this.defaultFilterEndDate)
+    );
+  }
 
-    runInAction(() => {
-      this.isInitInvoices = true;
-    });
+  setInvoiceFilterInitiator = (initiator: TInvoiceInitiatorFilter) => {
+    this.invoiceFilterInitiator = initiator;
+  };
+
+  setInvoiceFilterStartDate = (date: DateTime) => {
+    this.invoiceFilterStartDate = date;
+  };
+
+  setInvoiceFilterEndDate = (date: DateTime) => {
+    this.invoiceFilterEndDate = date;
+  };
+
+  resetInvoiceFilter = () => {
+    this.invoiceFilterInitiator = "all";
+    this.invoiceFilterStartDate = this.defaultFilterStartDate;
+    this.invoiceFilterEndDate = this.defaultFilterEndDate;
   };
 
   fetchMoreInvoices = async () => {
-    if (this.isLoadingMoreInvoices || !this.hasMoreInvoices) return;
+    if (
+      this.isLoadingMoreInvoices ||
+      this.#isFetchingInvoices ||
+      !this.hasMoreInvoices
+    )
+      return;
+
+    const requestId = this.#invoicesRequestId;
 
     this.isLoadingMoreInvoices = true;
 
@@ -794,6 +956,8 @@ class PaymentStore {
       const { collection, total } = await this.#requestInvoices(
         this.invoices.length,
       );
+
+      if (requestId !== this.#invoicesRequestId) return;
 
       runInAction(() => {
         this.invoices = [...this.invoices, ...collection];
@@ -921,7 +1085,7 @@ class PaymentStore {
     fractionDigits: number = 2,
     currency?: string,
   ) => {
-    const amount = item ?? this.walletBalance;
+    const amount = item ?? this.availableCredits;
 
     return formatCurrencyValue(
       this.language,
@@ -932,7 +1096,7 @@ class PaymentStore {
   };
 
   formatPaymentCurrency = (item?: number, fractionDigits: number = 0) => {
-    const amount = item ?? this.walletBalance;
+    const amount = item ?? this.availableCredits;
     const { isoCurrencySymbol } = this.paymentQuotas.planCost;
 
     return formatCurrencyValue(
@@ -947,7 +1111,7 @@ class PaymentStore {
     this.formatPaymentCurrency(amount, Number.isInteger(amount) ? 0 : 2);
 
   formatFuturePaymentCurrency = (item?: number, fractionDigits: number = 0) => {
-    const amount = item ?? this.walletBalance;
+    const amount = item ?? this.availableCredits;
     const { isoCurrencySymbol } = this.paymentQuotas.futurePlanCost;
 
     return formatCurrencyValue(
@@ -983,6 +1147,133 @@ class PaymentStore {
     }
   };
 
+  fetchGoodwill = async () => {
+    const abortController = new AbortController();
+    this.addAbortController(abortController);
+
+    try {
+      const { data } = await this.#rawApiClient.instance.get(
+        "api/2.0/portal/payment/customer/goodwill",
+        { signal: abortController.signal },
+      );
+
+      const goodwill = (data?.response as TGoodwill | null) ?? null;
+
+      runInAction(() => {
+        this.goodwill = goodwill;
+      });
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === "CanceledError") return;
+      runInAction(() => {
+        this.goodwill = null;
+      });
+      console.error(error);
+    }
+  };
+
+  refreshBalance = async () => {
+    await Promise.all([
+      this.fetchBalance(true),
+      this.fetchGoodwill(),
+      this.tariff.fetchCustomerInfo(true),
+    ]);
+  };
+
+  applyPromoCode = async (promoCode: string): Promise<TPromoCodeResult> => {
+    try {
+      const { data } = await this.#rawApiClient.instance.post(
+        "api/2.0/portal/payment/promoCode",
+        { promoCode },
+      );
+
+      const response = data?.response as
+        | {
+            status?: string;
+            amount?: number;
+            currency?: string;
+            expiresAt?: string | null;
+          }
+        | undefined;
+
+      const isPending = response?.status === "Pending";
+
+      await Promise.all([
+        isPending ? Promise.resolve() : this.fetchGoodwill(),
+        this.refreshTransactionHistory(),
+      ]);
+
+      return {
+        status: isPending ? "pending" : "applied",
+        amount: response?.amount ?? 0,
+        currency: response?.currency ?? this.walletCodeCurrency,
+        expiresAt: response?.expiresAt ?? null,
+      };
+    } catch (error: unknown) {
+      const response = (
+        error as {
+          response?: {
+            status?: number;
+            data?: { error?: { message?: string } };
+          };
+        }
+      )?.response;
+
+      if (response?.status === 400)
+        return {
+          status: "refused",
+          reason: response.data?.error?.message?.trim().toLowerCase() ?? "",
+        };
+      if (response?.status === 402) {
+        await this.fetchGoodwill().catch(() => undefined);
+        return { status: "unconfirmed" };
+      }
+      if (response?.status === 429) return { status: "rateLimited" };
+
+      console.error(error);
+      return { status: "failed" };
+    }
+  };
+
+  fetchUsageCollection = async ({
+    serviceName,
+    startDate,
+    endDate,
+    participantName,
+    signal,
+    mergeByok,
+  }: {
+    serviceName?: string;
+    startDate?: string;
+    endDate?: string;
+    participantName?: string;
+    signal?: AbortSignal;
+    mergeByok?: boolean;
+  } = {}): Promise<TServiceUsage[]> => {
+    const abortController = new AbortController();
+    this.addAbortController(abortController);
+    signal?.addEventListener("abort", () => abortController.abort(), {
+      once: true,
+    });
+
+    const { data } = await this.#rawApiClient.instance.get(
+      "api/2.0/portal/payment/customer/usage",
+      {
+        signal: abortController.signal,
+        params: {
+          offset: 0,
+          limit: 25,
+          ServiceName: serviceName,
+          StartDate: startDate,
+          EndDate: endDate,
+          ParticipantName: participantName,
+          mergeByok: mergeByok || undefined,
+        },
+      },
+    );
+
+    return (data?.response?.collection ?? []) as TServiceUsage[];
+  };
+
   fetchWalletUsage = async ({
     serviceName,
     from,
@@ -998,32 +1289,18 @@ class PaymentStore {
     signal?: AbortSignal;
     mergeByok?: boolean;
   } = {}) => {
-    const abortController = new AbortController();
-    this.addAbortController(abortController);
-    signal?.addEventListener("abort", () => abortController.abort(), {
-      once: true,
-    });
-
     try {
-      const { data } = await this.#rawApiClient.instance.get(
-        "api/2.0/portal/payment/customer/usage",
-        {
-          signal: abortController.signal,
-          params: {
-            offset: 0,
-            limit: 25,
-            ServiceName: serviceName,
-            StartDate: from ? this.formatDate(from, "start") : undefined,
-            EndDate: to ? this.formatDate(to, "end") : undefined,
-            ParticipantName: participantName,
-            mergeByok: mergeByok || undefined,
-          },
-        },
-      );
+      const collection = await this.fetchUsageCollection({
+        serviceName,
+        startDate: from ? this.formatDate(from, "start") : undefined,
+        endDate: to ? this.formatDate(to, "end") : undefined,
+        participantName,
+        signal,
+        mergeByok,
+      });
 
       runInAction(() => {
-        this.serviceUsage = (data?.response?.collection ??
-          []) as TServiceUsage[];
+        this.serviceUsage = collection;
       });
     } catch (error: unknown) {
       if (error instanceof Error && error.name === "CanceledError") return;
@@ -1348,6 +1625,7 @@ class PaymentStore {
     const requests: Promise<unknown>[] = [
       this.tariff.fetchCustomerInfo(isRefresh),
       this.fetchBalance(isRefresh),
+      this.fetchGoodwill(),
     ];
 
     if (!this.quotas.isLoaded)
@@ -1467,7 +1745,11 @@ class PaymentStore {
       requests.push(this.getBasicPaymentLink(this.quotas.addedManagersCount));
     }
 
-    requests.push(this.tariff.fetchPortalTariff(), this.fetchBalance());
+    requests.push(
+      this.tariff.fetchPortalTariff(),
+      this.fetchBalance(),
+      this.fetchGoodwill(),
+    );
 
     try {
       await Promise.all(requests);
@@ -1508,6 +1790,7 @@ class PaymentStore {
       this.getSettingsPayment(),
       this.paymentQuotas.fetchPaymentQuotas(),
       this.fetchBalance(isRefresh),
+      this.fetchGoodwill(),
     );
 
     if (this.isAlreadyPaid && this.isStripePortalAvailable) {
@@ -1541,6 +1824,7 @@ class PaymentStore {
       return;
     }
 
+    this.applyPromoCodeReturn();
     this.setIsInitPaymentPage(true);
   };
 
@@ -1626,13 +1910,17 @@ class PaymentStore {
           }
         }
 
-        requests.push(
-          this.fetchAutoPayments(),
-          this.fetchTransactionHistory(),
-          this.fetchServiceFeePercent(AI_TOOLS),
-          this.fetchServiceFeePercent(AI_SEARCH),
-          this.fetchServiceFeePercent(AI_TOOLS_BYOK),
-        );
+        requests.push(this.fetchAutoPayments(), this.fetchTransactionHistory());
+
+        // An unpaid portal reaches the wallet only to top up; the accounting
+        // service is not asked for AI fee rates there.
+        if (!this.tariff.isNotPaidPeriod) {
+          requests.push(
+            this.fetchServiceFeePercent(AI_TOOLS),
+            this.fetchServiceFeePercent(AI_SEARCH),
+            this.fetchServiceFeePercent(AI_TOOLS_BYOK),
+          );
+        }
       } else {
         requests.push(this.fetchCardLinked(integrationUrl));
         runInAction(() => {
@@ -1666,7 +1954,7 @@ class PaymentStore {
       const priceParam = params.get("price");
 
       if (priceParam) {
-        const recommendedAmount = this.walletBalance - Number(priceParam);
+        const recommendedAmount = this.availableCredits - Number(priceParam);
         if (recommendedAmount < 0)
           this.setRecommendedAmount(
             Math.ceil(Math.abs(recommendedAmount)).toString(),
@@ -1674,6 +1962,8 @@ class PaymentStore {
       } else {
         this.setRecommendedAmount("");
       }
+
+      this.applyPromoCodeReturn();
 
       if (
         window.location.href.includes("complete=true") ||
@@ -1779,7 +2069,7 @@ class PaymentStore {
 
     try {
       const dueTodayAmount = this.tariffDueTodayAmount ?? this.totalPrice;
-      const isBalanceInsufficient = this.walletBalance < dueTodayAmount;
+      const isBalanceInsufficient = this.availableCredits < dueTodayAmount;
 
       if (
         type === ProductQuantityType.Add &&
@@ -1787,7 +2077,7 @@ class PaymentStore {
         !this.tariff.isDelayedPaymentMethod
       ) {
         const recommendedAmount = Math.ceil(
-          dueTodayAmount - this.walletBalance,
+          dueTodayAmount - this.availableCredits,
         );
         if (recommendedAmount > 0) {
           await this.paymentApi.topUpDeposit({
@@ -1801,7 +2091,7 @@ class PaymentStore {
 
       const updateRes = await this.paymentApi.updateWalletPayment({
         walletQuantityRequestDto: {
-          quantity: { adminwallet: quantity },
+          quantity: { [this.tariffWalletProduct]: quantity },
           productQuantityType: type,
         },
       });
@@ -1851,7 +2141,7 @@ class PaymentStore {
     const isTheSameCount =
       !isFreeTariff && this.managersCount === maxCountManagersByQuota;
     const dueTodayAmount = this.tariffDueTodayAmount ?? this.totalPrice;
-    const isBalanceInsufficient = this.walletBalance < dueTodayAmount;
+    const isBalanceInsufficient = this.availableCredits < dueTodayAmount;
 
     if (this.isTariffDueTodayCalculating) return t("UpgradeNow");
 

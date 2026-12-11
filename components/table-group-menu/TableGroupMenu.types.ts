@@ -4,57 +4,57 @@ import type { ContextMenuModel } from "../context-menu";
 
 /** One button of the group menu. */
 export type TGroupMenuItem = {
-  /** Text of the button. */
+  /** Text of the button and its accessible name. A phone draws the icon only. */
   label: string;
-  /** Greys the button out. */
+  /** Leaves the button out of the menu, rather than greying it. */
   disabled: boolean;
-  /** Called when the button is clicked. */
+  /** Called when the button is clicked, before its menu opens. */
   onClick: (e: React.MouseEvent) => void;
   /** URL of the button's icon, fetched at runtime. */
   iconUrl: string;
-  /** Hover tooltip of the button. */
+  /** Hover tooltip of the button. Empty, the label is used. */
   title: string;
-  /** Whether the button opens `options` as a menu. */
+  /** Makes a click open `options` in a menu under the button. */
   withDropDown?: boolean;
-  /** Items of that menu. */
+  /** Items of the menu `withDropDown` opens. */
   options?: ContextMenuModel[];
-  /** Identifier, used as the React key and in the test id. */
+  /** Identifier: the React key, the button's `id` and part of its test id. */
   id: string;
-  /** Lays the button out for a phone. */
+  /** Opens the button's menu in its phone form. Unset, the group menu's `isMobileView` applies. */
   isMobileView?: boolean;
-  /** When true, applies fixed width (161px) and responsive height for the dropdown */
+  /** Gives the menu a fixed width and a height of five rows at most. */
   fixedDropdownStyles?: boolean;
 };
 
-interface TableGroupMenuBased {
-  /** Whether the select-all checkbox is ticked. */
+interface TableGroupMenuBased extends React.AriaAttributes {
+  /** Ticks the select-all checkbox. */
   isChecked: boolean;
-  /** Whether it is drawn as partly ticked. */
+  /** Draws the select-all checkbox partly ticked, for a selection that covers some rows but not all. */
   isIndeterminate: boolean;
-  /** The buttons of the menu, in order. */
+  /** The action buttons, in order. An entry whose `disabled` is set is left out. */
   headerMenu: TGroupMenuItem[];
-  /** Element whose children become the options of the selection combo box. */
+  /** Element whose children become the options of the menu the arrow after the checkbox opens. */
   checkboxOptions?: React.ReactElement<{ children?: React.ReactNode }>;
-  /** Called on a click anywhere in the menu. */
+  /** Called on a click anywhere in the toolbar. */
   onClick?: () => void;
-  /** Called with the new state when the select-all checkbox changes. */
+  /** Called with the new state when the select-all checkbox is clicked. */
   onChange: (isChecked: boolean) => void;
-  /** Margin around that checkbox, as a CSS length. */
+  /** Space before the checkbox or the label as a CSS length, such as `12px`. Tablets and phones always use 24px. */
   checkboxMargin?: string;
-  /** Whether the info-panel button at the end is left out. */
+  /** Leaves out the info panel button at the end. */
   withoutInfoPanelToggler: boolean;
-  /** Colours that button as active. */
+  /** Draws the info panel button in the accent colour on a round background. */
   isInfoPanelVisible?: boolean;
-  /** Lays the buttons out for a phone. */
+  /** Opens the selection menu and the action menus in their phone form. */
   isMobileView?: boolean;
-  /** Greys every button out. */
+  /** Greys every action button out and ignores clicks on them. */
   isBlocked?: boolean;
-  /** Called when the info-panel button is clicked. */
+  /** Called when the info panel button is clicked. */
   toggleInfoPanel?: () => void;
-  /** Whether the selection combo box is rendered next to the checkbox.
+  /** Shows the arrow after the checkbox that opens `checkboxOptions`.
    * @default true */
   withComboBox?: boolean;
-  /** Text shown instead of the select-all checkbox. */
+  /** Text shown in place of the select-all checkbox. */
   headerLabel?: string;
 }
 
@@ -65,14 +65,14 @@ export type TGroupMenuProps = Pick<
 
 export type TableGroupMenuProps =
   | (TableGroupMenuBased & {
-      /** Whether a close cross is rendered. It comes with `onCloseClick` or not at all. */
+      /** Adds a cross before the info panel button. It comes together with `onCloseClick`. */
       isCloseable?: undefined;
-      /** Called by that cross. */
+      /** Called when the cross is clicked. */
       onCloseClick?: undefined;
     })
   | (TableGroupMenuBased & {
-      /** Whether a close cross is rendered. It comes with `onCloseClick` or not at all. */
+      /** Adds a cross before the info panel button. It comes together with `onCloseClick`. */
       isCloseable: boolean;
-      /** Called by that cross. */
+      /** Called when the cross is clicked. */
       onCloseClick: () => void;
     });

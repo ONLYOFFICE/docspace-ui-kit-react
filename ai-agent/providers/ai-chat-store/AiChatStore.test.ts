@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { isObservable } from "mobx";
 
-import AiChatStore from "./AiChatStore";
+import AiChatStore, { projectToPreset } from "./AiChatStore";
 
 describe("AiChatStore fullscreen", () => {
   let store: AiChatStore;
@@ -258,6 +259,7 @@ describe("AiChatStore projects", () => {
         { cloud: "docspace", id: "2", name: "Legal tone" },
       ],
       knowledgeRooms: [],
+      folderContext: null,
     });
   });
 });
@@ -342,5 +344,72 @@ describe("AiChatStore panel width", () => {
 
   it("starts from the default width while nothing is saved", () => {
     expect(new AiChatStore().panelWidth).toBe(400);
+  });
+});
+
+describe("AiChatStore agent the chat runs on", () => {
+  it("is none for the default agent, and keeps the host's agent as it is", () => {
+    const store = new AiChatStore();
+    expect(store.chatAgent).toBeNull();
+
+    // A logo element must reach the chat untouched, not wrapped in a proxy.
+    const logo = { type: "img", props: {} } as unknown as React.ReactElement;
+    const agent = { name: "Legal Reviewer", logo };
+    store.setChatAgent(agent);
+    expect(store.chatAgent).toBe(agent);
+    expect(isObservable(store.chatAgent)).toBe(false);
+
+    store.setChatAgent(null);
+    expect(store.chatAgent).toBeNull();
+  });
+});
+
+describe("projectToPreset", () => {
+  it("carries the project's rooms, model and remembered folder", () => {
+    const folder = {
+      cloud: "docspace",
+      id: "77",
+      name: "Reports",
+      path: "My documents / Reports",
+    };
+    expect(
+      projectToPreset({
+        profileId: "p1",
+        profileName: "Claude",
+        instructionsRooms: [{ cloud: "docspace", id: "1", name: "Brand" }],
+        knowledgeRooms: [],
+        folderContext: folder,
+      }),
+    ).toEqual({
+      profileId: "p1",
+      profileName: "Claude",
+      contextRooms: [{ cloud: "docspace", id: "1", name: "Brand" }],
+      knowledgeRooms: [],
+      folderContext: folder,
+    });
+  });
+
+  it("opens without a folder when the project remembers none", () => {
+    expect(
+      projectToPreset({
+        profileId: null,
+        profileName: null,
+        instructionsRooms: [],
+        knowledgeRooms: [],
+      }).folderContext,
+    ).toBeNull();
+  });
+});
+
+describe("the data source selector", () => {
+  it("is handed to the host while the providers keep it set", () => {
+    const store = new AiChatStore();
+    expect(store.addDataSource).toBeNull();
+    const open = vi.fn();
+    store.setAddDataSource(open);
+    store.addDataSource?.();
+    expect(open).toHaveBeenCalledTimes(1);
+    store.setAddDataSource(null);
+    expect(store.addDataSource).toBeNull();
   });
 });

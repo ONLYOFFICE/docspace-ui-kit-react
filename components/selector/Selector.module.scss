@@ -150,6 +150,10 @@
   background-color: var(--background-color);
 }
 
+.collapsedControls {
+  display: none;
+}
+
 .tabs {
   padding: 0 16px;
   margin-bottom: 16px;
@@ -518,6 +522,14 @@
     display: flex;
     flex-shrink: 0;
     cursor: pointer;
+  }
+
+  .itemMark {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    margin-inline-start: 6px;
+    white-space: nowrap;
   }
 
   &:not(.isAvatar) {

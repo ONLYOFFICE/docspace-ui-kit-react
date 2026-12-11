@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import React from "react";
 
 import { ChatNoAccessScreen } from "./index";
@@ -216,6 +216,21 @@ describe("<ChatNoAccessScreen /> chat panel copy", () => {
     );
     expect(screen.getByTestId("chat-ai-benefits")).toBeInTheDocument();
     expect(screen.queryByTestId("empty-view-options")).not.toBeInTheDocument();
+  });
+
+  it("lists what the chat does before what it costs", () => {
+    render(<ChatNoAccessScreen {...chatProps} />);
+
+    const rows = within(screen.getByTestId("chat-ai-benefits"))
+      .getAllByRole("listitem")
+      .map((row) => row.textContent);
+
+    expect(rows).toEqual([
+      "AIChatBenefitWorkWithContent",
+      "AIChatBenefitAgentsAndSkillSets",
+      "AIChatBenefitKnowledgeBases",
+      "PayAsYouGoFromWallet",
+    ]);
   });
 
   it("offers a saas admin the top up & activate button next to the benefits", () => {

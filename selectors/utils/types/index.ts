@@ -29,6 +29,11 @@ export type UseRoomsHelperProps = TUseInputItemHelper & {
   roomType?: RoomType | RoomType[];
   formsSection?: boolean;
   /**
+   * The "Private" section is open: the listing asks for the PrivateRooms
+   * search area and offers no room creation and no Recent / Favorites rows.
+   */
+  privateSection?: boolean;
+  /**
    * The room types the Rooms section lists when no `roomType` is given.
    * Defaults to the ordinary rooms; a host adds Instructions or Knowledge
    * rooms when what it carries can land there.
@@ -64,6 +69,9 @@ export type UseRoomsHelperProps = TUseInputItemHelper & {
   >;
   setSelectedTreeNode?: React.Dispatch<React.SetStateAction<FolderDtoInteger>>;
   isRoomDisabled?: (room: FolderDtoInteger) => boolean;
+  getRoomIcon?: (room: FolderDtoInteger) => React.ReactElement | undefined;
+  /** Receives a failed room-list request in place of the error toast. */
+  onLoadError?: (error: unknown) => void;
   /** The hint shown on a disabled room (`disabledText`); read for every room, used for the disabled ones. */
   getRoomDisabledText?: (room: FolderDtoInteger) => string | undefined;
   recentFolder?: FolderDtoInteger | null;
@@ -113,4 +121,5 @@ export type UseSocketHelperProps = {
   filterParam?: string | number;
   disableBySecurity?: string;
   isRoomDisabled?: (room: FolderDtoInteger) => boolean;
+  getRoomIcon?: (room: FolderDtoInteger) => React.ReactElement | undefined;
 };

@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { InfiniteLoader, WindowScroller, List } from "react-virtualized";
 import classNames from "classnames";
 
@@ -19,9 +25,13 @@ const ListComponent = ({
   className,
   scroll,
   showSkeleton,
+  "aria-label": ariaLabel,
 }: ListComponentProps) => {
   const loaderRef = useRef<InfiniteLoader | null>(null);
   const listRef = useRef<List | null>(null);
+
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [rowListWidth, setRowListWidth] = useState(0);
 
   useEffect(() => {
     listRef?.current?.forceUpdate();
@@ -30,6 +40,24 @@ const ListComponent = ({
   // `table` is drawn as the row list: the table layout went with the old
   // table, and DataTable virtualises its own rows.
   const isRowList = viewAs === "row" || viewAs === "table";
+
+  // A row list is as wide as the element it sits in, whatever that one's id.
+  useLayoutEffect(() => {
+    const container = wrapperRef.current?.parentElement;
+    if (!container) return;
+
+    const measure = () =>
+      setRowListWidth(container.getBoundingClientRect().width);
+
+    measure();
+
+    // jsdom has no ResizeObserver: a consumer's tests get one measurement.
+    if (typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
 
   const getLoader = (style: React.CSSProperties, key: string) => {
     if (!isRowList) return null;
@@ -73,6 +101,7 @@ const ListComponent = ({
 
   return (
     <div
+      ref={wrapperRef}
       style={{ display: "contents" }}
       data-testid="infinite-loader-container-list"
     >
@@ -90,9 +119,7 @@ const ListComponent = ({
                 newHeight = scroll.getBoundingClientRect().height;
               }
 
-              const width =
-                document.getElementById("rowContainer")?.getBoundingClientRect()
-                  .width ?? 0;
+              const width = rowListWidth;
 
               return (
                 <List
@@ -115,6 +142,7 @@ const ListComponent = ({
                   onScroll={onScroll}
                   viewAs={viewAs}
                   width={width}
+                  aria-label={ariaLabel}
                   // React virtualized sets "LTR" by default.
                   style={
                     {
