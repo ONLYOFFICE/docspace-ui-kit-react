@@ -217,10 +217,12 @@ const SelectionArea = ({
 
     const selectableItems = document.getElementsByClassName(selectableClass);
 
-    const selectables = [
-      ...Array.from(selectableItems),
-      ...Array.from(selectableNodes.current),
-    ];
+    // A scroll during the drag stores the rows on screen in `selectableNodes`,
+    // and they are still in the document: the Set keeps one of each, so a
+    // row is never reported twice in the same `added`.
+    const selectables = Array.from(
+      new Set([...Array.from(selectableItems), ...selectableNodes.current]),
+    );
 
     for (let i = 0; i < selectables.length; i += 1) {
       const node = selectables[i];

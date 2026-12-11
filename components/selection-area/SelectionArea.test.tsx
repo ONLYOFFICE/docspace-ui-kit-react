@@ -192,4 +192,27 @@ describe("SelectionArea", () => {
     dragDown(first, 60);
     await waitFor(() => expect(reports()).toBe(3));
   });
+
+  it("reports each row once after a scroll during the drag", async () => {
+    const first = mountRows({ id: "sectionScroll" });
+    const container = document.createElement("div");
+    container.className = "container-class";
+    container.getBoundingClientRect = () =>
+      ({ top: 0, left: 0, right: 400, bottom: 400 }) as DOMRect;
+    document.body.appendChild(container);
+    renderComponent({ viewAs: "row" });
+
+    dragDown(first, 60);
+    // The scroll keeps the rows on screen aside; they are still in the
+    // document, so before the fix each one came twice.
+    fireEvent.scroll(document);
+    fireEvent.mouseMove(document, { clientX: 10, clientY: 70 });
+
+    await waitFor(() =>
+      expect(mockOnMove).toHaveBeenLastCalledWith({
+        added: [first, first.nextElementSibling],
+        removed: [first.nextElementSibling?.nextElementSibling],
+      }),
+    );
+  });
 });

@@ -562,6 +562,11 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Fixed
 
+- **`SelectionArea` reports each row once after the list scrolls during a drag.** A scroll
+  kept the rows on screen aside to follow them out of view, and they were still in the document,
+  so every one of them came twice in `added`. A consumer that checks for repeats against its old
+  selection only added each row twice, and its select-all checkbox showed neither checked nor
+  partly checked: in the client, the people and groups lists after a frame drag that scrolled
 - **`HelpButton`'s tooltip is read out when the keyboard opens it, and closes when the focus
   moves on.** Its text goes into a live region, and the icon points at it with
   `aria-describedby` while it is open. It used to appear silently and stay open after Tab.
