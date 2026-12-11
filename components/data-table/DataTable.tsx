@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import classNames from "classnames";
 
 import {
@@ -170,6 +176,10 @@ export const DataTable = <T,>({
   const headerRef = useRef<HTMLDivElement | null>(null);
   const headerStuck = useStuckHeader(headerRef, scroller);
 
+  // Set by the first row while it has the keyboard cursor: the header's line
+  // takes the caret colour then.
+  const [firstRowCaret, setFirstRowCaret] = useState(false);
+
   const context = useMemo<DataTableContextValue>(
     () => ({
       columns: columns as DataTableContextValue["columns"],
@@ -179,6 +189,7 @@ export const DataTable = <T,>({
       compact,
       virtualized,
       onColumnVisibilityChange: changeVisibility,
+      setFirstRowCaret,
     }),
     [
       columns,
@@ -202,6 +213,7 @@ export const DataTable = <T,>({
         aria-rowcount={virtualized ? rows.length + 1 : undefined}
         className={classNames(styles.dataTable, "table-container", className, {
           [styles.isResizing]: resizingId !== null,
+          [styles.isFirstRowCaret]: firstRowCaret,
         })}
         style={
           {

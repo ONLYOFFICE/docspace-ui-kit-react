@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { memo, useCallback, useMemo, useRef } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import classNames from "classnames";
 
 import type { ContextMenuRefType } from "../../../context-menu";
@@ -60,6 +60,16 @@ const DataTableRowPure = <T,>({
     () => ({ contextMenu, menuRef, anchorRef, openMenu }),
     [contextMenu, openMenu],
   );
+
+  // The header's line turns caret-coloured over a first row with the caret.
+  // The row tells the table, so no :has() on the table re-runs per row.
+  const isFirstRowCaret = index === 0 && !!caret;
+  const setFirstRowCaret = table?.setFirstRowCaret;
+  useLayoutEffect(() => {
+    if (!isFirstRowCaret || !setFirstRowCaret) return;
+    setFirstRowCaret(true);
+    return () => setFirstRowCaret(false);
+  }, [isFirstRowCaret, setFirstRowCaret]);
 
   if (!table) return null;
 

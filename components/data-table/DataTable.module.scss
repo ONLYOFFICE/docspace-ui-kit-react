@@ -95,7 +95,7 @@ $row-bleed-end: var(
 
   // Resting on the first row while the keyboard cursor is on it, the header's
   // line is the cursor's top line.
-  .dataTable:has(.isFirstRow.isCaret) &:not(.isStuck) {
+  .dataTable.isFirstRowCaret &:not(.isStuck) {
     border-bottom-color: token(row-caret-color);
   }
 

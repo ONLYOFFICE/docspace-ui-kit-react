@@ -146,6 +146,8 @@ export function ShortList({ names }: { names: string[] }) {
 - **The tracks are hidden until something happens.** With `autoHide` — the default — they
   appear on a scroll or a pointer move and fade three seconds later. With a mouse they show
   only while the pointer is over the region.
+- **A nested scrollbar takes over.** While the pointer is over one showing its own tracks, over an
+  open backdrop inside, or drags a thumb, the outer region's tracks stay hidden.
 - `autoHide={false}` keeps the tracks, which is kinder for a region a user has to read.
 - **The markup is three nested elements**: `.scroll-wrapper`, then `.scroller`, then
   `.scroll-body`. Other parts of the kit find the scrolling element by that path.

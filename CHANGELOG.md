@@ -564,6 +564,16 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Fixed
 
+- **Four wide `:has()` rules are gone, and with them most of the style work a list does while it
+  scrolls or a frame selects rows.** Each one re-ran for every row a virtual list mounted or every
+  hover change under the pointer:
+  - `Scrollbar` decides whether a nested scrollbar, a backdrop or a dragged thumb hides its
+    tracks as the pointer moves, and marks itself with a class;
+  - `DataTable`'s first row tells the table when it has the caret, for the header's line;
+  - `Section` drops the body's vertical padding under `fullHeightBody`, not around a
+    `.chat-container`. A page that shows a chat there without `fullHeightBody` keeps its padding;
+  - the AI chat no longer sets `flex: 1` on every `div` above a message: ai-chat's own columns
+    have done it since 1.0.0
 - **The AI chat's Agent actions button no longer slows every list down.** Its open look came
   from `:has([aria-expanded="true"])`, which the browser re-ran for each menu button a list
   row mounted: a quarter more style work while scrolling the client's rooms list. It reads

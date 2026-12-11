@@ -131,7 +131,7 @@ export type SectionBodyProps = {
   onDragLeaveEmpty?: (e: React.DragEvent<HTMLElement>) => void;
   /** Called on every drag-over of the body, with a drag-active flag that is one render behind. */
   onDragOverEmpty?: (isDragActive: boolean) => void;
-  /** Makes the body fill the section's height rather than its content's, for a chat-like page whose inner regions scroll instead. */
+  /** Makes the body fill the section's height without vertical padding, for a chat-like page whose inner regions scroll instead. */
   fullHeightBody?: boolean;
 };
 

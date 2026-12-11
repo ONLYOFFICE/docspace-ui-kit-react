@@ -75,6 +75,24 @@ describe("DataTable row states", () => {
     expect(rows()[1]).not.toHaveClass(styles.isFirstRow);
   });
 
+  it("marks the table while the caret is on its first row, and only then", () => {
+    const { rerender } = renderTable({
+      getRowProps: (row) => ({ caret: row.id === 1 }),
+    });
+    const table = screen.getByRole("table");
+    expect(table).toHaveClass(styles.isFirstRowCaret);
+
+    rerender(
+      <DataTable<File>
+        columns={COLUMNS}
+        rows={FILES}
+        getRowKey={(row) => row.id}
+        getRowProps={(row) => ({ caret: row.id === 2 })}
+      />,
+    );
+    expect(table).not.toHaveClass(styles.isFirstRowCaret);
+  });
+
   it("gives a clickable row the pointer cursor, and no other", () => {
     renderTable({
       getRowProps: (row) => (row.id === 1 ? { onClick: () => {} } : {}),

@@ -22,6 +22,8 @@ export type DataTableContextValue = {
   virtualized: boolean;
   /** The table's `onColumnVisibilityChange`. */
   onColumnVisibilityChange?: (columnId: string, visible: boolean) => void;
+  /** Called by the first row while the keyboard cursor is on it, for the header's line. */
+  setFirstRowCaret: (caret: boolean) => void;
 };
 
 export const DataTableContext = createContext<DataTableContextValue | null>(

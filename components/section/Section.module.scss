@@ -457,13 +457,6 @@
       outline: none;
       @include paddingStyles;
 
-      // No condition on the `style` attribute in here: with one, every inline
-      // style written anywhere in the section (a virtual row's position, a
-      // column resize) makes the browser restyle the whole section.
-      &:has(.chat-container) {
-        padding-block: 0;
-      }
-
       .section-wrapper {
         display: flex;
         flex-direction: column;
@@ -534,6 +527,13 @@
       // height and letting the inner viewport scroll.
       flex: 1 1 0;
       min-height: 0;
+    }
+
+    // The chat reaches the body's top and bottom edges. Read from the prop,
+    // not from :has(.chat-container): that one re-ran on every row a list in
+    // the body mounted.
+    :global(.section-wrapper-content) {
+      padding-block: 0;
     }
   }
 
