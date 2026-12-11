@@ -422,6 +422,8 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Added
 
+- `ContextMenuButton`'s wrapper carries `data-open` while its dropdown menu is open, a hook for
+  the open look that needs no `:has([aria-expanded="true"])`. `toggle` mode never sets it
 - `DropDown`: `role` also takes `"dialog"`, for a panel of controls rather than a list of
   choices, and a new `ariaLabel` names the element. Both are optional; nothing changes for a
   dropdown that sets neither. `DataTable`'s column settings use them.
@@ -562,6 +564,10 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Fixed
 
+- **The AI chat's Agent actions button no longer slows every list down.** Its open look came
+  from `:has([aria-expanded="true"])`, which the browser re-ran for each menu button a list
+  row mounted: a quarter more style work while scrolling the client's rooms list. It reads
+  `ContextMenuButton`'s `data-open` now
 - **`SelectionArea` reports each row once after the list scrolls during a drag.** A scroll
   kept the rows on screen aside to follow them out of view, and they were still in the document,
   so every one of them came twice in `added`. A consumer that checks for repeats against its old

@@ -34,8 +34,9 @@
     background-color: var(--ai-chat-agent-actions-bg-hover);
   }
 
-  // The menu is open.
-  &:has([aria-expanded="true"]) {
+  // The menu is open. ContextMenuButton marks it on this element: a
+  // :has([aria-expanded]) here re-ran on every list row that mounts a menu button.
+  &[data-open] {
     background-color: var(--ai-chat-agent-actions-bg-active);
   }
 
