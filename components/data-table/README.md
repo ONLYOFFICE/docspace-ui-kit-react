@@ -716,9 +716,10 @@ export function FilesTable({
   record of another table, of the old `Table` (a pixel string) or one that cannot be parsed reads
   as nothing stored. Storage that is blocked, full or absent is ignored.
 - The table restores the stored record before its first paint, and again only when
-  `widthStorage.id` changes or the visible columns change on their own. It writes the record
-  only when the user resizes, resets, or shows or hides a column, never by rendering, so a
-  second window with the same key does not overwrite the first one's layout.
+  `widthStorage.id` changes or the visible columns change on their own. Its first render has
+  the 40/60 defaults, as a server's does, so hydrated markup gets the stored widths too.
+- The record is written only when the user resizes, resets, or shows or hides a column.
+  Rendering never writes it, so a second window with the same key keeps the first one's layout.
 - A column's trailing edge in the header is a resize handle when the column is resizable and a
   resizable column follows it, so the last flexible column and `fixed` columns have none. Dragging
   it grows the column and shrinks the resizable columns on the side the pointer moves to, nearest

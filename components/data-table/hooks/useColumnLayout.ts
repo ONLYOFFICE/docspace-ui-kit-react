@@ -44,6 +44,8 @@ const signatureOf = (columns: LayoutColumn[]) =>
  *
  * - The shares are restored from `storage` before the first paint, at the
  *   measured container width, so the table never flashes a default layout.
+ *   The first render has the defaults, as a server's does, so hydration
+ *   matches.
  * - When the user shows or hides a column (`expectChange`, then the columns
  *   that follow it), it is hidden or shown by the engine's rules, in the same
  *   render, and the result is stored.
@@ -87,7 +89,16 @@ export const useColumnLayout = (
     fractions: restoreFractions(columns, storage?.load(), width, flexibleTotal),
   });
 
-  const [state, setState] = useState<LayoutState>(() => restore(0));
+  // The defaults, not the stored record: a server has no storage, and markup
+  // hydrated with other shares keeps the server's grid, which React does not
+  // patch. The record is read in the mount effect, still before the paint.
+  const [state, setState] = useState<LayoutState>(() => ({
+    signature,
+    columns,
+    storageId,
+    measuredAt: 0,
+    fractions: restoreFractions(columns, undefined, 0, flexibleTotal),
+  }));
 
   // Derived from props, so adjusted during render rather than in an effect:
   // React re-renders this component at once and the stale shares never paint.
@@ -169,22 +180,18 @@ export const useColumnLayout = (
     };
     measure();
 
-    // The first restore ran before there was a width to apply the minimums
-    // at; redo it now, still before the browser paints.
-    setState((prev) =>
-      prev.measuredAt === 0 && widthRef.current > 0
-        ? {
-            ...prev,
-            measuredAt: widthRef.current,
-            fractions: restoreFractions(
-              prev.columns,
-              storageRef.current?.load(),
-              widthRef.current,
-              flexibleTotalRef.current,
-            ),
-          }
-        : prev,
-    );
+    // The first render had neither the record nor a width to apply the
+    // minimums at; restore now, still before the browser paints.
+    setState((prev) => ({
+      ...prev,
+      measuredAt: widthRef.current,
+      fractions: restoreFractions(
+        prev.columns,
+        storageRef.current?.load(),
+        widthRef.current,
+        flexibleTotalRef.current,
+      ),
+    }));
 
     // One measurement per frame however often the observer fires. The flag,
     // not the frame id, says whether one is pending: the id is assigned after

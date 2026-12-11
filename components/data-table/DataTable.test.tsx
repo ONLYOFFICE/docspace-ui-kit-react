@@ -1,4 +1,6 @@
 import { createRef } from "react";
+import { type Root, hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -156,6 +158,43 @@ describe("DataTable", () => {
       expect(grid()).toBe(
         "minmax(210px, 50fr) minmax(110px, 25fr) minmax(110px, 15fr) minmax(110px, 10fr) 68px",
       );
+    });
+
+    it("restores the stored shares over a server render, which had none", async () => {
+      const stored = createMemoryWidths({
+        Name: 0.5,
+        Author: 0.25,
+        Modified: 0.15,
+        Size: 0.1,
+      });
+      // A server has no storage: the same record, read as empty.
+      const onServer = { ...stored, load: () => null };
+      const table = (widthStorage: DataTableProps<File>["widthStorage"]) => (
+        <DataTable
+          columns={makeColumns()}
+          rows={FILES}
+          getRowKey={(row) => row.id}
+          widthStorage={widthStorage}
+        />
+      );
+
+      const container = document.createElement("div");
+      container.innerHTML = renderToString(table(onServer));
+      document.body.appendChild(container);
+      let root: Root | undefined;
+
+      try {
+        await act(async () => {
+          root = hydrateRoot(container, table(stored));
+        });
+
+        expect(grid()).toBe(
+          "minmax(210px, 50fr) minmax(110px, 25fr) minmax(110px, 15fr) minmax(110px, 10fr) 68px",
+        );
+      } finally {
+        act(() => root?.unmount());
+        container.remove();
+      }
     });
 
     it("falls back to 40/60 for another table's record", () => {

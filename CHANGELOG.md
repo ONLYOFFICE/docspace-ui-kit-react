@@ -564,6 +564,10 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Fixed
 
+- **`DataTable` keeps the stored column widths after a server render.** Its first render read
+  `widthStorage`, which a server cannot. The hydrated markup kept the server's 40/60 grid,
+  because React does not rewrite a mismatched attribute. The first render now has the defaults
+  on both sides, and the stored record comes in before the first paint
 - **Four wide `:has()` rules are gone, and with them most of the style work a list does while it
   scrolls or a frame selects rows.** Each one re-ran for every row a virtual list mounted or every
   hover change under the pointer:
