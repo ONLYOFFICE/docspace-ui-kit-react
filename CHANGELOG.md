@@ -402,6 +402,10 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   `DataTable` (its README's "Moving from `Table`" maps each part and prop). The widths the old
   header saved as pixel strings under `…ColumnsSize…` keys are not read by `DataTable`; a table
   moved to it starts from its default layout once and stores shares under a key of its own.
+- **The theme objects lose the old table's colours.** `Base` and `Dark` no longer carry
+  `tableContainer`, and `filesSection.tableView` keeps only `fileName.linkColor` and
+  `row.sideColor`, so `TTheme` loses the same keys. Nothing in the kit read them; a consumer
+  reading one gets a type error instead of `undefined`.
 - **`TableGroupMenu` moved to `components/table-group-menu`**, with `TGroupMenuItem` and now
   `TableGroupMenuProps`. The root barrel still exports both names; a subpath import of
   `components/table` changes to `components/table-group-menu`. Its stories are

@@ -68,9 +68,6 @@ const {
   lightScrollActive,
 
   blurLight,
-  lightBlueAction,
-  lightActive,
-  lightBlueHover,
 } = globalColors;
 
 export const getBaseTheme = () => {
@@ -1904,45 +1901,6 @@ export const getBaseTheme = () => {
       borderTop: `1px solid ${grayLightMid}`,
     },
 
-    tableContainer: {
-      borderRight: `2px solid ${grayStrong}`,
-      hoverBorderColor: lightGrayDark,
-      tableCellBorder: `1px solid ${grayLightMid}`,
-
-      indexingSeparator: lightBlueMain,
-
-      groupMenu: {
-        background: white,
-        borderBottom: "1px solid transparent",
-        borderRight: `1px solid ${grayStrong}`,
-        boxShadow: `0px 5px 20px ${menuShadow}`,
-      },
-
-      header: {
-        background: white,
-        borderBottom: `1px solid ${grayLightMid}`,
-        textColor: gray,
-        activeTextColor: lightGrayDark,
-        hoverTextColor: lightGrayDark,
-
-        iconColor: gray,
-        activeIconColor: lightGrayDark,
-        hoverIconColor: lightGrayDark,
-
-        borderImageSource: `linear-gradient(to right,${white} 21px,${grayLightMid} 21px,${grayLightMid} calc(100% - 20px),${white} calc(100% - 20px))`,
-        borderHoverImageSource: `linear-gradient(to right,${white} 0px,${grayLightMid} 0px,${grayLightMid} 100% ,${white} 100%)`,
-
-        lengthenBorderImageSource: `linear-gradient(to right, ${grayLightMid}, ${grayLightMid})`,
-        hotkeyBorderBottom: `1px solid ${lightSecondMain}`,
-
-        settingsIconDisableColor: grayStrong,
-      },
-
-      tableCell: {
-        border: `1px solid ${grayLightMid}`,
-      },
-    },
-
     filesSection: {
       rowView: {
         checkedBackground: lightGrayHover,
@@ -1967,41 +1925,9 @@ export const getBaseTheme = () => {
       tableView: {
         fileName: {
           linkColor: black,
-          textColor: gray,
         },
-        fileExstColor: gray,
-
         row: {
-          checkboxChecked: `linear-gradient(to right, ${lightGrayHover} 24px, ${grayLightMid} 24px)`,
-          checkboxDragging: `linear-gradient(to right, ${dndColor} 24px, ${grayLightMid} 24px)`,
-          checkboxDraggingHover: `linear-gradient(to right, ${dndHoverColor} 24px, ${grayLightMid} 24px)`,
-
-          contextMenuWrapperChecked: `linear-gradient(to left, ${lightGrayHover} 24px, ${grayLightMid} 24px)`,
-          contextMenuWrapperDragging: `border-image-source: linear-gradient(to left, ${dndColor} 24px, ${grayLightMid} 24px)`,
-          contextMenuWrapperDraggingHover: `linear-gradient(to left, ${dndHoverColor} 24px,${grayLightMid} 24px)`,
-
-          backgroundActive: lightGrayHover,
-          indexUpdate: lightActive,
-          indexActive: lightBlueAction,
-
-          indexBackgroundButtonHover: lightBlueHover,
-          indexArrowButtonHover: lightBlueMain,
-
-          borderImageCheckbox: `linear-gradient(to right, ${white} 24px, ${grayLightMid} 24px)`,
-          borderImageContextMenu: `linear-gradient(to left, ${white} 24px, ${grayLightMid} 24px)`,
-
-          borderHover: gray,
           sideColor: gray,
-          shareHoverColor: lightIcons,
-
-          borderImageRight: `linear-gradient(to right, ${white} 25px, ${grayLightMid} 24px)`,
-          borderImageLeft: `linear-gradient(to left, ${white} 24px, ${grayLightMid} 24px)`,
-
-          borderColor: grayLightMid,
-          borderColorTransition: lightGrayHover,
-
-          color: black,
-          backgroundGroup: grayLightMid,
         },
       },
 
