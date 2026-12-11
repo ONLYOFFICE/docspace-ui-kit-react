@@ -61,7 +61,13 @@ export const useLoadMore = ({
     requestedAtRef.current = loadedCount;
     const requestedAt = loadedCount;
     const result = onLoadMore();
-    if (!isPromise(result)) return;
+    // Nothing to wait for: asked again once the view moves, as a page that
+    // brought nothing is, unless rows come first.
+    if (!isPromise(result)) {
+      failedRef.current = true;
+      failedAtRef.current = positionRef.current;
+      return;
+    }
 
     inFlightRef.current = true;
     setLoading(true);

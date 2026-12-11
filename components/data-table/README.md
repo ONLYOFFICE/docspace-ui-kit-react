@@ -750,7 +750,8 @@ export function FilesTable({
   settings button is disabled. Exactly the minimums still fit. The table leaves compact mode as
   soon as the columns fit again, with the proportions they had. `onCompactChange` reports each
   change; a table that mounts compact reports `true`, one that mounts wide reports nothing. A
-  container of width 0, such as a hidden section, is never compact.
+  container of width 0, such as a hidden section, is never compact. At its first real width the
+  table restores the stored record again, so a column it adds takes its share at that width.
 - The container is watched with a `ResizeObserver`, measured at most once per animation frame,
   so an info panel opening, a window resize or the article collapsing are all handled the same
   way, and none of them writes to the storage.
@@ -792,8 +793,8 @@ export function FilesTable({
   next page is asked for when the last rendered row is within `threshold` (15) of the last
   loaded one — rendered rows include the overscan — or, without `virtualize`, when the skeleton
   rows come within that distance of their scroller's view. One call per loaded count: while a
-  returned promise is pending nothing is asked, and a page that brings no rows or is rejected is
-  asked for again only when the view moves, never in a loop — so a consumer that skips a call
+  returned promise is pending nothing is asked, and a page that brings no rows, is rejected, or
+  returns no promise is asked for again only when the view moves, never in a loop — so a consumer that skips a call
   while another load of its own runs, and resolves at once, is asked again on the next scroll.
   A list that was replaced — fewer rows than before, or another first row, as after a new sort —
   starts over, even at the count the last call was made at. A page that does not fill the view is followed by the next one as soon as it settles. The body

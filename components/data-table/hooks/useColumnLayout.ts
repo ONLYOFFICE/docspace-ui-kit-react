@@ -180,18 +180,22 @@ export const useColumnLayout = (
     };
     measure();
 
+    const restoreAt =
+      (width: number) =>
+      (prev: LayoutState): LayoutState => ({
+        ...prev,
+        measuredAt: width,
+        fractions: restoreFractions(
+          prev.columns,
+          storageRef.current?.load(),
+          width,
+          flexibleTotalRef.current,
+        ),
+      });
+
     // The first render had neither the record nor a width to apply the
     // minimums at; restore now, still before the browser paints.
-    setState((prev) => ({
-      ...prev,
-      measuredAt: widthRef.current,
-      fractions: restoreFractions(
-        prev.columns,
-        storageRef.current?.load(),
-        widthRef.current,
-        flexibleTotalRef.current,
-      ),
-    }));
+    setState(restoreAt(widthRef.current));
 
     // One measurement per frame however often the observer fires. The flag,
     // not the frame id, says whether one is pending: the id is assigned after
@@ -204,6 +208,13 @@ export const useColumnLayout = (
       frame = requestAnimationFrame(() => {
         scheduled = false;
         measure();
+        // Restored at no width, a hidden tab say: the minimums apply at the
+        // first real one.
+        const width = widthRef.current;
+        if (width > 0)
+          setState((prev) =>
+            prev.measuredAt === 0 ? restoreAt(width)(prev) : prev,
+          );
       });
     });
     observer.observe(element);

@@ -568,6 +568,14 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   `widthStorage`, which a server cannot. The hydrated markup kept the server's 40/60 grid,
   because React does not rewrite a mismatched attribute. The first render now has the defaults
   on both sides, and the stored record comes in before the first paint
+- **`DataTable` asks again for the next page after an `onLoadMore` that returned no promise**,
+  once the view moves, as after a page that brought no rows. Before, it never asked again at
+  that row count, and the skeleton rows stayed
+- **A `DataTable` mounted in a container of width 0 restores its stored widths at the first real
+  width.** A column the record did not know took its share at width 0 and kept it
+- **`pnpm check:css-selectors` also finds `[style]`, `:not([class])` and selectors in capitals.**
+  They re-run on every change of the attribute just as `[class*=…]` does; none are in the
+  stylesheets today
 - **Four wide `:has()` rules are gone, and with them most of the style work a list does while it
   scrolls or a frame selects rows.** Each one re-ran for every row a virtual list mounted or every
   hover change under the pointer:

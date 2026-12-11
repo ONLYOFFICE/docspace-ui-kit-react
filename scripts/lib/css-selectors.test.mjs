@@ -19,6 +19,20 @@ describe("findSlowSelectors", () => {
     ).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it("finds one with no value, and one in capitals", () => {
+    expect(
+      lines(
+        [
+          ".a [style] {}",
+          ".a :not([class]) {}",
+          ".a [ class ] {}",
+          '.a [CLASS*="x"] {}',
+          ".a [Style^=x] {}",
+        ].join("\n"),
+      ),
+    ).toEqual([1, 2, 3, 4, 5]);
+  });
+
   it("leaves other attributes alone", () => {
     expect(
       lines(

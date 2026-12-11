@@ -322,6 +322,28 @@ describe("DataTable compact mode", () => {
     expect(onCompactChange).not.toHaveBeenCalled();
   });
 
+  it("restores the stored shares again once a collapsed container gets a width", () => {
+    // Size is shown as if just turned on, which takes its share by the width.
+    const record = { Name: 0.5, Author: 0.25, Modified: 0.25 };
+    const visible = render(
+      <DataTable<Row>
+        columns={makeColumns()}
+        rows={[{ id: 1 }]}
+        getRowKey={(row) => row.id}
+        widthStorage={createMemoryWidths(record)}
+      />,
+    );
+    const restored = grid();
+    visible.unmount();
+
+    width = 0;
+    renderTable({ widthStorage: createMemoryWidths(record) });
+    expect(grid()).not.toBe(restored);
+
+    resizeTo(1092);
+    expect(grid()).toBe(restored);
+  });
+
   it("takes a column turned on while compact into account at once", () => {
     width = 700;
     const onCompactChange = vi.fn();

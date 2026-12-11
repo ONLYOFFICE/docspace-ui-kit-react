@@ -6,10 +6,12 @@
 
 /**
  * `[class*="x"]`, `[class^=x]`, `[class="x"]`, `[style*="display: none"]` -- any
- * operator, any quoting, any space. `[data-class*=…]` and `[classname=…]` are
- * other attributes and do not match.
+ * operator, any quoting, any space, any case -- and a bare `[style]` or
+ * `:not([class])`, which re-run on every change of the attribute just the
+ * same. `[data-class*=…]` and `[classname=…]` are other attributes and do not
+ * match.
  */
-export const SLOW_SELECTOR = /\[\s*(?:class|style)\s*[~|^$*]?=/;
+export const SLOW_SELECTOR = /\[\s*(?:class|style)\s*(?:[~|^$*]?=|\])/i;
 
 /**
  * The source with its comments blanked, keeping every newline, so that a line
