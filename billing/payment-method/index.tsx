@@ -5,9 +5,7 @@ import { observer } from "mobx-react";
 import { Text } from "../../components/text";
 import { Button, ButtonSize } from "../../components/button";
 import { toastr } from "../../components/toast";
-import { HelpButton } from "../../components";
-
-import HelpReactSvg from "../../assets/help.react.svg";
+import ExternalLinkIcon from "../../assets/external.link.svg";
 
 import { usePaymentStore } from "../store/PaymentStoreProvider";
 import { toAbsoluteUrl } from "../utils/url";
@@ -55,6 +53,7 @@ const PaymentMethod: React.FC<PaymentMethodProps> = ({
   const {
     walletCustomerStatusNotActive,
     walletCustomerEmail,
+    walletCustomerInfo,
     fetchCustomerInfo,
     fetchPortalTariff,
     isNotPaidPeriod,
@@ -98,28 +97,16 @@ const PaymentMethod: React.FC<PaymentMethodProps> = ({
     }
   };
 
-  const renderTooltip = (
-    <HelpButton
-      className="payer-tooltip"
-      iconNode={<HelpReactSvg />}
-      style={{ height: "15px", margin: "0" }}
-      tooltipContent={
-        <>
-          <Text isBold>{t("Payer")}</Text>
-          <Text>{t("PayerDescription")}</Text>
-        </>
-      }
-      dataTestId="payer_info_help_button"
-    />
-  );
-
   const paymentMethod = (
     <>
       <div className={styles.payerInfoHeader}>
         <Text fontSize="16px" fontWeight={700} lineHeight="22px">
           {t("Payer")}
         </Text>
-        {renderTooltip}
+        <RefreshIconButton
+          onRefresh={onRefreshPaymentMethod}
+          isRefreshing={isRefreshing}
+        />
       </div>
       <Text className={styles.description} lineHeight="20px">
         {t("PayerResponsibleForBilling")}
@@ -127,14 +114,21 @@ const PaymentMethod: React.FC<PaymentMethodProps> = ({
 
       <PayerInformation />
 
+      {walletCustomerInfo && isStripePortalAvailable ? (
+        <Text
+          className={styles.handOverHint}
+          fontSize="12px"
+          lineHeight="16px"
+          dataTestId="payer_hand_over_hint"
+        >
+          {t("PayerHandOverHint")}
+        </Text>
+      ) : null}
+
       <div className={styles.header}>
         <Text fontSize="16px" fontWeight={700} lineHeight="22px">
           {t("PaymentMethod")}
         </Text>
-        <RefreshIconButton
-          onRefresh={onRefreshPaymentMethod}
-          isRefreshing={isRefreshing}
-        />
       </div>
 
       <Text className={styles.description} lineHeight="20px">
@@ -151,21 +145,27 @@ const PaymentMethod: React.FC<PaymentMethodProps> = ({
 
       {isAlreadyPaid && isStripePortalAvailable ? (
         <div className={styles.buttonWrapper}>
-          <Button
-            label={
-              walletCustomerStatusNotActive && isPayer
-                ? t("AddPaymentMethod")
-                : t("GoToStripe")
-            }
-            size={ButtonSize.small}
-            primary
-            onClick={
-              walletCustomerStatusNotActive && isPayer
-                ? goLinkCard
-                : goToStripePortal
-            }
-            testId="go_to_stripe_button"
-          />
+          {walletCustomerStatusNotActive && isPayer ? (
+            <Button
+              label={t("AddPaymentMethod")}
+              size={ButtonSize.small}
+              primary
+              onClick={goLinkCard}
+              testId="go_to_stripe_button"
+            />
+          ) : (
+            <Button
+              size={ButtonSize.small}
+              primary
+              onClick={goToStripePortal}
+              testId="go_to_stripe_button"
+            >
+              <span className={styles.externalLabel}>
+                {t("ManageInStripe")}
+                <ExternalLinkIcon className={styles.externalIcon} aria-hidden />
+              </span>
+            </Button>
+          )}
         </div>
       ) : walletCustomerStatusNotActive ? (
         <Text className={styles.reachOutPayer}>
