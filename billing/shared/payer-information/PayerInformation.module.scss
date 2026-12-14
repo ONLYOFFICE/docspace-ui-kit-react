@@ -28,6 +28,9 @@
 }
 
 .wrapper {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   height: max-content;
   display: grid;
   grid-template-columns: 1fr;
@@ -64,5 +67,43 @@
   &.disabled {
     cursor: default;
     color: var(--payment-payer-disable-color);
+  }
+}
+
+.payerEmail {
+  color: var(--payment-text-color);
+}
+
+.meLabel {
+  flex: none;
+  white-space: nowrap;
+  padding-inline-start: 4px;
+  color: var(--info-panel-me-label-color);
+}
+
+// The growing text column keeps the link at the row's end until it has to wrap below.
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 8px;
+}
+
+.changeInStripe {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.externalIcon {
+  flex-shrink: 0;
+
+  path {
+    fill: currentColor;
   }
 }

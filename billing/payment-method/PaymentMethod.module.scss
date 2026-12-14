@@ -40,3 +40,24 @@
   margin-top: 8px;
   color: var(--warning-color);
 }
+
+.handOverHint {
+  margin-top: 8px;
+  color: var(--payment-text-color);
+}
+
+.externalLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.externalIcon {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+
+  path {
+    fill: currentColor;
+  }
+}
