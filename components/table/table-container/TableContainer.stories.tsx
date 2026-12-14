@@ -100,6 +100,10 @@ const meta = {
   component: TableContainerWrapper,
   tags: ["!autodocs"],
   parameters: {
+    deprecated: {
+      instead: "DataTable",
+      insteadTitle: "UI/Data display/DataTable",
+    },
     docs: {
       description: {
         component: `TableContainer is the outer element of a table, the grid that the header, the group menu and the rows are laid out in.

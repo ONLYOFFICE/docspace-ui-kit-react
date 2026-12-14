@@ -12,6 +12,10 @@ const meta = {
   title: "UI/Table/TableRow",
   component: TableRow,
   parameters: {
+    deprecated: {
+      instead: "DataTable",
+      insteadTitle: "UI/Data display/DataTable",
+    },
     docs: {
       description: {
         component: `TableRow is one row of a table: its cells followed by a last cell with the row's context menu button.

@@ -14,6 +14,7 @@ import { parseLocaleConstants } from "../utils/parse-locale-constants";
 import brandsData from "../test/fixtures/brands.json";
 import globalTypes from "./globals";
 import withApiProvider from "./decorators/withApiProvider";
+import { withDeprecatedBanner } from "./decorators/DeprecatedBanner";
 import { getSelectedApiConfig } from "./utils/apiProviders";
 import { startDemoPortal } from "./mocks/network";
 import { syncNestedPreviewGlobals } from "./utils/nestedPreviewGlobals";
@@ -205,6 +206,7 @@ const preview: Preview = {
   },
 
   decorators: [
+    withDeprecatedBanner,
     withApiProvider,
     (Story, context) => {
       const isDark = useDarkMode();

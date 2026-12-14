@@ -21,6 +21,10 @@ const meta = {
   component: TableBody,
   tags: ["!autodocs"],
   parameters: {
+    deprecated: {
+      instead: "DataTable",
+      insteadTitle: "UI/Data display/DataTable",
+    },
     docs: {
       description: {
         component: `TableBody holds the rows of a table and, for a long list, renders only the rows in view and asks for the next page as the user scrolls.
