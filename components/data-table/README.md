@@ -367,11 +367,13 @@ import {
   DataTableRowCheckbox,
   type DataTableRowState,
 } from "@onlyoffice/apps-ui-kit/components/data-table";
+import { IconButton } from "@onlyoffice/apps-ui-kit/components/icon-button";
 
 type Item = { id: number; title: string; isFolder: boolean };
 
 declare const FolderIcon: () => React.ReactNode;
 declare const FileIcon: () => React.ReactNode;
+declare const LinkIcon: () => React.ReactNode;
 
 export function Items({
   items,
@@ -404,7 +406,12 @@ export function Items({
           />
           {item.title}
           <DataTableRowActions>
-            <button type="button">Share</button>
+            <IconButton
+              iconNode={<LinkIcon />}
+              size={16}
+              isClickable
+              ariaLabel={`Copy link to ${item.title}`}
+            />
           </DataTableRowActions>
         </>
       ),

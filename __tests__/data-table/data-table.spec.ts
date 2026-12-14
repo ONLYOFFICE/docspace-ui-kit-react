@@ -15,6 +15,8 @@ type Case = {
   story: string;
   shot: string;
   dark?: boolean;
+  /** Storybook globals, as the toolbar sets them. */
+  globals?: string;
   /** What keeps moving however long the page waits, such as a spinner. */
   mask?: string;
 };
@@ -51,14 +53,13 @@ const CASES: Case[] = [
     shot: "data-table-virtualized",
     dark: true,
   },
-  // Its own dark wrapper on a light page; the toolbar's dark mode is the
-  // `dark` cases below.
-  { name: "dark theme", story: "dark-theme", shot: "data-table-dark-theme" },
+  // The Direction toolbar on an ordinary story.
   {
     name: "right to left",
-    story: "right-to-left",
+    story: "rows-and-menus",
     shot: "data-table-right-to-left",
     dark: true,
+    globals: "direction:rtl",
   },
   {
     name: "css customization",
@@ -68,9 +69,9 @@ const CASES: Case[] = [
 ];
 
 test.describe("DataTable — light", () => {
-  for (const { name, story, shot, mask } of CASES) {
+  for (const { name, story, shot, mask, globals } of CASES) {
     test(name, async ({ page }) => {
-      await gotoStory(page, story);
+      await gotoStory(page, story, { globals });
       await expect(page).toHaveScreenshot(`${shot}.png`, {
         mask: mask ? [page.locator(mask)] : [],
       });
@@ -90,9 +91,11 @@ test.describe("DataTable — dark", () => {
     });
   });
 
-  for (const { name, story, shot, mask } of CASES.filter((c) => c.dark)) {
+  for (const { name, story, shot, mask, globals } of CASES.filter(
+    (c) => c.dark,
+  )) {
     test(`${name} dark`, async ({ page }) => {
-      await gotoStory(page, story);
+      await gotoStory(page, story, { globals });
       await expect(page).toHaveScreenshot(`${shot}-dark.png`, {
         mask: mask ? [page.locator(mask)] : [],
       });

@@ -77,7 +77,7 @@ test.describe("DataTable — the info panel", () => {
     const gridBefore = await grid();
     const width = (await headerWidths(table)).Name;
 
-    await page.getByRole("button", { name: "Open the info panel" }).click();
+    await page.getByRole("button", { name: "Info panel" }).click();
     await expect
       .poll(async () => (await headerWidths(table)).Name)
       .toBeLessThan(width);
@@ -86,23 +86,25 @@ test.describe("DataTable — the info panel", () => {
     await expectAligned(table);
     expect(await storedRecord(page, KEY)).toEqual(record);
 
-    await page.getByRole("button", { name: "Close the info panel" }).click();
+    await page.getByRole("button", { name: "Info panel" }).click();
     await expect.poll(grid).toBe(gridBefore);
     expect(await storedRecord(page, KEY)).toEqual(record);
   });
 
   test("turns a narrow table compact while it is open", async ({ page }) => {
-    await page.setViewportSize({ width: 1000, height: 900 });
+    // A desktop width, where the header shows its toggle, too narrow for the
+    // columns once the panel takes its 400 px.
+    await page.setViewportSize({ width: 1060, height: 900 });
     await gotoStory(page, "with-info-panel");
     const table = tableOf(page);
 
-    await page.getByRole("button", { name: "Open the info panel" }).click();
+    await page.getByRole("button", { name: "Info panel" }).click();
     await expect
       .poll(() => renderedColumns(table))
       .toEqual(["Name", "Settings"]);
     await expectNoHorizontalOverflow(page);
 
-    await page.getByRole("button", { name: "Close the info panel" }).click();
+    await page.getByRole("button", { name: "Info panel" }).click();
     await expect.poll(() => renderedColumns(table)).toEqual(ALL);
   });
 });
@@ -242,7 +244,8 @@ test.describe("DataTable — a long virtualised list", () => {
 
 test.describe("DataTable — right to left", () => {
   test.beforeEach(async ({ page }) => {
-    await gotoStory(page, "right-to-left", { globals: "direction:rtl" });
+    // The Direction toolbar alone turns the table.
+    await gotoStory(page, "resizing", { globals: "direction:rtl" });
   });
 
   test("an edge follows the pointer", async ({ page }) => {

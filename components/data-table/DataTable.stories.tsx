@@ -1,7 +1,23 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
+
+import Cell32SvgUrl from "../../assets/icons/32/cell.svg?url";
+import Pdf32SvgUrl from "../../assets/icons/32/pdf.svg?url";
+import Slide32SvgUrl from "../../assets/icons/32/slide.svg?url";
+import Word32SvgUrl from "../../assets/icons/32/word.svg?url";
+import InvitationLinkReactSvg from "../../assets/invitation.link.react.svg";
+import { useSectionPinnedHeight } from "../../.storybook/utils/useSectionPinnedHeight";
+import { DeviceType } from "../../enums";
+import { globalColors } from "../../providers/theme";
+import { Button, ButtonSize } from "../button";
+import { IconButton } from "../icon-button";
+import { Link, LinkType } from "../link";
+import Navigation from "../navigation";
+import { IndexIconButtons } from "../rows";
+import Section from "../section";
+import { Text } from "../text";
 
 import {
   DataTable,
@@ -16,6 +32,7 @@ import {
   createMemoryWidths,
   settingsColumn,
 } from ".";
+import styles from "./DataTable.stories.module.scss";
 
 type FileRow = {
   id: number;
@@ -27,16 +44,98 @@ type FileRow = {
 };
 
 const AUTHORS = ["Ann Smith", "Bob Lee", "Chen Wei", "Dana Cruz"];
-const TYPES = ["Document", "Spreadsheet", "Presentation", "PDF form"];
+
+// An <img>, as in the client: inline copies of one SVG share its clip-path
+// id, so the first copy hidden under a checkbox would blank the others.
+const fileIcon = (src: string) => (
+  <img className={styles.fileIcon} src={src} alt="" />
+);
+
+// Each type with the extension its files carry and the portal's icon for it.
+const FILE_TYPES = [
+  { type: "Document", extension: ".docx", icon: fileIcon(Word32SvgUrl) },
+  { type: "Spreadsheet", extension: ".xlsx", icon: fileIcon(Cell32SvgUrl) },
+  { type: "Presentation", extension: ".pptx", icon: fileIcon(Slide32SvgUrl) },
+  { type: "PDF form", extension: ".pdf", icon: fileIcon(Pdf32SvgUrl) },
+];
+
+const fileType = (i: number) => FILE_TYPES[i % FILE_TYPES.length];
+
+const iconOf = (row: FileRow) =>
+  FILE_TYPES.find(({ type }) => type === row.type)?.icon;
 
 const ROWS: FileRow[] = Array.from({ length: 30 }, (_, i) => ({
   id: i + 1,
-  name: `Quarterly report ${String(i + 1).padStart(2, "0")}.docx`,
+  name: `Quarterly report ${String(i + 1).padStart(2, "0")}${fileType(i).extension}`,
   author: AUTHORS[i % AUTHORS.length],
   modified: `2026-10-${String((i % 28) + 1).padStart(2, "0")}`,
   size: `${(i * 37) % 900} KB`,
-  type: TYPES[i % TYPES.length],
+  type: fileType(i).type,
 }));
+
+/** A file's name without its extension: the text the name cell holds itself. */
+const baseName = (row: FileRow) => row.name.slice(0, row.name.lastIndexOf("."));
+
+/**
+ * The name cell of the client's files table: the file's icon, then its name
+ * with the extension greyed. With `checkbox` the icon is the row's checkbox,
+ * shown under the pointer and on a selected row.
+ */
+const FileName = ({
+  row,
+  checkbox,
+  children,
+}: {
+  row: FileRow;
+  checkbox?: {
+    checked: boolean;
+    loading?: boolean;
+    onChange: (checked: boolean) => void;
+  };
+  children?: React.ReactNode;
+}) => (
+  <div className={styles.nameCell}>
+    {checkbox ? (
+      <DataTableRowCheckbox
+        icon={iconOf(row)}
+        label={`Select ${row.name}`}
+        {...checkbox}
+      />
+    ) : (
+      <span className={styles.icon} aria-hidden="true">
+        {iconOf(row)}
+      </span>
+    )}
+    <Link
+      type={LinkType.page}
+      title={row.name}
+      fontSize="13px"
+      fontWeight={600}
+      className={styles.name}
+      isTextOverflow
+      truncate
+    >
+      {baseName(row)}
+      <span className={styles.extension}>
+        {row.name.slice(row.name.lastIndexOf("."))}
+      </span>
+    </Link>
+    {children}
+  </div>
+);
+
+/** A secondary cell, in the grey the client's files table uses. */
+const side = (value: React.ReactNode) => (
+  <Text
+    className={styles.side}
+    fontSize="12px"
+    fontWeight={600}
+    color={globalColors.gray}
+    truncate
+  >
+    {value}
+  </Text>
+);
 
 const COLUMNS: DataTableColumn<FileRow>[] = [
   {
@@ -44,7 +143,7 @@ const COLUMNS: DataTableColumn<FileRow>[] = [
     title: "Name",
     width: { type: "fill" },
     sortKey: "title",
-    cell: (row) => row.name,
+    cell: (row) => <FileName row={row} />,
   },
   {
     id: "Author",
@@ -52,7 +151,7 @@ const COLUMNS: DataTableColumn<FileRow>[] = [
     width: { type: "flex" },
     sortKey: "author",
     hideable: true,
-    cell: (row) => row.author,
+    cell: (row) => side(row.author),
   },
   {
     id: "Modified",
@@ -60,7 +159,7 @@ const COLUMNS: DataTableColumn<FileRow>[] = [
     width: { type: "flex" },
     sortKey: "modified",
     hideable: true,
-    cell: (row) => row.modified,
+    cell: (row) => side(row.modified),
   },
   {
     id: "Size",
@@ -70,14 +169,14 @@ const COLUMNS: DataTableColumn<FileRow>[] = [
     hideable: true,
     // <bdi>, as user data in a table should be: in right-to-left "0 KB" stays
     // "0 KB" instead of turning into "KB 0".
-    cell: (row) => <bdi>{row.size}</bdi>,
+    cell: (row) => side(<bdi>{row.size}</bdi>),
   },
   {
     id: "Type",
     title: "Type",
     width: { type: "flex" },
     hideable: true,
-    cell: (row) => row.type,
+    cell: (row) => side(row.type),
   },
   settingsColumn<FileRow>({ title: "Choose columns" }),
 ];
@@ -107,6 +206,62 @@ const useColumnVisibility = (columns: DataTableColumn<FileRow>[]) => {
 // An instantiation of the generic component, so that the story's args are
 // typed for these rows.
 const FilesTable = DataTable<FileRow>;
+
+/**
+ * The table as the client draws it: under the pointer a file's icon turns
+ * into its checkbox, and a click on the row or the box selects it. The
+ * `getRowProps` given adds to that state.
+ */
+const SelectableTable = ({
+  getRowProps,
+  initialSelected = [],
+  ...args
+}: React.ComponentProps<typeof FilesTable> & {
+  initialSelected?: number[];
+}) => {
+  const [selected, setSelected] = useState(initialSelected);
+
+  const toggle = useCallback(
+    (id: number, checked?: boolean) =>
+      setSelected((prev) => {
+        const rest = prev.filter((x) => x !== id);
+        return (checked ?? !prev.includes(id)) ? [...rest, id] : rest;
+      }),
+    [],
+  );
+
+  const columns = useMemo(
+    () =>
+      args.columns.map((column) =>
+        column.id === "Name"
+          ? {
+              ...column,
+              cell: (row: FileRow) => (
+                <FileName
+                  row={row}
+                  checkbox={{
+                    checked: selected.includes(row.id),
+                    onChange: (checked) => toggle(row.id, checked),
+                  }}
+                />
+              ),
+            }
+          : column,
+      ),
+    [args.columns, selected, toggle],
+  );
+
+  const rowProps = useCallback(
+    (row: FileRow, index: number): DataTableRowState => ({
+      checked: selected.includes(row.id),
+      onClick: () => toggle(row.id),
+      ...getRowProps?.(row, index),
+    }),
+    [selected, toggle, getRowProps],
+  );
+
+  return <FilesTable {...args} columns={columns} getRowProps={rowProps} />;
+};
 
 const meta = {
   title: "UI/Data display/DataTable",
@@ -138,12 +293,17 @@ const meta = {
     getRowKey: (row: FileRow) => row.id,
     ariaLabel: "Files",
   },
+  render: (args) => <SelectableTable {...args} />,
   decorators: [
-    (Story) => (
-      <div style={{ padding: "0 20px", maxWidth: "100%" }}>
+    // A story that draws a whole page has gutters of its own.
+    (Story, { parameters }) =>
+      parameters.noPadding ? (
         <Story />
-      </div>
-    ),
+      ) : (
+        <div className={styles.page}>
+          <Story />
+        </div>
+      ),
   ],
 } satisfies Meta<typeof FilesTable>;
 
@@ -176,7 +336,7 @@ const SortingTemplate = (args: React.ComponentProps<typeof FilesTable>) => {
   const visibility = useColumnVisibility(args.columns);
 
   return (
-    <FilesTable
+    <SelectableTable
       {...args}
       {...visibility}
       rows={rows}
@@ -226,7 +386,7 @@ const columns = useMemo(
       },
     },
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
     const header = (id: string) =>
       canvas.queryByTestId(`data-table-header-${id}`);
@@ -257,6 +417,8 @@ const columns = useMemo(
     await userEvent.click(typeItem());
     await waitFor(() => expect(header("Type")).not.toBeNull());
     await userEvent.keyboard("{Escape}");
+    // Leave the table at rest, without the settings button's focus ring.
+    (document.activeElement as HTMLElement | null)?.blur();
   },
 };
 
@@ -264,8 +426,8 @@ const NarrowTemplate = (args: React.ComponentProps<typeof FilesTable>) => {
   const visibility = useColumnVisibility(args.columns);
 
   return (
-    <div style={{ width: 560 }}>
-      <FilesTable {...args} {...visibility} />
+    <div className={styles.narrow}>
+      <SelectableTable {...args} {...visibility} />
     </div>
   );
 };
@@ -279,7 +441,7 @@ export const Compact: Story = {
           "560 px cannot hold Name at 210 px and four columns at 110 px, so only Name and the fixed columns render, and the settings button is disabled: the design's rule for a small screen or an open side panel. The columns come back, in their old proportions, as soon as they fit.",
       },
       source: {
-        code: `<div style={{ width: 560 }}>
+        code: `<div className={styles.narrow}>
   <DataTable
     columns={columns}
     rows={rows}
@@ -314,65 +476,147 @@ const InfoPanelTemplate = (args: React.ComponentProps<typeof FilesTable>) => {
     [],
   );
   const [panel, setPanel] = useState(false);
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  // The table's header sticks below what the section pins above its body.
+  const pinnedHeight = useSectionPinnedHeight(body);
+  const [file] = args.rows;
 
   return (
-    <>
-      <button type="button" onClick={() => setPanel((open) => !open)}>
-        {panel ? "Close the info panel" : "Open the info panel"}
-      </button>
-      <div style={{ display: "flex", gap: 16, marginTop: 16 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <FilesTable {...args} {...visibility} widthStorage={widthStorage} />
-        </div>
-        {panel ? (
-          <aside
-            style={{ width: 400, flex: "none", border: "1px dashed gray" }}
-            data-testid="info-panel"
+    <div className={styles.sectionPage}>
+      <Section
+        currentDeviceType={DeviceType.desktop}
+        withBodyScroll
+        settingsStudio={false}
+        canDisplay
+        isInfoPanelAvailable
+        isInfoPanelVisible={panel}
+        setIsInfoPanelVisible={setPanel}
+      >
+        <Section.SectionHeader>
+          {/* The header and its toggle are siblings, laid out as the client's section lays them out. */}
+          <div className={styles.sectionHeader}>
+            <Navigation
+              title="My documents"
+              currentDeviceType={DeviceType.desktop}
+              isRootFolder
+              showTitle
+              showRootFolderTitle
+              titleIcon=""
+              rootRoomTitle=""
+              showNavigationButton={false}
+              navigationItems={[]}
+              canCreate={false}
+              withMenu={false}
+              isTrashFolder={false}
+              isDesktop
+              isFrame={false}
+              isPublicRoom={false}
+              withLogo={false}
+              burgerLogo=""
+              onClickFolder={() => {}}
+              onBackToParentFolder={() => {}}
+              getContextOptionsFolder={() => []}
+              getContextOptionsPlus={() => []}
+              onPlusClick={() => {}}
+              isInfoPanelVisible={panel}
+              toggleInfoPanel={() => setPanel((open) => !open)}
+              titles={{
+                infoPanel: "Info panel",
+                actions: "Actions",
+                contextMenu: "Context menu",
+              }}
+            />
+          </div>
+        </Section.SectionHeader>
+        <Section.SectionBody>
+          <div
+            ref={setBody}
+            style={
+              {
+                "--data-table-header-top": `${pinnedHeight}px`,
+              } as React.CSSProperties
+            }
           >
-            Info panel
-          </aside>
-        ) : null}
-      </div>
-    </>
+            <SelectableTable
+              {...args}
+              {...visibility}
+              widthStorage={widthStorage}
+            />
+          </div>
+        </Section.SectionBody>
+        <Section.InfoPanelHeader>
+          <div className={styles.infoPanelHeader}>
+            <Text fontSize="16px" fontWeight={700}>
+              {file.name}
+            </Text>
+          </div>
+        </Section.InfoPanelHeader>
+        <Section.InfoPanelBody>
+          <div className={styles.infoPanelBody}>
+            <Text>{`${file.type} · ${file.size} · modified ${file.modified}`}</Text>
+          </div>
+        </Section.InfoPanelBody>
+      </Section>
+    </div>
   );
 };
 
 export const WithInfoPanel: Story = {
   render: (args) => <InfoPanelTemplate {...args} />,
   parameters: {
+    layout: "fullscreen",
+    noPadding: true,
     docs: {
       description: {
         story:
-          "Opening a side panel only narrows the table. The proportions are shares of the table, so they stay as they were and nothing is stored; the old table kept a second record for this case. If the narrower table cannot fit every column at its minimum, it turns compact until the panel closes.",
+          "The table in a section with its info panel. Opening the panel only narrows the table: its proportions are shares, so they stay and nothing is stored. A table too narrow for its columns turns compact until the panel closes.",
       },
       source: {
-        code: `<div style={{ display: "flex" }}>
-  <div style={{ flex: 1, minWidth: 0 }}>
-    <DataTable columns={columns} rows={rows} getRowKey={(row) => row.id} />
-  </div>
-  {infoPanelVisible ? <InfoPanel /> : null}
-</div>`,
+        code: `<Section
+  currentDeviceType={DeviceType.desktop}
+  withBodyScroll
+  canDisplay
+  isInfoPanelAvailable
+  isInfoPanelVisible={infoPanelVisible}
+  setIsInfoPanelVisible={setInfoPanelVisible}
+>
+  <Section.SectionHeader>
+    <Navigation
+      title="My documents"
+      isInfoPanelVisible={infoPanelVisible}
+      toggleInfoPanel={() => setInfoPanelVisible((open) => !open)}
+    />
+  </Section.SectionHeader>
+  <Section.SectionBody>
+    <DataTable columns={columns} rows={rows} getRowKey={(row) => row.id} widthStorage={widthStorage} />
+  </Section.SectionBody>
+  <Section.InfoPanelHeader>
+    <InfoPanelHeader file={selectedFile} />
+  </Section.InfoPanelHeader>
+  <Section.InfoPanelBody>
+    <InfoPanelBody file={selectedFile} />
+  </Section.InfoPanelBody>
+</Section>`,
       },
     },
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
     const table = canvas.getByTestId("data-table");
     const grid = () => table.style.getPropertyValue("--data-table-grid");
     const before = grid();
     const wide = table.getBoundingClientRect().width;
 
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Open the info panel" }),
-    );
+    await userEvent.click(canvas.getByRole("button", { name: "Info panel" }));
     await waitFor(() =>
       expect(table.getBoundingClientRect().width).toBeLessThan(wide),
     );
 
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Close the info panel" }),
-    );
+    const toggle = canvas.getByRole("button", { name: "Info panel" });
+    await userEvent.click(toggle);
     await waitFor(() => expect(grid()).toBe(before));
+    // Leave the page at rest, without the toggle's focus ring.
+    toggle.blur();
   },
 };
 
@@ -419,15 +663,15 @@ const RememberedWidthsTemplate = (
   );
 
   return (
-    <div style={{ display: "grid", gap: 32 }}>
-      <FilesTable
+    <div className={styles.stack}>
+      <SelectableTable
         {...args}
         rows={args.rows.slice(0, 4)}
         widthStorage={files}
         ariaLabel="Files"
         testId="data-table-files"
       />
-      <FilesTable
+      <SelectableTable
         {...args}
         rows={args.rows.slice(4, 8)}
         widthStorage={trash}
@@ -461,9 +705,12 @@ const trash = useMemo(() => createLocalStorageWidths(\`trashColumnsWidths=\${use
 };
 
 const ResizingTemplate = (args: React.ComponentProps<typeof FilesTable>) => {
+  const visibility = useColumnVisibility(args.columns);
   const widthStorage = useMemo(() => createMemoryWidths(), []);
 
-  return <FilesTable {...args} widthStorage={widthStorage} />;
+  return (
+    <SelectableTable {...args} {...visibility} widthStorage={widthStorage} />
+  );
 };
 
 export const Resizing: Story = {
@@ -484,7 +731,7 @@ export const Resizing: Story = {
       },
     },
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
     const edge = canvas.getByTestId("data-table-resize-Name");
     const before = Number(edge.getAttribute("aria-valuenow"));
@@ -517,20 +764,12 @@ const ROW_COLUMNS: DataTableColumn<FileRow>[] = [
 ];
 
 const RowsTemplate = (args: React.ComponentProps<typeof FilesTable>) => {
-  const [selected, setSelected] = useState<number[]>([]);
   const [menuRow, setMenuRow] = useState<number | null>(null);
   const visibility = useColumnVisibility(args.columns);
 
   const getRowProps = useCallback(
     (row: FileRow): DataTableRowState => ({
-      checked: selected.includes(row.id),
       active: menuRow === row.id,
-      onClick: () =>
-        setSelected((prev) =>
-          prev.includes(row.id)
-            ? prev.filter((id) => id !== row.id)
-            : [...prev, row.id],
-        ),
       contextMenu: {
         options: MENU_OPTIONS,
         title: "Actions",
@@ -538,10 +777,12 @@ const RowsTemplate = (args: React.ComponentProps<typeof FilesTable>) => {
         onClose: () => setMenuRow(null),
       },
     }),
-    [selected, menuRow],
+    [menuRow],
   );
 
-  return <FilesTable {...args} {...visibility} getRowProps={getRowProps} />;
+  return (
+    <SelectableTable {...args} {...visibility} getRowProps={getRowProps} />
+  );
 };
 
 export const RowsAndMenus: Story = {
@@ -578,11 +819,12 @@ export const RowsAndMenus: Story = {
       },
     },
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
     const row = () => canvas.getAllByTestId("data-table-row")[1];
 
-    await userEvent.click(within(row()).getByText(ROWS[1].name));
+    // On a plain cell: the name is a link, which keeps the focus.
+    await userEvent.click(within(row()).getByText(ROWS[1].modified));
     await waitFor(() => expect(row()).toHaveClass("checked"));
 
     await userEvent.pointer({
@@ -618,7 +860,10 @@ const StatesTemplate = () => {
 
   const rows = useMemo(
     () =>
-      STATE_ROWS.map(([name], i) => ({ ...ROWS[i], name: `${i}. ${name}` })),
+      STATE_ROWS.map(([name], i) => ({
+        ...ROWS[i],
+        name: `${i}. ${name}${fileType(i).extension}`,
+      })),
     [],
   );
 
@@ -627,27 +872,29 @@ const StatesTemplate = () => {
       {
         ...COLUMNS[0],
         cell: (row) => (
-          <span
-            style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}
-          >
-            <DataTableRowCheckbox
-              icon={<FileIcon />}
-              label={`Select ${row.name}`}
-              checked={isChecked(row)}
-              loading={row.id === 9}
-              onChange={(checked) =>
+          <FileName
+            row={row}
+            checkbox={{
+              checked: isChecked(row),
+              loading: row.id === 9,
+              onChange: (checked) =>
                 setSelected((prev) =>
                   checked
                     ? [...prev, row.id]
                     : prev.filter((id) => id !== row.id),
-                )
-              }
-            />
-            <span style={{ flex: 1 }}>{row.name}</span>
+                ),
+            }}
+          >
             <DataTableRowActions>
-              <button type="button">Share</button>
+              <IconButton
+                iconNode={<InvitationLinkReactSvg />}
+                size={16}
+                isClickable
+                title="Copy link"
+                ariaLabel={`Copy link to ${row.name}`}
+              />
             </DataTableRowActions>
-          </span>
+          </FileName>
         ),
       },
       ...ROW_COLUMNS.slice(1),
@@ -666,15 +913,7 @@ const StatesTemplate = () => {
   );
 
   return (
-    // The gutters the strips of rows in a state reach into.
-    <div
-      style={
-        {
-          "--data-table-row-bleed-start": "20px",
-          "--data-table-row-bleed-end": "20px",
-        } as React.CSSProperties
-      }
-    >
+    <div className={styles.bleed}>
       <FilesTable
         columns={columns}
         rows={rows}
@@ -686,20 +925,13 @@ const StatesTemplate = () => {
   );
 };
 
-const FileIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M6 2h8l5 5v15H6z" fill="currentColor" opacity="0.35" />
-    <path d="M14 2v5h5" fill="currentColor" opacity="0.6" />
-  </svg>
-);
-
 export const RowStates: Story = {
   render: () => <StatesTemplate />,
   parameters: {
     docs: {
       description: {
         story:
-          "Every state a row can be in, one per row. A row in a state, or under the pointer, stretches its strip into the page's gutters (`--data-table-row-bleed-start` / `-end`, 20 px here); rows share one line between them. The icon turns into the row's checkbox under the pointer, on a selected row and on keyboard focus; the Share button shows only on rows under the pointer, selected or acted on.",
+          "Each row in one state the table draws. A row in a state stretches its strip into the page's gutters (`--data-table-row-bleed-start` / `-end`, 20 px here). The file's icon turns into the row's checkbox under the pointer, on a selected row and on keyboard focus. The link button shows only there.",
       },
       source: {
         code: `const getRowProps = (row: FileRow): DataTableRowState => ({
@@ -716,21 +948,21 @@ export const RowStates: Story = {
 cell: (row) => (
   <>
     <DataTableRowCheckbox
-      icon={<FileIcon />}
+      icon={<FileTypeIcon file={row} />}
       label={\`Select \${row.name}\`}
       checked={isSelected(row)}
       onChange={(checked) => select(row, checked)}
     />
     {row.name}
     <DataTableRowActions>
-      <ShareButton />
+      <IconButton iconNode={<LinkIcon />} size={16} isClickable ariaLabel={\`Copy link to \${row.name}\`} />
     </DataTableRowActions>
   </>
 )`,
       },
     },
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
     const row = (i: number) => canvas.getByTestId(`state-row-${i}`);
 
@@ -770,24 +1002,12 @@ const indexColumn = (
   width: { type: "fixed", size: move ? 88 : 48 },
   cell: (row) =>
     move ? (
-      <span style={{ display: "flex", gap: 4 }}>
-        <button
-          type="button"
-          aria-label={`Move ${row.name} up`}
-          onClick={() => move(row.id, -1)}
-        >
-          ↑
-        </button>
-        <button
-          type="button"
-          aria-label={`Move ${row.name} down`}
-          onClick={() => move(row.id, 1)}
-        >
-          ↓
-        </button>
-      </span>
+      <IndexIconButtons
+        onUpIndexClick={() => move(row.id, -1)}
+        onDownIndexClick={() => move(row.id, 1)}
+      />
     ) : (
-      row.index
+      side(row.index)
     ),
 });
 
@@ -832,26 +1052,29 @@ const IndexEditingTemplate = () => {
 
   return (
     <>
-      <button type="button" onClick={() => setEditing((value) => !value)}>
-        {editing ? "Done" : "Reorder"}
-      </button>
-      <div style={{ marginTop: 16 }}>
-        <IndexedTable
-          columns={columns}
-          rows={rows}
-          getRowKey={(row) => row.id}
-          getRowProps={getRowProps}
-          renderRow={({ row, index, rowProps }) => (
-            <DataTableRow
-              row={row}
-              index={index}
-              {...rowProps}
-              style={editing ? { cursor: "grab" } : undefined}
-            />
-          )}
-          ariaLabel="Files"
+      <div className={styles.toolbar}>
+        <Button
+          size={ButtonSize.small}
+          primary={editing}
+          label={editing ? "Done" : "Reorder"}
+          onClick={() => setEditing((value) => !value)}
         />
       </div>
+      <IndexedTable
+        columns={columns}
+        rows={rows}
+        getRowKey={(row) => row.id}
+        getRowProps={getRowProps}
+        renderRow={({ row, index, rowProps }) => (
+          <DataTableRow
+            row={row}
+            index={index}
+            {...rowProps}
+            className={editing ? styles.grabbing : undefined}
+          />
+        )}
+        ariaLabel="Files"
+      />
     </>
   );
 };
@@ -883,14 +1106,14 @@ export const IndexEditing: Story = {
       row={row}
       index={index}
       {...rowProps}
-      style={editing ? { cursor: "grab" } : undefined}
+      className={editing ? styles.grabbing : undefined}
     />
   )}
 />`,
       },
     },
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
     const menuButtons = () =>
       canvas.queryAllByTestId("data-table-context-menu-button");
@@ -903,9 +1126,11 @@ export const IndexEditing: Story = {
       canvas.getByRole("button", { name: "Choose columns" }),
     ).toBeDisabled();
 
-    const second = INDEXED_ROWS[1].name;
+    const second = baseName(INDEXED_ROWS[1]);
     await userEvent.click(
-      canvas.getByRole("button", { name: `Move ${second} up` }),
+      within(canvas.getAllByTestId("data-table-row")[1]).getByTestId(
+        "index-up-icon",
+      ),
     );
     await waitFor(() =>
       expect(
@@ -922,11 +1147,11 @@ export const IndexEditing: Story = {
 
 const MANY_ROWS: FileRow[] = Array.from({ length: 10_000 }, (_, i) => ({
   id: i + 1,
-  name: `Scan ${String(i + 1).padStart(5, "0")}.pdf`,
+  name: `Scan ${String(i + 1).padStart(5, "0")}${fileType(i).extension}`,
   author: AUTHORS[i % AUTHORS.length],
   modified: `2026-10-${String((i % 28) + 1).padStart(2, "0")}`,
   size: `${(i * 37) % 900} KB`,
-  type: TYPES[i % TYPES.length],
+  type: fileType(i).type,
 }));
 
 const VirtualizedTemplate = (args: React.ComponentProps<typeof FilesTable>) => {
@@ -936,21 +1161,22 @@ const VirtualizedTemplate = (args: React.ComponentProps<typeof FilesTable>) => {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => apiRef.current?.scrollToIndex(4999, { align: "start" })}
-      >
-        Go to row 5000
-      </button>
-      <div
-        ref={setScroller}
-        data-testid="scroller"
-        style={{ height: 520, overflowY: "auto", marginTop: 16 }}
-      >
-        <div style={{ height: 120, padding: 16, boxSizing: "border-box" }}>
-          A filter bar above the table, inside the same scroller
+      <div className={styles.toolbar}>
+        <Button
+          size={ButtonSize.small}
+          label="Go to row 5000"
+          onClick={() =>
+            apiRef.current?.scrollToIndex(4999, { align: "start" })
+          }
+        />
+      </div>
+      <div ref={setScroller} data-testid="scroller" className={styles.scroller}>
+        <div className={styles.filterBar}>
+          <Text color={globalColors.gray}>
+            A filter bar above the table, inside the same scroller
+          </Text>
         </div>
-        <FilesTable
+        <SelectableTable
           {...args}
           {...visibility}
           virtualize={{ scrollElement: scroller }}
@@ -973,7 +1199,7 @@ export const Virtualized: Story = {
       source: {
         code: `const apiRef = useRef<DataTableApi>(null);
 
-<div ref={setScroller} style={{ height: 520, overflowY: "auto" }}>
+<div ref={setScroller} className={styles.scroller}>
   <Filter />
   <DataTable
     columns={columns}
@@ -988,7 +1214,7 @@ apiRef.current?.scrollToIndex(4999, { align: "start" });`,
       },
     },
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
     const rendered = () => canvas.getAllByTestId("data-table-row");
 
@@ -999,14 +1225,14 @@ apiRef.current?.scrollToIndex(4999, { align: "start" });`,
       canvas.getByRole("button", { name: "Go to row 5000" }),
     );
     await waitFor(() =>
-      expect(canvas.getByText("Scan 05000.pdf")).toBeInTheDocument(),
+      expect(canvas.getByText("Scan 05000")).toBeInTheDocument(),
     );
     await expect(rendered().length).toBeLessThan(40);
 
     const scroller = canvas.getByTestId("scroller");
     scroller.scrollTop = scroller.scrollHeight;
     await waitFor(() =>
-      expect(canvas.getByText("Scan 10000.pdf")).toBeInTheDocument(),
+      expect(canvas.getByText("Scan 10000")).toBeInTheDocument(),
     );
   },
 };
@@ -1031,15 +1257,11 @@ const InfiniteScrollTemplate = (
 
   return (
     <>
-      <p data-testid="load-status">
-        {rows.length} of {TOTAL} loaded, {requests} requests
-      </p>
-      <div
-        ref={setScroller}
-        data-testid="scroller"
-        style={{ height: 520, overflowY: "auto" }}
-      >
-        <FilesTable
+      <Text className={styles.toolbar} dataTestId="load-status">
+        {`${rows.length} of ${TOTAL} loaded, ${requests} requests`}
+      </Text>
+      <div ref={setScroller} data-testid="scroller" className={styles.scroller}>
+        <SelectableTable
           {...args}
           {...visibility}
           rows={rows}
@@ -1116,148 +1338,55 @@ export const HiddenColumns: Story = {
   },
 };
 
-/** The brightest channel of a computed colour, 0-255. */
-const brightness = (color: string) =>
-  Math.max(...(color.match(/\d+/g) ?? ["0"]).slice(0, 3).map(Number));
-
-export const DarkTheme: Story = {
-  args: { columns: ROW_COLUMNS, rows: ROWS.slice(0, 8) },
-  render: (args) => <RowsTemplate {...args} />,
-  decorators: [
-    (Story) => (
-      <div
-        className="dark"
-        style={{ background: "#333333", color: "#ffffff", padding: 16 }}
-      >
-        <Story />
-      </div>
-    ),
-  ],
-  parameters: {
-    docs: {
-      description: {
-        story:
-          "The table inside an element with the `dark` class: the header, the borders, the resize edges and a selected row take the dark palette. Click a row to see its tint. The settings and row menus open in a portal on the page, so they follow the page's theme rather than this wrapper: switch the toolbar to dark to see them dark as well.",
-      },
-      source: {
-        code: `<div className="dark">
-  <DataTable columns={columns} rows={rows} getRowKey={(row) => row.id} getRowProps={getRowProps} />
-</div>`,
-      },
-    },
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const header = canvas.getByTestId("data-table-header");
-
-    await expect(brightness(getComputedStyle(header).backgroundColor)).toBe(51);
-    await expect(
-      brightness(getComputedStyle(canvas.getByText("Author")).color),
-    ).toBeGreaterThan(100);
-
-    const row = canvas.getAllByTestId("data-table-row")[0];
-    await userEvent.click(within(row).getByText(ROWS[0].name));
-    await waitFor(() => expect(row).toHaveClass("checked"));
-    await expect(
-      brightness(
-        getComputedStyle(row.querySelector('[role="cell"]') as Element)
-          .backgroundColor,
-      ),
-    ).toBeLessThan(80);
-  },
-};
-
-const RightToLeftTemplate = (args: React.ComponentProps<typeof FilesTable>) => {
-  const widthStorage = useMemo(() => createMemoryWidths(), []);
-  return (
-    <div dir="rtl">
-      <RowsTemplate {...args} widthStorage={widthStorage} />
+const CustomizationTemplate = (
+  args: React.ComponentProps<typeof FilesTable>,
+) => (
+  <div className={styles.stack}>
+    <div>
+      <Text className={styles.caption} fontWeight={600}>
+        Default
+      </Text>
+      <SelectableTable
+        {...args}
+        initialSelected={[2]}
+        testId="data-table-default"
+      />
     </div>
-  );
-};
-
-export const RightToLeft: Story = {
-  args: { columns: ROW_COLUMNS, rows: ROWS.slice(0, 8) },
-  render: (args) => <RightToLeftTemplate {...args} />,
-  globals: { direction: "rtl" },
-  parameters: {
-    docs: {
-      // Framed: an inline RTL story would flip the whole Docs page.
-      story: { inline: false, height: "520px" },
-      description: {
-        story:
-          "The table in a right-to-left layout: Name starts on the right, each resize edge sits on the left of its header, and the settings and row menus are on the left end. Dragging an edge follows the pointer; ArrowLeft on Name's edge widens it. The wrapper carries `dir=\"rtl\"` for the layout; the resize direction comes from the theme's `interfaceDirection` (the Direction toolbar).",
-      },
-      source: {
-        code: `<div dir="rtl">
-  <DataTable columns={columns} rows={rows} getRowKey={(row) => row.id} />
-</div>`,
-      },
-    },
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const box = (id: string) =>
-      (
-        canvas.getByTestId(`data-table-header-${id}`) as HTMLElement
-      ).getBoundingClientRect();
-
-    // Name is the rightmost column, the settings the leftmost.
-    await expect(box("Name").left).toBeGreaterThan(box("Author").left);
-    await expect(box("Settings").left).toBeLessThan(box("Type").left);
-
-    // The edge is on the left of the header; ArrowLeft moves it left,
-    // widening Name.
-    const edge = canvas.getByTestId("data-table-resize-Name");
-    await expect(edge.getBoundingClientRect().left).toBeLessThan(
-      box("Name").left + 20,
-    );
-    const before = Number(edge.getAttribute("aria-valuenow"));
-    edge.focus();
-    await userEvent.keyboard("{Shift>}{ArrowLeft}{/Shift}");
-    await waitFor(() =>
-      expect(Number(edge.getAttribute("aria-valuenow"))).toBeGreaterThan(
-        before,
-      ),
-    );
-    // Leave the table at rest, without the edge's focus ring.
-    edge.blur();
-  },
-};
+    <div className={styles.accent}>
+      <Text className={styles.caption} fontWeight={600}>
+        With the variables set
+      </Text>
+      <SelectableTable
+        {...args}
+        initialSelected={[2]}
+        testId="data-table-custom"
+      />
+    </div>
+  </div>
+);
 
 export const CssCustomization: Story = {
-  args: { columns: ROW_COLUMNS, rows: ROWS.slice(0, 8) },
-  render: (args) => (
-    <div
-      style={
-        {
-          "--data-table-border-color": "#c5cae9",
-          "--data-table-header-text-color": "#3949ab",
-          "--data-table-header-text-hover-color": "#1a237e",
-          "--data-table-resize-color": "#9fa8da",
-          "--data-table-row-hover-background": "#f5f6fb",
-          "--data-table-row-selected-background": "#e8eaf6",
-        } as React.CSSProperties
-      }
-    >
-      <RowsTemplate {...args} />
-    </div>
-  ),
+  args: { rows: ROWS.slice(0, 4) },
+  render: (args) => <CustomizationTemplate {...args} />,
   parameters: {
     docs: {
       description: {
         story:
-          "An indigo table: the borders, the header text and its hover, the resize edges and the tints of a row under the pointer and a selected one set on a wrapper. Click a row to see the selected tint.",
+          "The same table with the defaults and with six variables set on a wrapper, the second row selected in both. The variables recolour the header text, the lines and the resize edges, and tint a selected row and a row under the pointer.",
       },
       source: {
-        code: `<div style={{
-  "--data-table-border-color": "#c5cae9",
-  "--data-table-header-text-color": "#3949ab",
-  "--data-table-header-text-hover-color": "#1a237e",
-  "--data-table-resize-color": "#9fa8da",
-  "--data-table-row-hover-background": "#f5f6fb",
-  "--data-table-row-selected-background": "#e8eaf6",
-}}>
+        code: `// FilesTable.module.scss, with the kit's palette (styles/variables/_colors.scss)
+.accent {
+  --data-table-header-text-color: #{$light-blue-main};
+  --data-table-header-text-hover-color: #{$light-blue-main-pressed};
+  --data-table-border-color: #{$light-blue-hover};
+  --data-table-resize-color: #{$light-blue-main};
+  --data-table-row-hover-background: #{$light-blue-dropzone-active};
+  --data-table-row-selected-background: #{$light-blue-main-active};
+}
+
+// FilesTable.tsx
+<div className={styles.accent}>
   <DataTable columns={columns} rows={rows} getRowKey={(row) => row.id} />
 </div>`,
       },
@@ -1265,21 +1394,20 @@ export const CssCustomization: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    const custom = within(canvas.getByTestId("data-table-custom"));
 
-    await expect(canvas.getByText("Author")).toHaveStyle({
-      color: "rgb(57, 73, 171)",
+    await expect(custom.getByText("Author")).toHaveStyle({
+      color: "rgb(71, 129, 209)",
     });
-    await expect(canvas.getByTestId("data-table-header")).toHaveStyle({
-      borderBottomColor: "rgb(197, 202, 233)",
+    await expect(custom.getByTestId("data-table-header")).toHaveStyle({
+      borderBottomColor: "rgb(190, 211, 239)",
     });
 
     // The tint is on the strip behind the cells, the row's ::before.
-    const row = canvas.getAllByTestId("data-table-row")[0];
-    await userEvent.click(within(row).getByText(ROWS[0].name));
-    await waitFor(() =>
-      expect(getComputedStyle(row, "::before").backgroundColor).toBe(
-        "rgb(232, 234, 246)",
-      ),
+    const row = custom.getAllByTestId("data-table-row")[1];
+    await expect(row).toHaveClass("checked");
+    await expect(getComputedStyle(row, "::before").backgroundColor).toBe(
+      "rgba(71, 129, 209, 0.15)",
     );
   },
 };
