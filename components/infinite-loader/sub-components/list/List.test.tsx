@@ -23,6 +23,7 @@ const defaultProps = {
 
 describe("ListComponent", () => {
   let rowContainer: HTMLDivElement;
+  let tableContainer: HTMLDivElement;
 
   beforeEach(() => {
     rowContainer = document.createElement("div");
@@ -31,11 +32,18 @@ describe("ListComponent", () => {
     vi.spyOn(rowContainer, "getBoundingClientRect").mockReturnValue({
       width: 1000,
     } as DOMRect);
+
+    tableContainer = document.createElement("div");
+    tableContainer.id = "table-container";
+    document.body.appendChild(tableContainer);
+    vi.spyOn(tableContainer, "getBoundingClientRect").mockReturnValue({
+      width: 1200,
+    } as DOMRect);
   });
 
   afterEach(() => {
     document.body.removeChild(rowContainer);
-
+    document.body.removeChild(tableContainer);
     vi.clearAllMocks();
   });
 
@@ -46,30 +54,53 @@ describe("ListComponent", () => {
     expect(screen.getByText("Item 1")).toBeInTheDocument();
   });
 
-  it("draws viewAs table as the row list", () => {
-    render(<ListComponent {...defaultProps} viewAs="table" />, {
-      container: rowContainer,
-    });
+  it("applies correct grid styles in table mode from localStorage", () => {
+    const columnStorageName = "test-col";
+    const storageSize = "100px 200px 300px";
+    localStorage.setItem(columnStorageName, storageSize);
 
-    const item = screen.getByText("Item 0").parentElement;
-    expect(item).toHaveClass("row-list-item", "window-item");
-    expect(item?.style.gridTemplateColumns).toBe("");
-    expect(document.querySelector(".table-list-item")).toBeNull();
+    render(
+      <ListComponent
+        {...defaultProps}
+        viewAs="table"
+        columnStorageName={columnStorageName}
+        columnInfoPanelStorageName="test-info"
+      />,
+    );
+
+    const tableItem = screen.getByText("Item 0").parentElement;
+    expect(tableItem).toHaveStyle(`grid-template-columns: ${storageSize}`);
+    expect(tableItem).toHaveClass("table-list-item");
   });
 
-  it("applies the row class to the row and table layouts alike", () => {
+  it("throws error when storage props are missing for table view", () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() => {
+      render(<ListComponent {...defaultProps} viewAs="table" />);
+    }).toThrow("columnStorageName is required for a table view");
+
+    consoleSpy.mockRestore();
+  });
+
+  it("applies correct CSS classes for different view modes", () => {
     const { rerender } = render(
       <ListComponent {...defaultProps} viewAs="row" />,
     );
 
     // Check by selector since styles are CSS modules
     const listElement = document.querySelector(".ReactVirtualized__List");
-    const rowClassName = listElement?.className;
-    expect(rowClassName).toContain("row");
+    expect(listElement?.className).toContain("row");
 
-    rerender(<ListComponent {...defaultProps} viewAs="table" />);
-    expect(listElement?.className).toBe(rowClassName);
-    expect(listElement?.className).not.toContain("table");
+    rerender(
+      <ListComponent
+        {...defaultProps}
+        viewAs="table"
+        columnStorageName="a"
+        columnInfoPanelStorageName="b"
+      />,
+    );
+    expect(listElement?.className).toContain("table");
   });
 
   it("renders loading skeletons when items are not loaded", async () => {
@@ -97,22 +128,25 @@ describe("ListComponent", () => {
     );
   });
 
-  it("renders the row skeleton for rows not loaded in the table layout", async () => {
+  it("renders TableSkeleton when items are not loaded in table view", async () => {
     render(
       <ListComponent
         {...defaultProps}
         viewAs="table"
+        columnStorageName="test"
+        columnInfoPanelStorageName="test-info"
         itemCount={20}
         filesLength={1}
         hasMoreFiles={true}
       />,
-      { container: rowContainer },
     );
     // Rows that are not loaded make the loader call loadMoreItems and redraw
     // once it resolves; let that happen inside act.
     await act(async () => {});
-    expect(screen.getAllByTestId("rows-skeleton").length).toBeGreaterThan(0);
-    expect(screen.getAllByTestId("row-skeleton").length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId("table-skeleton").length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId("rectangle-skeleton").length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("returns null from getLoader for unknown viewAs", async () => {
@@ -124,12 +158,12 @@ describe("ListComponent", () => {
         filesLength={1}
         hasMoreFiles={true}
       />,
-      { container: rowContainer },
     );
     // Rows that are not loaded make the loader call loadMoreItems and redraw
     // once it resolves; let that happen inside act.
     await act(async () => {});
     expect(screen.queryAllByTestId("rows-skeleton").length).toBe(0);
+    expect(screen.queryAllByTestId("table-skeleton").length).toBe(0);
   });
 
   it("takes a row list's width from the element it sits in, whatever its id", () => {

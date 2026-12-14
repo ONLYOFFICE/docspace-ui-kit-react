@@ -831,5 +831,11 @@
     :global(.table-container) {
       margin-top: 0;
     }
+
+    // The deprecated Table's header reserves 40px for a fixed header with a
+    // spacer; a sticky header reserves its own height, so the spacer goes.
+    :global(.table-container_header-spacer) {
+      display: none;
+    }
   }
 }

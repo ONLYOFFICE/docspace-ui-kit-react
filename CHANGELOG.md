@@ -393,32 +393,29 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   open and every visit from it. The new `utils/panel-width` holds that storage
   (`createPanelWidthStorage`), so a host keeps the info panel's width the same way, and
   `CHAT_PANEL_MIN_WIDTH`, the 360px the chat cannot be dragged below.
+- **`TableGroupMenu` lives in `components/table-group-menu`**, with `TGroupMenuItem` and now
+  `TableGroupMenuProps`. The root barrel exports the same names, and `components/table`,
+  `components/table/table-group-menu` and `components/table/sub-components/group-menu-item`
+  re-export them, so no import changes. Its stories are `UI/Data display/TableGroupMenu` and
+  `UI/Data display/GroupMenuItem`.
+- **`TableHeader`'s spacer carries the class `table-container_header-spacer`**, by which
+  `Section`'s `stickyTableHeader` hides it, in place of matching its module class by substring.
 
-### Removed
+### Deprecated
 
-- **`Table` is gone — a breaking change for plugins and for every consumer.** `TableContainer`,
-  `TableHeader`, `TableBody`, `TableRow`, `TableCell` and `TTableColumn` are no longer exported,
-  from the root barrel or from `components/table`, which no longer exists. Move a table to
-  `DataTable` (its README's "Moving from `Table`" maps each part and prop). The widths the old
-  header saved as pixel strings under `…ColumnsSize…` keys are not read by `DataTable`; a table
-  moved to it starts from its default layout once and stores shares under a key of its own.
-- **The theme objects lose the old table's colours.** `Base` and `Dark` no longer carry
-  `tableContainer`, and `filesSection.tableView` keeps only `fileName.linkColor` and
-  `row.sideColor`, so `TTheme` loses the same keys. Nothing in the kit read them; a consumer
-  reading one gets a type error instead of `undefined`.
-- **`TableGroupMenu` moved to `components/table-group-menu`**, with `TGroupMenuItem` and now
-  `TableGroupMenuProps`. The root barrel still exports both names; a subpath import of
-  `components/table` changes to `components/table-group-menu`. Its stories are
-  `UI/Data display/TableGroupMenu` and `UI/Data display/GroupMenuItem`.
-- **`InfiniteLoader` has no `table` layout any more.** It existed only for the old `TableBody`;
-  `DataTable` virtualises its own rows. `viewAs="table"` is still accepted and renders exactly
-  like `viewAs="row"`: one plain row item per child with the row skeleton, measured from
-  `#rowContainer`, with no `grid-template-columns` read from `localStorage` and no throw without
-  storage keys. `columnStorageName`, `columnInfoPanelStorageName` and `infoPanelVisible` are
-  removed from `InfiniteLoaderProps`; passing them is a type error, so delete them at the call
-  site. The private `--infinite-loader-table-width` is renamed `--infinite-loader-measured-width`;
-  `--infinite-loader-list-width` is unchanged. In right-to-left the row skeleton is now pinned to
-  the right edge like the rows (a `.row-loade` selector typo).
+- **`Table` is deprecated in favour of `DataTable`.** `TableContainer`, `TableHeader`,
+  `TableBody`, `TableRow`, `TableCell` and `TTableColumn` stay exported, from the root barrel and
+  from `components/table`, and carry `@deprecated`; they go in the next major version. Move a
+  table to `DataTable` (its README's "Moving from `Table`" maps each part and prop). The widths
+  the old header saved as pixel strings under `…ColumnsSize…` keys are not read by `DataTable`; a
+  table moved to it starts from its default layout once and stores shares under a key of its own.
+- **`InfiniteLoader`'s `table` layout is deprecated with it**, and so are `columnStorageName`,
+  `columnInfoPanelStorageName` and `infoPanelVisible`, which only that layout reads. `DataTable`
+  virtualises its own rows. The private `--infinite-loader-table-width` it writes is renamed
+  `--infinite-loader-measured-width`; `--infinite-loader-list-width` is unchanged.
+- **The theme's `tableContainer` is deprecated**, and so is every key of `filesSection.tableView`
+  but `fileName.linkColor` and `row.sideColor`. Nothing in the kit reads them; they stay for code
+  that does.
 
 ### Added
 

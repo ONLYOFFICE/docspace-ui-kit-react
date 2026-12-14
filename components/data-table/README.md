@@ -18,8 +18,8 @@
 # DataTable
 
 Columnar list whose header and rows share one grid, with sortable, resizable and hideable columns
-whose widths are remembered as shares of the table. It replaced `Table`, which is gone; "Moving
-from `Table`" below maps one onto the other.
+whose widths are remembered as shares of the table. It replaces `Table`, which is deprecated;
+"Moving from `Table`" below maps one onto the other.
 
 ## Use this when / not when
 

@@ -6,10 +6,8 @@ export type InfiniteLoaderAriaProps = Pick<React.AriaAttributes, "aria-label">;
 
 export type InfiniteLoaderProps = InfiniteLoaderAriaProps & {
   /**
-   * Which layout to render: `tile` lays the children out in a grid, anything
-   * else in a list. `table` has no layout of its own and is drawn exactly like
-   * `row`; a table is `DataTable`. It also picks the skeleton shown while a page
-   * loads: `row` and `table` show the row skeleton, the rest show nothing.
+   * Which layout to render: a `tile` grid, the deprecated Table's `table` grid,
+   * or a list for anything else. Only `row` and `table` show a loading skeleton.
    */
   viewAs: TViewAs;
   /** Whether there is another page to ask for. While false, every row counts as loaded. */
@@ -31,8 +29,17 @@ export type InfiniteLoaderProps = InfiniteLoaderAriaProps & {
   onScroll?: () => void;
   /** Renders nothing at all while it is true, so the region collapses. */
   isLoading?: boolean;
+  /** `localStorage` key of the table's column widths. The `table` layout throws without it.
+   * @deprecated The `table` layout serves the deprecated Table; DataTable virtualizes itself. */
+  columnStorageName?: string;
+  /** The key read instead while `infoPanelVisible` is set. The `table` layout throws without it.
+   * @deprecated The `table` layout serves the deprecated Table; DataTable virtualizes itself. */
+  columnInfoPanelStorageName?: string;
   /** Applied to the list element. */
   className?: string;
+  /** Reads the table's column widths from `columnInfoPanelStorageName` instead.
+   * @deprecated The `table` layout serves the deprecated Table; DataTable virtualizes itself. */
+  infoPanelVisible?: boolean;
   /**
    * How many tiles one row of the `tile` layout holds. It decides which rows
    * count as loaded, and how many skeleton tiles a row shows.

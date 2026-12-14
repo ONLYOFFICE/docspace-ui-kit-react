@@ -12,6 +12,15 @@
         }
       }
     }
+    .table {
+      :global {
+        .table-list-item,
+        .table-container_body-loader {
+          left: unset !important;
+          right: 0 !important;
+        }
+      }
+    }
   }
 }
 
@@ -117,6 +126,37 @@
         padding-inline-start: 16px;
         width: calc(100% - 32px) !important;
       }
+    }
+  }
+}
+
+// The layout of the deprecated Table's body.
+.table {
+  // --infinite-loader-measured-width is written by List.tsx on this element.
+  --infinite-loader-list-width-value: var(
+    --infinite-loader-list-width,
+    var(--infinite-loader-measured-width, 100%)
+  );
+
+  margin-inline-start: -20px;
+  width: calc(var(--infinite-loader-list-width-value) + 40px) !important;
+
+  :global {
+    .ReactVirtualized__Grid__innerScrollContainer {
+      :local {
+        max-width: calc(
+          var(--infinite-loader-list-width-value) + 40px
+        ) !important;
+      }
+    }
+
+    .table-container_body-loader {
+      width: calc(100% - 48px) !important;
+    }
+
+    .table-list-item,
+    .table-container_body-loader {
+      padding-inline-start: 20px;
     }
   }
 }

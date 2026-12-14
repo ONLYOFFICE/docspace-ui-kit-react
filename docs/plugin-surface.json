@@ -1,8 +1,8 @@
 {
   "entry": "index.ts",
   "package": "@onlyoffice/apps-ui-kit",
-  "total": 749,
-  "values": 480,
+  "total": 755,
+  "values": 485,
   "exports": {
     "ADMIN": {
       "kind": "variable",
@@ -2046,6 +2046,10 @@
       "kind": "type",
       "origin": "components/tabs"
     },
+    "TTableColumn": {
+      "kind": "type",
+      "origin": "components/table"
+    },
     "TTheme": {
       "kind": "type",
       "origin": "providers/theme/themes"
@@ -2094,6 +2098,18 @@
       "kind": "variable",
       "origin": "components/tab-item"
     },
+    "TableBody": {
+      "kind": "variable",
+      "origin": "components/table/table-body"
+    },
+    "TableCell": {
+      "kind": "variable",
+      "origin": "components/table/sub-components/table-cell"
+    },
+    "TableContainer": {
+      "kind": "variable",
+      "origin": "components/table/table-container"
+    },
     "TableGroupMenu": {
       "kind": "variable",
       "origin": "components/table-group-menu"
@@ -2101,6 +2117,14 @@
     "TableGroupMenuProps": {
       "kind": "type",
       "origin": "components/table-group-menu"
+    },
+    "TableHeader": {
+      "kind": "variable",
+      "origin": "components/table/table-header"
+    },
+    "TableRow": {
+      "kind": "variable",
+      "origin": "components/table/table-row"
     },
     "Tabs": {
       "kind": "variable",

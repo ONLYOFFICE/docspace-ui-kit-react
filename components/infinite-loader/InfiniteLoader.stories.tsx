@@ -50,7 +50,10 @@ type InfiniteLoaderDemoProps = {
   itemSize?: number;
   countTilesInRow?: number;
   isLoading?: boolean;
+  infoPanelVisible?: boolean;
   hasMoreFiles?: boolean;
+  columnStorageName?: string;
+  columnInfoPanelStorageName?: string;
   loadMoreItems?: (range: IndexRange) => Promise<void>;
   onScroll?: () => void;
   renderItem?: (index: number) => ReactNode;
@@ -62,7 +65,10 @@ const InfiniteLoaderDemo = ({
   itemSize = 20,
   countTilesInRow = 4,
   isLoading = false,
+  infoPanelVisible,
   hasMoreFiles: hasMoreFilesProp,
+  columnStorageName,
+  columnInfoPanelStorageName,
   loadMoreItems: onLoadMore,
   onScroll,
   renderItem,
@@ -118,6 +124,9 @@ const InfiniteLoaderDemo = ({
       itemSize={itemSize}
       countTilesInRow={countTilesInRow}
       isLoading={isLoading}
+      infoPanelVisible={infoPanelVisible}
+      columnStorageName={columnStorageName}
+      columnInfoPanelStorageName={columnInfoPanelStorageName}
       onScroll={onScroll}
     >
       {items}
@@ -142,9 +151,9 @@ const meta = {
   argTypes: {
     viewAs: {
       control: "select",
-      options: ["row", "tile"],
+      options: ["row", "tile", "table"],
       description:
-        "Which layout to render: `tile` lays the children out as rows of a grid, `row` as a list; it also picks the placeholder shown for rows not loaded yet. `table` is accepted and drawn exactly like `row`",
+        "Which layout to render: a `tile` grid, the deprecated Table's `table` grid, or a list for anything else. Only `row` and `table` show a loading skeleton",
     },
     hasMoreFiles: {
       control: "boolean",
@@ -172,7 +181,7 @@ const meta = {
     children: {
       control: false,
       description:
-        "The items, as an array with one entry per list row or row of tiles",
+        "The items, as an array with one entry per list row, table row or row of tiles",
     },
     onScroll: {
       control: false,
@@ -194,7 +203,24 @@ const meta = {
         defaultValue: { summary: "1" },
       },
     },
-
+    columnStorageName: {
+      control: "text",
+      description:
+        "Deprecated with the `table` layout. `localStorage` key of the table's column widths; the `table` layout throws without it.",
+    },
+    columnInfoPanelStorageName: {
+      control: "text",
+      description:
+        "Deprecated with the `table` layout. The key read instead while `infoPanelVisible` is set; the `table` layout throws without it.",
+    },
+    infoPanelVisible: {
+      control: "boolean",
+      description:
+        "Deprecated with the `table` layout. Reads the table's column widths from `columnInfoPanelStorageName` instead.",
+      table: {
+        defaultValue: { summary: "false" },
+      },
+    },
     className: {
       control: "text",
       description: "Applied to the list element.",
@@ -246,6 +272,7 @@ export const Default: Story = {
     itemSize: 20,
     countTilesInRow: 4,
     isLoading: false,
+    infoPanelVisible: false,
     hasMoreFiles: true,
     loadMoreItems: fn(),
     onScroll: fn(),
@@ -282,6 +309,24 @@ export const Default: Story = {
       },
     },
   },
+};
+
+const renderTableRow = (index: number) => (
+  <>
+    <div style={{ padding: "12px 8px" }}>Document {index + 1}</div>
+    <div style={{ padding: "12px 8px" }}>Today</div>
+    <div style={{ padding: "12px 8px" }}>{(index % 9) + 1} KB</div>
+  </>
+);
+
+const TABLE_COLUMNS_KEY = "storybook-infinite-loader-columns";
+
+const saveTableColumns = () => {
+  try {
+    localStorage.setItem(TABLE_COLUMNS_KEY, "2fr 1fr 1fr");
+  } catch {
+    // Without storage the rows fall back to a single column
+  }
 };
 
 export const RowLayout: Story = {
@@ -322,6 +367,66 @@ export const RowLayout: Story = {
   itemSize={48}
 >
   {items}
+</InfiniteLoaderComponent>`,
+      },
+    },
+  },
+};
+
+export const TableLayout: Story = {
+  name: "Table rows (deprecated)",
+  args: {
+    viewAs: "table" as TViewAs,
+    itemCount: 100,
+    itemSize: 48,
+    hasMoreFiles: true,
+    columnStorageName: TABLE_COLUMNS_KEY,
+    columnInfoPanelStorageName: TABLE_COLUMNS_KEY,
+    loadMoreItems: fn(),
+  },
+  render: (args) => {
+    saveTableColumns();
+    // The table layout measures its width from this id.
+    return (
+      <div id="table-container">
+        <InfiniteLoaderDemo {...args} renderItem={renderTableRow} />
+      </div>
+    );
+  },
+  play: async ({ canvas }) => {
+    // The rows take their column layout from localStorage.
+    const cell = await canvas.findByText("Document 1");
+    const row = cell.parentElement as HTMLElement;
+    await expect(
+      getComputedStyle(row).gridTemplateColumns.split(" "),
+    ).toHaveLength(3);
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Rows of the deprecated Table sharing one three-column layout (`viewAs="table"`), read from `localStorage` under `columnStorageName`, where its header saves the widths. Rows not loaded yet show the table skeleton. A new table is `DataTable`, which virtualizes itself.',
+      },
+      source: {
+        code: `localStorage.setItem("filesColumns", "2fr 1fr 1fr");
+
+<InfiniteLoaderComponent
+  viewAs="table"
+  itemCount={100}
+  filesLength={loadedItems.length}
+  hasMoreFiles={hasMore}
+  loadMoreItems={handleLoadMore}
+  itemSize={48}
+  columnStorageName="filesColumns"
+  columnInfoPanelStorageName="filesColumnsInfoPanel"
+>
+  {rows.map((file) => (
+    <>
+      <div>{file.title}</div>
+      <div>{file.modified}</div>
+      <div>{file.size}</div>
+    </>
+  ))}
 </InfiniteLoaderComponent>`,
       },
     },
