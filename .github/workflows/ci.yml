@@ -16,7 +16,7 @@ name: CI
     branches: [master, develop, release/v*, hotfix/v*, feature/*, bugfix/*]
 
 env:
-  NODE_VERSION: 24.x
+  NODE_VERSION: 26.x
 
 jobs:
   lint-tsc-test:
