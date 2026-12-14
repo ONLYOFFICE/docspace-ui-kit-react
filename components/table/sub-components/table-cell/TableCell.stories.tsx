@@ -10,6 +10,10 @@ const meta = {
   title: "UI/Table/TableCell",
   component: TableCell,
   parameters: {
+    deprecated: {
+      instead: "DataTable",
+      insteadTitle: "UI/Data display/DataTable",
+    },
     docs: {
       description: {
         component: `TableCell is one cell of a TableRow: a fixed-height box that sits in the column the table's grid gives it.

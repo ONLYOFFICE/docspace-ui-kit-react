@@ -75,11 +75,9 @@
     flex: 1 1 0;
   }
 
-  :global(div:has([data-role="user"])),
-  :global(div:has([data-role="assistant"])) {
-    flex: 1;
-    min-height: 0;
-  }
+  // Below `.flex-row` the widget's own columns carry `flex-1 min-h-0` down to
+  // the thread viewport (since ai-chat 1.0.0), so nothing here repeats it: a
+  // `div:has([data-role])` doing so made every div on the page run a :has().
 
   :global(.composer-root) {
     max-height: max(30svh, 5rem);

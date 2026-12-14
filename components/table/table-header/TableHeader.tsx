@@ -24,6 +24,7 @@ type TPrevHeaderData = Nullable<
   Pick<TableHeaderProps, "columnStorageName" | "sortBy" | "sorted" | "columns">
 >;
 
+/** @deprecated Use DataTable instead. */
 export const TableHeader = (props: TableHeaderProps) => {
   const {
     columns,
@@ -1351,7 +1352,13 @@ export const TableHeader = (props: TableHeaderProps) => {
         </div>
       </div>
 
-      <div className={styles.emptyTableContainer} />
+      {/* Section's stickyTableHeader hides it by this class. */}
+      <div
+        className={classNames(
+          styles.emptyTableContainer,
+          "table-container_header-spacer",
+        )}
+      />
     </>
   );
 };

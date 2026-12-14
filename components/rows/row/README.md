@@ -28,7 +28,7 @@ menu. Which parts appear is decided by which props you pass at all, not by their
   [`RowContent`](../row-content/README.md) as its child: the shape of the portal's file list.
 - Not as a generic list row. It reads `item` off its child's props for its menu header, and it
   opens a menu on right-click whether or not you want one.
-- Not for tabular data the user sorts: [`Table`](../../table/README.md).
+- Not for tabular data the user sorts: [`DataTable`](../../data-table/README.md).
 - Not for a clickable card or a menu entry —
   [`DropDownItem`](../../drop-down-item/README.md) or markup of your own is smaller and says
   what it is.

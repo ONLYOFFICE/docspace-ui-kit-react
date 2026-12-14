@@ -38,9 +38,7 @@ const ScrollStructureWrapper = ({ children }: { children: ReactNode }) => (
     <Scrollbar>
       {/* The loader measures its width from these portal container ids */}
       <div id="tileContainer" style={{ width: "100%" }}>
-        <div id="rowContainer">
-          <div id="table-container">{children}</div>
-        </div>
+        <div id="rowContainer">{children}</div>
       </div>
     </Scrollbar>
   </div>
@@ -155,7 +153,7 @@ const meta = {
       control: "select",
       options: ["row", "tile", "table"],
       description:
-        "Which layout to render: `tile` is a grid of tile rows, every other value a list. It also picks the skeleton: `row` and `table` have one, the rest none.",
+        "Which layout to render: a `tile` grid, the deprecated Table's `table` grid, or a list for anything else. Only `row` and `table` show a loading skeleton",
     },
     hasMoreFiles: {
       control: "boolean",
@@ -183,7 +181,7 @@ const meta = {
     children: {
       control: false,
       description:
-        "The items, as an array: one entry per list row, table row or row of tiles.",
+        "The items, as an array with one entry per list row, table row or row of tiles",
     },
     onScroll: {
       control: false,
@@ -208,17 +206,17 @@ const meta = {
     columnStorageName: {
       control: "text",
       description:
-        "`localStorage` key of the table's column widths. The `table` layout throws without it.",
+        "Deprecated with the `table` layout. `localStorage` key of the table's column widths; the `table` layout throws without it.",
     },
     columnInfoPanelStorageName: {
       control: "text",
       description:
-        "The key read instead while `infoPanelVisible` is set. The `table` layout throws without it.",
+        "Deprecated with the `table` layout. The key read instead while `infoPanelVisible` is set; the `table` layout throws without it.",
     },
     infoPanelVisible: {
       control: "boolean",
       description:
-        "Reads the table's column widths from `columnInfoPanelStorageName` instead.",
+        "Deprecated with the `table` layout. Reads the table's column widths from `columnInfoPanelStorageName` instead.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -376,7 +374,7 @@ export const RowLayout: Story = {
 };
 
 export const TableLayout: Story = {
-  name: "Table rows",
+  name: "Table rows (deprecated)",
   args: {
     viewAs: "table" as TViewAs,
     itemCount: 100,
@@ -388,7 +386,12 @@ export const TableLayout: Story = {
   },
   render: (args) => {
     saveTableColumns();
-    return <InfiniteLoaderDemo {...args} renderItem={renderTableRow} />;
+    // The table layout measures its width from this id.
+    return (
+      <div id="table-container">
+        <InfiniteLoaderDemo {...args} renderItem={renderTableRow} />
+      </div>
+    );
   },
   play: async ({ canvas }) => {
     // The rows take their column layout from localStorage.
@@ -402,7 +405,7 @@ export const TableLayout: Story = {
     docs: {
       description: {
         story:
-          'A table whose rows share one three-column layout (`viewAs="table"`). The loader reads that layout from `localStorage` under `columnStorageName`, where the table header saves its widths. Rows not loaded yet show the table skeleton.',
+          'Rows of the deprecated Table sharing one three-column layout (`viewAs="table"`), read from `localStorage` under `columnStorageName`, where its header saves the widths. Rows not loaded yet show the table skeleton. A new table is `DataTable`, which virtualizes itself.',
       },
       source: {
         code: `localStorage.setItem("filesColumns", "2fr 1fr 1fr");

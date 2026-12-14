@@ -9,6 +9,7 @@ import {
 import { TableCellProps } from "../../Table.types";
 import styles from "./TableCell.module.scss";
 
+/** @deprecated Use DataTable instead. */
 const TableCell = React.memo((props: TableCellProps) => {
   const {
     className,
