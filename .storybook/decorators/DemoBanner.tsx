@@ -3,7 +3,7 @@ import { addons } from "storybook/preview-api";
 
 import { CONNECT_PORTAL_EVENT } from "../addons/events";
 
-import styles from "./DemoBanner.module.scss";
+import { NoticeBanner, noticeStyles } from "./NoticeBanner";
 
 // Where someone without a portal gets one; the key is then issued in the
 // portal under Developer Tools -> API keys.
@@ -50,31 +50,34 @@ export const DemoBanner = ({ storyId }: DemoBannerProps) => {
   const connect = () => requestPortalConnection(storyId);
 
   return (
-    <div className={styles.banner} role="note" data-testid="demo-banner">
-      <span className={styles.arrow} aria-hidden="true">
-        {"↑"}
-      </span>
-      <div className={styles.text}>
-        <strong className={styles.title}>Demo data</strong>
-        <span>
-          No portal is connected, so everything below is made up and nothing is
-          saved. Connect a real one in the toolbar above: the API Config menu,
-          which reads <b>Default</b>.
-        </span>
-      </div>
-      <div className={styles.actions}>
-        <button type="button" className={styles.connect} onClick={connect}>
-          Connect a portal
-        </button>
-        <a
-          className={styles.register}
-          href={REGISTER_PORTAL_URL}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Get a free portal
-        </a>
-      </div>
-    </div>
+    <NoticeBanner
+      title="Demo data"
+      icon="↑"
+      pointing
+      testId="demo-banner"
+      actions={
+        <>
+          <button
+            type="button"
+            className={noticeStyles.button}
+            onClick={connect}
+          >
+            Connect a portal
+          </button>
+          <a
+            className={noticeStyles.link}
+            href={REGISTER_PORTAL_URL}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Get a free portal
+          </a>
+        </>
+      }
+    >
+      No portal is connected, so everything below is made up and nothing is
+      saved. Connect a real one in the toolbar above: the API Config menu, which
+      reads <b>Default</b>.
+    </NoticeBanner>
   );
 };

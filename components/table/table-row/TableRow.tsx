@@ -15,6 +15,7 @@ import { groupRoleWhenNamed, pickAriaProps } from "../../../utils/aria-props";
 import { TableRowProps } from "../Table.types";
 import styles from "./TableRow.module.scss";
 
+/** @deprecated Use DataTable instead. */
 const TableRow = React.memo((props: TableRowProps) => {
   const {
     fileContextClick,

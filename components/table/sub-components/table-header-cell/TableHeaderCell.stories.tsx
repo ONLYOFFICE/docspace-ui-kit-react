@@ -9,6 +9,10 @@ const meta = {
   title: "UI/Table/TableHeaderCell",
   component: TableHeaderCell,
   parameters: {
+    deprecated: {
+      instead: "DataTable",
+      insteadTitle: "UI/Data display/DataTable",
+    },
     docs: {
       description: {
         component: `TableHeaderCell is the title of one column in a TableHeader, with its sort arrow and the handle that resizes it.

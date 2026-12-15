@@ -389,6 +389,9 @@ const ContextMenuButtonPure = ({
       id={id}
       style={style}
       data-testid={testId ?? "context-menu-button"}
+      // A hook for the open look: a parent's :has([aria-expanded]) would
+      // re-run on every list row that mounts such a button.
+      data-open={isDropdown && state.isOpen ? "" : undefined}
       onClick={callNewMenu}
       ref={ref}
       aria-disabled={isDisabled}

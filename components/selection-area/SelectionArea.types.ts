@@ -30,7 +30,8 @@ export type SelectionAreaProps = {
   selectableClass: string;
   /**
    * Called once with `clear: true` when a drag passes 10px. Then it is called
-   * after each pointer move or scroll, with the full covered and uncovered sets.
+   * on every animation frame of the drag with the full covered and uncovered
+   * sets, skipping a frame whose sets match the last one reported.
    */
   onMove?: ({ added, removed, clear }: TOnMove) => void;
   /**

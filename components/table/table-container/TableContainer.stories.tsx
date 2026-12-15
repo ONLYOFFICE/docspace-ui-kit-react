@@ -4,7 +4,9 @@ import { expect, fn, within } from "storybook/test";
 import type { TableContainerProps } from "../Table.types";
 
 import { useRef } from "react";
-import FileCells, { storyFiles } from "../../../.storybook/utils/FileCells";
+import FileCells, {
+  storyFiles,
+} from "../../../.storybook/utils/TableFileCells";
 
 import { TableContainer } from "./TableContainer";
 import { Scrollbar } from "../../scrollbar";
@@ -98,6 +100,10 @@ const meta = {
   component: TableContainerWrapper,
   tags: ["!autodocs"],
   parameters: {
+    deprecated: {
+      instead: "DataTable",
+      insteadTitle: "UI/Data display/DataTable",
+    },
     docs: {
       description: {
         component: `TableContainer is the outer element of a table, the grid that the header, the group menu and the rows are laid out in.
