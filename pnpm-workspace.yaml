@@ -57,8 +57,8 @@ overrides:
   # zod itself in its catalog, here @assistant-ui/react resolved 4.6.5
   "zod@^4": "^4.6.6"
 # Advisories deliberately left open. Each needs its reason here.
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     # katex <0.18.2 (low, RUNTIME through the katex peer and ai-chat): trust
     # restrictions can be bypassed only after a prototype pollution has already
     # happened. The fix is katex 0.18, a new 0.x major that changes what
