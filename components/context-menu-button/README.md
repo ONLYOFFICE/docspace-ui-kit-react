@@ -193,6 +193,8 @@ export function MaybeActions({
 - **`displayType="auto"` is `dropdown`.** The function that would choose by width returns
   `dropdown` unconditionally. `toggle` is the one that differs: no menu is rendered at all and
   `onClick` is left to open one, which is how [`Row`](../rows/row/README.md) uses it.
+- **The wrapper carries `data-open` while the dropdown menu is open.** Style the open look with
+  `[data-open]` on it, not with `:has([aria-expanded="true"])`, which re-runs on every list row.
 - The menu gets a transparent backdrop only on a tablet or a phone. On a desktop, `click` and
   `mousedown` listeners catch a click outside instead.
 - The icon is the kit's vertical dots unless `iconName` gives a URL, which is fetched at

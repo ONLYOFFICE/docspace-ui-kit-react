@@ -393,9 +393,62 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   open and every visit from it. The new `utils/panel-width` holds that storage
   (`createPanelWidthStorage`), so a host keeps the info panel's width the same way, and
   `CHAT_PANEL_MIN_WIDTH`, the 360px the chat cannot be dragged below.
+- **`TableGroupMenu` lives in `components/table-group-menu`**, with `TGroupMenuItem` and now
+  `TableGroupMenuProps`. The root barrel exports the same names, and `components/table`,
+  `components/table/table-group-menu` and `components/table/sub-components/group-menu-item`
+  re-export them, so no import changes. Its stories are `UI/Data display/TableGroupMenu` and
+  `UI/Data display/GroupMenuItem`.
+- **`TableHeader`'s spacer carries the class `table-container_header-spacer`**, by which
+  `Section`'s `stickyTableHeader` hides it, in place of matching its module class by substring.
+
+### Deprecated
+
+- **`Table` is deprecated in favour of `DataTable`.** `TableContainer`, `TableHeader`,
+  `TableBody`, `TableRow`, `TableCell` and `TTableColumn` stay exported, from the root barrel and
+  from `components/table`, and carry `@deprecated`; they go in the next major version. Move a
+  table to `DataTable` (its README's "Moving from `Table`" maps each part and prop). The widths
+  the old header saved as pixel strings under `…ColumnsSize…` keys are not read by `DataTable`; a
+  table moved to it starts from its default layout once and stores shares under a key of its own.
+- **`InfiniteLoader`'s `table` layout is deprecated with it**, and so are `columnStorageName`,
+  `columnInfoPanelStorageName` and `infoPanelVisible`, which only that layout reads. `DataTable`
+  virtualises its own rows. The private `--infinite-loader-table-width` it writes is renamed
+  `--infinite-loader-measured-width`; `--infinite-loader-list-width` is unchanged.
+- **The theme's `tableContainer` is deprecated**, and so is every key of `filesSection.tableView`
+  but `fileName.linkColor` and `row.sideColor`. Nothing in the kit reads them; they stay for code
+  that does.
 
 ### Added
 
+- `ContextMenuButton`'s wrapper carries `data-open` while its dropdown menu is open, a hook for
+  the open look that needs no `:has([aria-expanded="true"])`. `toggle` mode never sets it
+- `DropDown`: `role` also takes `"dialog"`, for a panel of controls rather than a list of
+  choices, and a new `ariaLabel` names the element. Both are optional; nothing changes for a
+  dropdown that sets neither. `DataTable`'s column settings use them.
+- `Navigation`: the block with the AI chat button and the info panel toggle carries the class
+  `navigation-buttons-container`, so a host stylesheet can reach it without matching the module
+  class name.
+- **`DataTable`, the successor of `Table`, at `components/data-table`**, in the root barrel and
+  so plugin API: `DataTable`, `DataTableRow`, `DataTableRowCheckbox`, `DataTableRowActions`,
+  `settingsColumn`, `contextMenuColumn`, `ColumnSettings`, `createLocalStorageWidths`,
+  `createMemoryWidths`, the `DATA_TABLE_*` constants and their types. The header and every row lay out from one CSS
+  grid, so they cannot disagree. Widths are shares of the table rather than pixels, so two
+  windows of different widths and an open info panel no longer overwrite each other's layout;
+  they are remembered only when a `widthStorage` is given (`createLocalStorageWidths(key)`), in
+  a versioned record that an old pixel string reads as nothing stored. Columns are declared
+  with a `cell` renderer each, system columns included (`settingsColumn`, `contextMenuColumn`),
+  and the table follows the design's rules for resizing (cascading to 210 / 110 px minimums,
+  never wider than the table), hiding, showing and the compact layout of a narrow screen. It
+  virtualises long lists, loads the next page on scroll with skeleton rows, and works with the
+  keyboard and in right-to-left. This adds **`@tanstack/react-virtual`** (MIT) to
+  `dependencies`; only `components/data-table` imports it. Rows draw their own states — under the
+  pointer, `checked`, `active`, the keyboard `caret`, `dropTarget` / `dropOver`, `dimmed`,
+  `highlight`, `busy` — on a strip that reaches into the page's gutters
+  (`--data-table-row-bleed-start` / `-end`) with one line shared between neighbours, so a screen
+  needs none of the row styles each old table copied; `DataTableRowCheckbox` is the icon that turns
+  into the row's checkbox, and `DataTableRowActions` holds what shows only on such a row. The
+  header's and the row menu button's test ids can be set (`headerTestId`,
+  `contextMenuButtonTestId`), so a suite written against `Table` finds them where it did, and
+  `--data-table-header-font-size` sets the titles smaller for a table on a settings page
 - **The AI chat has a debug mode, switched in `localStorage`.** The chat stores
   `docspace.ai-agent.debug` as `"false"` on its first load. Changed to `"true"` in the
   browser's developer tools, it shows after a reload what each reply's requests spent (tokens,
@@ -508,6 +561,37 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Fixed
 
+- **`DataTable` keeps the stored column widths after a server render.** Its first render read
+  `widthStorage`, which a server cannot. The hydrated markup kept the server's 40/60 grid,
+  because React does not rewrite a mismatched attribute. The first render now has the defaults
+  on both sides, and the stored record comes in before the first paint
+- **`DataTable` asks again for the next page after an `onLoadMore` that returned no promise**,
+  once the view moves, as after a page that brought no rows. Before, it never asked again at
+  that row count, and the skeleton rows stayed
+- **A `DataTable` mounted in a container of width 0 restores its stored widths at the first real
+  width.** A column the record did not know took its share at width 0 and kept it
+- **`pnpm check:css-selectors` also finds `[style]`, `:not([class])` and selectors in capitals.**
+  They re-run on every change of the attribute just as `[class*=…]` does; none are in the
+  stylesheets today
+- **Four wide `:has()` rules are gone, and with them most of the style work a list does while it
+  scrolls or a frame selects rows.** Each one re-ran for every row a virtual list mounted or every
+  hover change under the pointer:
+  - `Scrollbar` decides whether a nested scrollbar, a backdrop or a dragged thumb hides its
+    tracks as the pointer moves, and marks itself with a class;
+  - `DataTable`'s first row tells the table when it has the caret, for the header's line;
+  - `Section` drops the body's vertical padding under `fullHeightBody`, not around a
+    `.chat-container`. A page that shows a chat there without `fullHeightBody` keeps its padding;
+  - the AI chat no longer sets `flex: 1` on every `div` above a message: ai-chat's own columns
+    have done it since 1.0.0
+- **The AI chat's Agent actions button no longer slows every list down.** Its open look came
+  from `:has([aria-expanded="true"])`, which the browser re-ran for each menu button a list
+  row mounted: a quarter more style work while scrolling the client's rooms list. It reads
+  `ContextMenuButton`'s `data-open` now
+- **`SelectionArea` reports each row once after the list scrolls during a drag.** A scroll
+  kept the rows on screen aside to follow them out of view, and they were still in the document,
+  so every one of them came twice in `added`. A consumer that checks for repeats against its old
+  selection only added each row twice, and its select-all checkbox showed neither checked nor
+  partly checked: in the client, the people and groups lists after a frame drag that scrolled
 - **`HelpButton`'s tooltip is read out when the keyboard opens it, and closes when the focus
   moves on.** Its text goes into a live region, and the icon points at it with
   `aria-describedby` while it is open. It used to appear silently and stay open after Tab.
@@ -876,6 +960,28 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 - **`Filter`'s button keeps its icon while the panel is open.** The open button turned its icon
   white but lost the grey background it had before the move from the client, so the icon vanished
   on the light theme. The background is back, and `--filter-btn-open-bg` overrides it.
+- **An inline style written inside `Section` no longer restyles the whole section.** The rule
+  that drops the body's vertical padding around a chat looked for a `.chat-container` whose
+  `style` attribute did not say `display: none`, so the browser re-checked it on every inline
+  style change below: each frame of a virtual list's scroll or a column drag restyled every
+  element in the section. It now looks for a `.chat-container` alone; nothing hides one with an
+  inline style any more.
+- **`SelectionArea` no longer stutters while its rectangle shrinks.** The rectangle took pointer
+  events and is redrawn once a frame, so a move back towards the start corner put the pointer
+  inside the rectangle drawn the frame before: hover left the scroller and the rows and came back
+  on every move, and a `:hover` rule on the section scroller restyled all of it (about 1 400
+  elements, 19 ms a move, in a files list). The rectangle now has `pointer-events: none`.
+- **`SelectionArea` reports a frame only when it differs from the last one.** `onMove` ran on
+  every animation frame of a drag, and a host that rebuilds its selection from `added` and
+  `removed` did that work for each pixel the pointer moved inside the same rows. A frame whose
+  `added` and `removed` hold the same elements as the last report is now skipped; a new drag
+  always reports its first frame.
+- **Long lists scroll with less work per frame.** A closed `ContextMenu` no longer calls
+  `getContextModel` on every render (a list renders one closed menu per row); the items are built
+  when the menu opens, as before. `SectionFilter` reads the scroller once per frame instead of
+  in every scroll event, and not at all on a desktop, where it never pins. `Tags` reads its own
+  width once on mount and then takes it from its `ResizeObserver`, which no longer re-renders it
+  when the width has not changed.
 - **Secondary `Tabs` in a row too narrow for one tab between the arrows keep their width.** No
   tab fit between the two arrows, the tab size was divided by that zero, and every tab got an
   `Infinity` width the browser dropped. The tabs now keep the width they were measured at.

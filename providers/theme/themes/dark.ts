@@ -1909,6 +1909,7 @@ const Dark: TTheme = {
     borderTop: "none",
   },
 
+  /** @deprecated Nothing in the kit reads it: the old table it coloured is DataTable now, styled by its own CSS variables. Kept for code that reads it. */
   tableContainer: {
     borderRight: `2px solid ${grayDarkStrong}`,
     hoverBorderColor: grayDarkStrong,
@@ -1967,6 +1968,8 @@ const Dark: TTheme = {
       pinColor: white,
     },
 
+    // Nothing in the kit reads any key but fileName.linkColor and
+    // row.sideColor; the rest stay for code that reads them.
     tableView: {
       fileName: {
         linkColor: white,

@@ -1,7 +1,9 @@
 import { type Page, expect, test } from "@playwright/test";
 
-// Table is nine sub-components, each with its own Storybook title, so this
-// spec carries a prefix per group rather than a single STORY_BASE:
+// Table (deprecated in favour of DataTable) is seven sub-components, each with
+// its own Storybook title, so this spec carries a prefix per group rather than a
+// single STORY_BASE. TableGroupMenu and GroupMenuItem are in
+// __tests__/table-group-menu:
 //   "UI/Table/TableContainer"  -> "ui-table-tablecontainer"
 //   "UI/Table/TableHeaderCell" -> "ui-table-tableheadercell"
 //   ... and so on.
@@ -16,9 +18,7 @@ const BASE = {
   body: "ui-table-tablebody",
   row: "ui-table-tablerow",
   cell: "ui-table-tablecell",
-  groupMenu: "ui-table-tablegroupmenu",
   settings: "ui-table-tablesettings",
-  groupMenuItem: "ui-table-groupmenuitem",
 } as const;
 
 async function gotoStory(page: Page, base: string, storyId: string) {
@@ -122,36 +122,6 @@ const CASES: Case[] = [
     shot: "table-cell-with-element-checked",
   },
   {
-    name: "group menu",
-    base: BASE.groupMenu,
-    story: "default",
-    shot: "table-group-menu",
-  },
-  {
-    name: "group menu indeterminate",
-    base: BASE.groupMenu,
-    story: "indeterminate",
-    shot: "table-group-menu-indeterminate",
-  },
-  {
-    name: "group menu info panel open",
-    base: BASE.groupMenu,
-    story: "info-panel-open",
-    shot: "table-group-menu-info-panel-open",
-  },
-  {
-    name: "group menu right to left",
-    base: BASE.groupMenu,
-    story: "right-to-left",
-    shot: "table-group-menu-right-to-left",
-  },
-  {
-    name: "group menu css customization",
-    base: BASE.groupMenu,
-    story: "css-customization",
-    shot: "table-group-menu-css-customization",
-  },
-  {
     name: "settings",
     base: BASE.settings,
     story: "default",
@@ -168,18 +138,6 @@ const CASES: Case[] = [
     base: BASE.settings,
     story: "with-locked-columns",
     shot: "table-settings-with-locked-columns",
-  },
-  {
-    name: "group menu item",
-    base: BASE.groupMenuItem,
-    story: "default",
-    shot: "table-group-menu-item",
-  },
-  {
-    name: "group menu item with dropdown",
-    base: BASE.groupMenuItem,
-    story: "with-dropdown",
-    shot: "table-group-menu-item-with-dropdown",
   },
 ];
 
