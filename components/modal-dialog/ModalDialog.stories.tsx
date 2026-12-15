@@ -73,7 +73,7 @@ const meta = {
     autoMaxHeight: {
       control: "boolean",
       description:
-        "**`MODAL-ONLY`** Lifts the height cap, so the modal grows with its content.",
+        "**`MODAL-ONLY`** Lifts the height cap, so the modal grows with its content up to the height of the screen.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -344,13 +344,17 @@ const closeCross = (root: HTMLElement) =>
 const backdropLayer = () =>
   document.getElementById("modal-onMouseDown-close") as HTMLElement;
 
-const Template = ({ ...args }: ModalDialogProps) => {
+const Template = ({
+  blocks,
+  ...args
+}: ModalDialogProps & { blocks?: number }) => {
   const [isVisible, setIsVisible] = useState(false);
 
   const openModal = () => setIsVisible(true);
   const closeModal = () => setIsVisible(false);
 
-  const blocksCount = args.displayType === ModalDialogType.modal ? 1 : 20;
+  const blocksCount =
+    blocks ?? (args.displayType === ModalDialogType.modal ? 1 : 20);
 
   useEffect(() => {
     setIsVisible(!!args.visible);
@@ -433,6 +437,20 @@ export const Default: Story = {
 
     const modal = await open(context);
     await expect(modal).toHaveAttribute("aria-modal", "true");
+
+    const header = within(modal).getByTestId("aside-header");
+    const heading = within(modal).getByRole("heading", { name: "Section 1" });
+    await expect(
+      heading.getBoundingClientRect().top -
+        header.getBoundingClientRect().bottom,
+    ).toBeCloseTo(
+      Math.max(
+        parseFloat(getComputedStyle(header).marginBottom),
+        parseFloat(getComputedStyle(heading).marginTop),
+      ),
+      0,
+    );
+
     await expect(screen.getByRole("dialog")).toBe(modal);
     await expect(within(modal).getByText("Change password")).toBeVisible();
     await expect(within(modal).getAllByText(/^Section \d+$/)).toHaveLength(1);
@@ -742,6 +760,163 @@ export const AutoSizeModal: Story = {
   <ModalDialog.Header>Auto Size</ModalDialog.Header>
   <ModalDialog.Body>Content</ModalDialog.Body>
 </ModalDialog>`,
+      },
+    },
+  },
+};
+
+const expectBodyScrollsOnScreen = (modal: HTMLElement) =>
+  waitFor(async () => {
+    const box = modal.getBoundingClientRect();
+    const send = within(modal)
+      .getByRole("button", { name: "Send" })
+      .getBoundingClientRect();
+    const body = modal.querySelector(".modal-body");
+
+    await expect(box.top).toBeGreaterThanOrEqual(0);
+    await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(send.bottom).toBeLessThanOrEqual(box.bottom);
+    await expect(body).not.toBeNull();
+    await expect(body?.scrollHeight).toBeGreaterThan(body?.clientHeight ?? 0);
+  });
+
+export const LongContent: Story = {
+  name: "Long content",
+  render: (args) => <Template {...args} blocks={40} />,
+  args: {
+    displayType: ModalDialogType.modal,
+    children: <>test</>,
+  },
+  play: async (context) => {
+    const modal = await open(context);
+    await expect(modal.getBoundingClientRect().height).toBeLessThanOrEqual(280);
+    await expectBodyScrollsOnScreen(modal);
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Content taller than the height cap scrolls inside the body, between the header and the footer.",
+      },
+    },
+  },
+};
+
+export const LongContentAutoMaxHeight: Story = {
+  name: "Long content, sized to content",
+  render: (args) => <Template {...args} blocks={40} />,
+  args: {
+    displayType: ModalDialogType.modal,
+    autoMaxHeight: true,
+    children: <>test</>,
+  },
+  play: async (context) => {
+    const modal = await open(context);
+    await expect(modal.getBoundingClientRect().height).toBeGreaterThan(280);
+    await expectBodyScrollsOnScreen(modal);
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "With `autoMaxHeight` the modal grows with its content up to the height of the screen, and the body scrolls past that.",
+      },
+    },
+  },
+};
+
+const GrowingTemplate = (args: ModalDialogProps) => {
+  const [isVisible, setIsVisible] = useState(false);
+  const [blocksCount, setBlocksCount] = useState(1);
+
+  return (
+    <>
+      <Button
+        label="Show"
+        primary
+        size={ButtonSize.medium}
+        onClick={() => setIsVisible(true)}
+      />
+      <ModalDialog
+        {...args}
+        visible={isVisible}
+        onClose={() => setIsVisible(false)}
+      >
+        <ModalDialog.Header>Change password</ModalDialog.Header>
+        <ModalDialog.Body>
+          {Array(blocksCount)
+            .fill(null)
+            .map((_, index) => (
+              <p key={`section-${String(index)}`}>
+                Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
+                eiusmod tempor incididunt ut labore et dolore magna aliqua.
+              </p>
+            ))}
+        </ModalDialog.Body>
+        <ModalDialog.Footer>
+          <Button
+            label="Add sections"
+            primary
+            size={ButtonSize.normal}
+            onClick={() => setBlocksCount(60)}
+            scale
+          />
+          <Button
+            label="Remove sections"
+            size={ButtonSize.normal}
+            onClick={() => setBlocksCount(1)}
+            scale
+          />
+        </ModalDialog.Footer>
+      </ModalDialog>
+    </>
+  );
+};
+
+const bodyOf = (modal: HTMLElement) => {
+  const body = modal.querySelector(".modal-body");
+  if (!body) throw new Error("The dialog has no body");
+  return body;
+};
+
+export const ContentChangesWhileOpen: Story = {
+  name: "Content changing while open",
+  render: (args) => <GrowingTemplate {...args} />,
+  args: {
+    displayType: ModalDialogType.modal,
+    autoMaxHeight: true,
+    children: <>test</>,
+  },
+  play: async (context) => {
+    const { userEvent } = context;
+    const modal = await open(context);
+    const body = bodyOf(modal);
+
+    await expect(getComputedStyle(body).overflowY).toBe("visible");
+
+    await userEvent.click(
+      within(modal).getByRole("button", { name: "Add sections" }),
+    );
+    await waitFor(async () => {
+      await expect(getComputedStyle(body).overflowY).toBe("auto");
+      await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      await expect(modal.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        window.innerHeight,
+      );
+    });
+
+    await userEvent.click(
+      within(modal).getByRole("button", { name: "Remove sections" }),
+    );
+    await waitFor(() =>
+      expect(getComputedStyle(body).overflowY).toBe("visible"),
+    );
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Content added to an open modal switches its body to scrolling once it no longer fits, and content taken away switches it back.",
       },
     },
   },

@@ -102,14 +102,22 @@
   }
 
   &.displayTypeModal {
+    --modal-dialog-screen-max-height: calc(100dvh - 32px);
+
     padding: 0;
     height: auto;
-    max-height: var(--modal-dialog-max-height);
+    max-height: min(
+      var(--modal-dialog-max-height),
+      var(--modal-dialog-screen-max-height)
+    );
     width: var(--modal-dialog-width);
     border-radius: var(--modal-dialog-border-radius);
 
     &.large {
-      max-height: var(--modal-dialog-large-max-height);
+      max-height: min(
+        var(--modal-dialog-large-max-height),
+        var(--modal-dialog-screen-max-height)
+      );
       width: var(--modal-dialog-large-width);
     }
 
@@ -118,14 +126,26 @@
     }
 
     &.autoMaxHeight {
-      max-height: unset;
+      max-height: var(--modal-dialog-screen-max-height);
     }
 
     &.autoMaxWidth {
       width: auto;
     }
 
+    &.overflowing {
+      display: flex;
+      flex-direction: column;
+
+      > .body,
+      > .formWrapper > .body {
+        overflow-y: auto;
+      }
+    }
+
     @include mixins.mobile {
+      --modal-dialog-screen-max-height: calc(100dvh - 64px);
+
       transform: translateY(100%);
       transition: transform 0.3s ease-in-out;
       position: absolute;
