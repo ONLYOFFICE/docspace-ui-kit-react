@@ -62,6 +62,7 @@
     "readme:props": "node scripts/readme-props.mjs --write",
     "readme:props:check": "node scripts/readme-props.mjs --check",
     "check:readme": "node scripts/check-readme.mjs",
+    "check:css-selectors": "node scripts/check-css-selectors.mjs",
     "check:readme:full": "node scripts/check-readme.mjs --compile",
     "readme:catalogue": "node scripts/readme-catalogue.mjs",
     "readme:catalogue:check": "node scripts/readme-catalogue.mjs --check",
@@ -78,7 +79,7 @@
   },
   "//peerDependencies": "Only packages this library imports directly. Transitive dependencies of @onlyoffice/ai-chat (the assistant-ui, radix, codemirror, LLM-vendor SDKs and friends) are declared by ai-chat itself as its own peers -- re-declaring them here duplicated a list nothing kept in sync. Everything below is verified imported somewhere under this package root.",
   "peerDependencies": {
-    "@onlyoffice/ai-chat": ">=1.0.2-progress.75",
+    "@onlyoffice/ai-chat": ">=1.1.0-release.1",
     "@onlyoffice/doceditor-types": ">=9.3.1",
     "@onlyoffice/document-editor-react": "2.3.0",
     "@react-spring/web": "9.7.5",
@@ -169,6 +170,7 @@
   "dependencies": {
     "@floating-ui/dom": "1.6.13",
     "@onlyoffice/docspace-api-sdk": "^3.7.0",
+    "@tanstack/react-virtual": "3.14.16",
     "classnames": "2.5.1",
     "cnbuilder": "3.1.0",
     "copy-to-clipboard": "3.3.3",
@@ -210,7 +212,7 @@
     "@codemirror/view": "^6.43.15",
     "@mdx-js/mdx": "3.1.1",
     "@mswjs/interceptors": "0.45.5",
-    "@onlyoffice/ai-chat": "file:onlyoffice-ai-chat-1.0.2-progress.103.tgz",
+    "@onlyoffice/ai-chat": "file:onlyoffice-ai-chat-1.1.0-release.2.tgz",
     "@onlyoffice/doceditor-types": "10.0.0",
     "@onlyoffice/document-editor-react": "2.3.0",
     "@playwright/test": "1.58.1",

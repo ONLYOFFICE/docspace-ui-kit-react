@@ -5,6 +5,7 @@ import { groupRoleWhenNamed, pickAriaProps } from "../../../utils/aria-props";
 import { TableContainerProps } from "../Table.types";
 import styles from "./TableContainer.module.scss";
 
+/** @deprecated Use DataTable instead. */
 const TableContainer = (props: TableContainerProps) => {
   const { className, forwardedRef, useReactWindow, noSelect, children } = props;
 

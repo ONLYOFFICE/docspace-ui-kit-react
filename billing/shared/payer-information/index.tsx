@@ -7,6 +7,7 @@ import { CommonTrans } from "../../../utils/i18n/CommonTrans";
 import { observer } from "mobx-react";
 import { Avatar, AvatarRole, AvatarSize } from "../../../components/avatar";
 import { toastr } from "../../../components/toast";
+import ExternalLinkIcon from "../../../assets/external.link.12.react.svg";
 
 import { Link, LinkTarget } from "../../../components/link";
 import { useState } from "react";
@@ -20,7 +21,7 @@ const PayerInformation = () => {
   const store = usePaymentStore();
   const { baseUrl } = useApi();
 
-  const { accountLink, isStripePortalAvailable, isOwner } = store;
+  const { accountLink, isStripePortalAvailable, isOwner, isPayer } = store;
 
   const {
     isNotPaidPeriod,
@@ -127,14 +128,13 @@ const PayerInformation = () => {
   );
 
   const payerInformation = (
-    <Link
-      fontWeight={600}
-      href={`mailto:${email}`}
-      color="accent"
+    <Text
+      fontSize="13px"
+      className={styles.payerEmail}
       dataTestId="payer_email_link"
     >
       {email}
-    </Link>
+    </Text>
   );
 
   const payerName = () => {
@@ -185,10 +185,40 @@ const PayerInformation = () => {
         />
       </div>
 
-      <div className={styles.wrapper}>
-        <div className={styles.description}>{payerName()}</div>
+      <div className={styles.body}>
+        <div className={styles.wrapper}>
+          <div className={styles.description}>
+            {payerName()}
+            {payerInfo && isPayer ? (
+              <Text
+                as="span"
+                fontWeight={600}
+                fontSize="14px"
+                className={styles.meLabel}
+                dataTestId="payer_me_label"
+              >
+                ({t("MeLabel")})
+              </Text>
+            ) : null}
+          </div>
 
-        {!payerInfo ? unknownPayerInformation : payerInformation}
+          {!payerInfo ? unknownPayerInformation : payerInformation}
+        </div>
+
+        {payerInfo && isStripePortalAvailable ? (
+          <Link
+            fontWeight={600}
+            fontSize="13px"
+            color="accent"
+            target={LinkTarget.blank}
+            onClick={goToStripePortal}
+            className={styles.changeInStripe}
+            dataTestId="payer_change_in_stripe_link"
+          >
+            {t("ChangeInStripe")}
+            <ExternalLinkIcon className={styles.externalIcon} aria-hidden />
+          </Link>
+        ) : null}
       </div>
     </div>
   );

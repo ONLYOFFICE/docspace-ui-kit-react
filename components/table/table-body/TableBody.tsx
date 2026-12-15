@@ -63,6 +63,7 @@ const TableBodyPure = (props: TableBodyProps) => {
   );
 };
 
+/** @deprecated Use DataTable instead. */
 const TableBody = React.memo(TableBodyPure);
 
 export { TableBody };

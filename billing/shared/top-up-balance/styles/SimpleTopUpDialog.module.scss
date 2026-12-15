@@ -13,16 +13,99 @@
   color: var(--text-color);
 }
 
+.noticeBox {
+  width: 100%;
+  margin-bottom: 16px;
+  background: var(--payment-background-color);
+  border-radius: 6px;
+}
+
+.slideIn {
+  display: grid;
+  animation: slideIn 240ms ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+.slideInClip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@keyframes slideIn {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+
+.fadeIn {
+  animation: fadeIn 200ms ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.fadeOut {
+  animation: fadeOut 150ms ease-in forwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
 .warning {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
   padding: 12px 16px;
-  margin-bottom: 16px;
-  box-sizing: border-box;
-  background: var(--payment-background-color);
-  border-radius: 6px;
+}
+
+.processingNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 16px;
+
+  .warningIcon {
+    margin-top: 1px;
+  }
+}
+
+.processingNoticeBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .warningIcon {

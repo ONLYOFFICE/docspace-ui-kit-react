@@ -28,7 +28,7 @@ line of text under them.
 - Use as the child of a [`Row`](../row/README.md), which is what it is laid out for.
 - Not for content with its own layout. The third child onwards is hidden and only its text is
   shown; markup of your own inside a row is often smaller.
-- Not for columns the user reads across: [`Table`](../../table/README.md).
+- Not for columns the user reads across: [`DataTable`](../../data-table/README.md).
 
 ## Import
 

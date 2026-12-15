@@ -695,6 +695,77 @@ export const aiPrices = () => ({
   ],
 });
 
+// --- Open top-ups ----------------------------------------------------------
+
+export const OPEN_DEPOSITS_SCENARIOS = [
+  "none",
+  "one",
+  "several",
+  "currencies",
+  "noDate",
+] as const;
+
+export type TOpenDepositsScenario = (typeof OPEN_DEPOSITS_SCENARIOS)[number];
+
+// Read by the handler on every call, so a story picks what the next check answers.
+let openDepositsScenario: TOpenDepositsScenario = "none";
+
+export const setOpenDepositsScenario = (scenario: TOpenDepositsScenario) => {
+  openDepositsScenario = scenario;
+};
+
+let openDepositsDelayMs = 0;
+
+export const setOpenDepositsDelay = (ms: number) => {
+  openDepositsDelayMs = ms;
+};
+
+export const getOpenDepositsDelay = () => openDepositsDelayMs;
+
+const openDeposit = (
+  id: number,
+  status: "Processing" | "ActionRequired",
+  amount: number,
+  currency: string,
+  created: string,
+) => ({
+  id: `in_demo${id}`,
+  status,
+  amount,
+  currency,
+  chargedAmount: amount,
+  chargedCurrency: currency,
+  created,
+  url: DEMO_PAYMENT_LINK,
+});
+
+/** `portal/payment/deposit/open`: the top-ups billing has not closed yet, oldest first. */
+export const openDeposits = () => {
+  const deposits = {
+    none: [],
+    one: [openDeposit(1, "Processing", 50, CURRENCY, daysAgo(1))],
+    several: [
+      openDeposit(1, "Processing", 50, CURRENCY, daysAgo(2)),
+      openDeposit(2, "Processing", 70, CURRENCY, daysAgo(1)),
+      openDeposit(3, "Processing", 30, CURRENCY, daysAgo(0)),
+    ],
+    currencies: [
+      openDeposit(1, "ActionRequired", 40, CURRENCY, daysAgo(3)),
+      openDeposit(2, "Processing", 100, CURRENCY, daysAgo(2)),
+      openDeposit(3, "Processing", 20, "EUR", daysAgo(1)),
+    ],
+    noDate: [openDeposit(1, "Processing", 50, CURRENCY, "")],
+  }[openDepositsScenario];
+
+  const status = deposits.some((deposit) => deposit.status === "ActionRequired")
+    ? "ActionRequired"
+    : deposits.length
+      ? "Processing"
+      : "None";
+
+  return { status, deposits };
+};
+
 // --- Transactions ----------------------------------------------------------
 
 export type DemoOperation = {

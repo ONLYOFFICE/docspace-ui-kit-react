@@ -30,7 +30,7 @@ below before choosing it.
 - Not for a generic list of your own. The parts read each other's children by position and by
   prop name.
 - Not for tabular data with columns the user sorts or resizes: that is
-  [`Table`](../table/README.md).
+  [`DataTable`](../data-table/README.md).
 - Not for a handful of items. Three names and an avatar are a flex column of your own, and cost
   nothing to keep.
 
@@ -167,7 +167,7 @@ load.
 - A keyboard reaches two parts of a row: its [`Checkbox`](../checkbox/README.md) and its context
   button, which opens the menu on Enter or Space.
 - A click on the content and the index-editing arrows work by pointer only.
-- A list a keyboard user must be able to work through needs [`Table`](../table/README.md) or
+- A list a keyboard user must be able to work through needs [`DataTable`](../data-table/README.md) or
   markup of your own.
 - **A passed `aria-*` lands on the outer element of each part and is kept.** A passed
   `aria-label` or `aria-labelledby` makes that part a `role="group"`, so the name is read.

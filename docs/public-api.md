@@ -41,7 +41,7 @@ still be breaking. `docs/plugin-surface.json` records that surface name by name;
 
 | Module                        | Contents                                    | Notes                                                                                                                                                                                                        |
 | ----------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `components`                  | 98 component folders                        | The bulk of the value. Includes the generic `selector` component (distinct from `selectors/`)                                                                                                                |
+| `components`                  | 99 component folders                        | The bulk of the value. Includes the generic `selector` component (distinct from `selectors/`). `table` is deprecated; `data-table` replaces it — see below                                                   |
 | `utils`                       | Helpers re-exported from `utils/index.ts`   | The barrel only. `utils/socket` is **not** public — see below                                                                                                                                                |
 | `hooks`                       | 11 hooks                                    | Barrelled in `hooks/index.ts` and exported from the root. `useViewEffect` is a default export, re-exported by name                                                                                           |
 | `context`                     | `ThemeContext`, `InterfaceDirectionContext` |                                                                                                                                                                                                              |
@@ -88,6 +88,21 @@ Two things fell out of closing it:
   a plugin author found it, not a check. They are re-exported by name now (663 → 668), and
   `components/barrel.test.ts` fails when a folder's default export is not reachable from the
   barrel under some name.
+
+### `Table` deprecated, `DataTable` beside it — `components/data-table`
+
+`DataTable`, the successor of `Table`, was built beside it and kept out of the barrel while the
+portal moved its lists to it. Once every table in the portal ran on it, `DataTable` joined
+`components/index.ts`, and `Table` stayed there marked `@deprecated`: removing `TableContainer`,
+`TableHeader`, `TableBody`, `TableRow`, `TableCell` and `TTableColumn` would break the plugin API,
+which waits for a major version. `InfiniteLoader`'s `table` layout and the theme's
+`tableContainer` are deprecated with it. `TableGroupMenu` is not a table — it is the bar a section
+header shows while rows are selected — so it moved to `components/table-group-menu` under the same
+names, and the old `components/table` paths re-export it.
+
+Its one dependency of its own, `@tanstack/react-virtual` (MIT, with `@tanstack/virtual-core`),
+is in `dependencies` and stays external in `dist`: only
+`components/data-table/hooks/useRowVirtualizer` imports it.
 
 ### Not public, and why — the two that look like they should be
 

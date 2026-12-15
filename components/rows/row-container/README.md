@@ -27,7 +27,7 @@ virtualisation is built for the ONLYOFFICE Apps portal and needs the portal's ow
 - Use around [`Row`](../row/README.md)s, which is the only thing it is laid out for.
 - Not outside the portal with virtualisation on, since the list follows the portal's scroll
   element. `useReactWindow={false}` makes it a plain `<div>` that renders every child.
-- Not for a list with columns — [`Table`](../../table/README.md) — and not for a handful of
+- Not for a list with columns — [`DataTable`](../../data-table/README.md) — and not for a handful of
   items, which need no container at all.
 
 ## Import
@@ -164,7 +164,7 @@ export function PagedList({
 - The container is a plain `<div>` with no list role. With virtualisation only the rows near the
   viewport exist in the DOM, and a screen reader is given no count and no position.
 - There is no keyboard navigation between rows, and the container is not focusable.
-- A list users must work through from the keyboard needs [`Table`](../../table/README.md) or
+- A list users must work through from the keyboard needs [`DataTable`](../../data-table/README.md) or
   markup of your own.
 - **A passed `aria-*` lands on the container and is kept.** A passed `aria-label` or `aria-labelledby` makes it a `role="group"`, so the name is read.
 

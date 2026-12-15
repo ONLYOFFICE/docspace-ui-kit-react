@@ -3,7 +3,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
 
 import { useEffect, useRef, useState } from "react";
-import FileCells, { storyFiles } from "../../../.storybook/utils/FileCells";
+import FileCells, {
+  storyFiles,
+} from "../../../.storybook/utils/TableFileCells";
 
 import { TableBody } from "./TableBody";
 import { TableRow } from "../table-row";
@@ -19,6 +21,10 @@ const meta = {
   component: TableBody,
   tags: ["!autodocs"],
   parameters: {
+    deprecated: {
+      instead: "DataTable",
+      insteadTitle: "UI/Data display/DataTable",
+    },
     docs: {
       description: {
         component: `TableBody holds the rows of a table and, for a long list, renders only the rows in view and asks for the next page as the user scrolls.

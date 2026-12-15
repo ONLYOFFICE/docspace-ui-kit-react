@@ -83,6 +83,20 @@ describe("<ContextMenuButton />", () => {
     expect(button).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("marks the wrapper with data-open while its menu is open", () => {
+    render(<ContextMenuButton {...baseProps} usePortal={false} />);
+
+    const wrapper = screen.getByTestId("context-menu-button");
+    const button = screen.getByRole("button", { name: "Actions" });
+    expect(wrapper).not.toHaveAttribute("data-open");
+
+    fireEvent.keyDown(button, { key: "Enter" });
+    expect(wrapper).toHaveAttribute("data-open", "");
+
+    fireEvent.keyDown(button, { key: "Escape" });
+    expect(wrapper).not.toHaveAttribute("data-open");
+  });
+
   it("keeps a passed aria-* on the button, its aria-label over title", () => {
     render(
       <ContextMenuButton

@@ -9,6 +9,7 @@ import SimpleTopUpDialog, {
   type SimpleTopUpDialogProps,
   type TSimpleTopUpDeps,
 } from "./SimpleTopUpDialog";
+import { getOpenDeposits } from "./openDeposits";
 
 type SimpleTopUpDialogWrapperProps = Omit<
   SimpleTopUpDialogProps,
@@ -18,7 +19,7 @@ type SimpleTopUpDialogWrapperProps = Omit<
 const SimpleTopUpDialogWrapper: React.FC<SimpleTopUpDialogWrapperProps> = (
   props,
 ) => {
-  const { paymentApi } = useApi();
+  const { paymentApi, rawApiClient } = useApi();
   const store = usePaymentStore();
   const {
     formatWalletCurrency,
@@ -89,6 +90,7 @@ const SimpleTopUpDialogWrapper: React.FC<SimpleTopUpDialogWrapperProps> = (
       applyPromoCode={store.applyPromoCode}
       isCardLinked={isCardLinkedToPortal}
       onLinkCard={onLinkCard}
+      fetchOpenDeposits={() => getOpenDeposits(rawApiClient.instance)}
       initialTab={props.initialTab ?? store.topUpDialogTab}
       onClose={onClose}
     />

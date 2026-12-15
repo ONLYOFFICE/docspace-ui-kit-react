@@ -1,0 +1,113 @@
+@use "../../styles/variables/colors" as *;
+
+// The page gutters every story but the full-page one sits in.
+.page {
+  padding: 0 20px;
+  max-width: 100%;
+}
+
+.narrow {
+  width: 560px;
+}
+
+.stack {
+  display: grid;
+  gap: 32px;
+}
+
+.toolbar {
+  margin-bottom: 16px;
+}
+
+// The file's icon, 8px, then its name, as the client's files table lays them
+// out.
+.nameCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.icon {
+  display: flex;
+  flex: none;
+}
+
+.fileIcon {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.name {
+  min-width: 0;
+  padding-inline-end: 8px;
+}
+
+.extension {
+  color: $gray;
+}
+
+.side {
+  min-width: 0;
+  padding-inline-end: 8px;
+}
+
+// The page gutters the strips of rows in a state reach into.
+.bleed {
+  --data-table-row-bleed-start: 20px;
+  --data-table-row-bleed-end: 20px;
+}
+
+.grabbing {
+  cursor: grab;
+}
+
+.scroller {
+  height: 520px;
+  overflow-y: auto;
+}
+
+.filterBar {
+  display: flex;
+  align-items: center;
+  height: 120px;
+  box-sizing: border-box;
+  padding: 16px;
+}
+
+// A page of the portal: the section and its info panel side by side.
+.sectionPage {
+  display: flex;
+  width: 100%;
+  height: 600px;
+}
+
+.sectionHeader {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.infoPanelHeader {
+  padding: 20px;
+}
+
+.infoPanelBody {
+  padding: 0 20px;
+}
+
+.caption {
+  margin-bottom: 8px;
+}
+
+// The table in the accent blue of the default colour scheme.
+.accent {
+  --data-table-header-text-color: #{$light-blue-main};
+  --data-table-header-text-hover-color: #{$light-blue-main-pressed};
+  --data-table-border-color: #{$light-blue-hover};
+  --data-table-resize-color: #{$light-blue-main};
+  --data-table-row-hover-background: #{$light-blue-dropzone-active};
+  --data-table-row-selected-background: #{$light-blue-main-active};
+}
