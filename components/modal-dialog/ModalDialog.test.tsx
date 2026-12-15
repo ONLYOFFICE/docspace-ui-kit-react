@@ -960,4 +960,138 @@ describe("ModalDialog", () => {
       expect(footer).not.toBeInTheDocument();
     });
   });
+
+  describe("Body overflow", () => {
+    const stubRects = (contentBottom: number, footerBottom: number) =>
+      vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function (this: HTMLElement) {
+          const bottom = this.classList.contains("modal-footer")
+            ? footerBottom
+            : this.id === "modal-dialog"
+              ? contentBottom
+              : 0;
+          return {
+            top: 0,
+            left: 0,
+            right: 400,
+            bottom,
+            width: 400,
+            height: bottom,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          };
+        });
+
+    it("makes an overflowing body focusable so the keyboard can scroll it", () => {
+      const spy = stubRects(280, 420);
+
+      try {
+        render(
+          <ModalDialog {...defaultProps}>
+            <ModalDialog.Header>Header</ModalDialog.Header>
+            <ModalDialog.Body>Long content</ModalDialog.Body>
+            <ModalDialog.Footer>Footer</ModalDialog.Footer>
+          </ModalDialog>,
+        );
+
+        const content = screen.getByTestId("modal-dialog");
+        const body = content.querySelector(".modal-body");
+        expect(content).toHaveClass("overflowing");
+        expect(body).toHaveAttribute("tabindex", "0");
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("does not mark a fitting modal as overflowing or focusable", () => {
+      const spy = stubRects(280, 280);
+
+      try {
+        render(
+          <ModalDialog {...defaultProps}>
+            <ModalDialog.Header>Header</ModalDialog.Header>
+            <ModalDialog.Body>Short content</ModalDialog.Body>
+            <ModalDialog.Footer>Footer</ModalDialog.Footer>
+          </ModalDialog>,
+        );
+
+        const content = screen.getByTestId("modal-dialog");
+        const body = content.querySelector(".modal-body");
+        expect(content).not.toHaveClass("overflowing");
+        expect(body).not.toHaveAttribute("tabindex");
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("preserves body scrollTop when a DOM mutation re-measures an overflowing modal", async () => {
+      const spy = stubRects(280, 420);
+
+      try {
+        const { rerender } = render(
+          <ModalDialog {...defaultProps}>
+            <ModalDialog.Header>Header</ModalDialog.Header>
+            <ModalDialog.Body>
+              <div>Initial</div>
+            </ModalDialog.Body>
+            <ModalDialog.Footer>Footer</ModalDialog.Footer>
+          </ModalDialog>,
+        );
+
+        const content = screen.getByTestId("modal-dialog");
+        const body = content.querySelector(".modal-body") as HTMLElement;
+        expect(content).toHaveClass("overflowing");
+
+        // Simulate browser resetting scrollTop to 0 whenever the overflowing
+        // class is removed before layout is read.
+        const origRemove = content.classList.remove.bind(content.classList);
+        vi.spyOn(content.classList, "remove").mockImplementation(
+          (...tokens) => {
+            origRemove(...tokens);
+            if (tokens.includes("overflowing")) body.scrollTop = 0;
+          },
+        );
+
+        body.scrollTop = 180;
+        rerender(
+          <ModalDialog {...defaultProps}>
+            <ModalDialog.Header>Header</ModalDialog.Header>
+            <ModalDialog.Body>
+              <div>Initial</div>
+              <div>Added</div>
+            </ModalDialog.Body>
+            <ModalDialog.Footer>Footer</ModalDialog.Footer>
+          </ModalDialog>,
+        );
+
+        await Promise.resolve();
+        expect(body.scrollTop).toBe(180);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("skips overflow detection when withBodyScrollForcibly is enabled", () => {
+      const spy = stubRects(280, 420);
+
+      try {
+        render(
+          <ModalDialog {...defaultProps} withBodyScrollForcibly>
+            <ModalDialog.Header>Header</ModalDialog.Header>
+            <ModalDialog.Body>Long content</ModalDialog.Body>
+            <ModalDialog.Footer>Footer</ModalDialog.Footer>
+          </ModalDialog>,
+        );
+
+        const content = screen.getByTestId("modal-dialog");
+        const body = content.querySelector(".modal-body");
+        expect(content).not.toHaveClass("overflowing");
+        expect(body).not.toHaveAttribute("tabindex");
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
 });

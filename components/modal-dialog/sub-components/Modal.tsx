@@ -79,7 +79,11 @@ const Modal = ({
 
   const isOverflowing = useContentOverflow(
     contentRef,
-    currentDisplayType === "modal" && !!visible && !isLoading && !hideContent,
+    currentDisplayType === "modal" &&
+      !!visible &&
+      !isLoading &&
+      !hideContent &&
+      !withBodyScrollForcibly,
   );
 
   const headerComponent = React.isValidElement(header)
@@ -108,6 +112,7 @@ const Modal = ({
     ? (body?.props as {
         className?: string;
         ref?: React.RefObject<HTMLDivElement | null>;
+        tabIndex?: number;
       })
     : { className: "" };
   const footerProps = React.isValidElement(footer)
@@ -280,6 +285,9 @@ const Modal = ({
                     <div
                       {...bodyProps}
                       {...iOSActions}
+                      tabIndex={
+                        bodyProps.tabIndex ?? (isOverflowing ? 0 : undefined)
+                      }
                       className={bodyClassName}
                     >
                       {withBodyScrollForcibly ||

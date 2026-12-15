@@ -37,9 +37,13 @@ export const useContentOverflow = (
     }
 
     const measure = () => {
+      const body = content.querySelector<HTMLElement>(BODY_SELECTOR);
+      const scrollTop = body?.scrollTop ?? 0;
+
       content.classList.remove(styles.overflowing);
       const overflowing = overflowsIn(content);
       content.classList.toggle(styles.overflowing, overflowing);
+      if (overflowing && body && scrollTop > 0) body.scrollTop = scrollTop;
       setIsOverflowing(overflowing);
     };
 
