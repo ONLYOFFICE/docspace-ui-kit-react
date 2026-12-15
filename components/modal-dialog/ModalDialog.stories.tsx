@@ -788,9 +788,17 @@ export const LongContent: Story = {
     children: <>test</>,
   },
   play: async (context) => {
+    const { userEvent } = context;
     const modal = await open(context);
     await expect(modal.getBoundingClientRect().height).toBeLessThanOrEqual(280);
     await expectBodyScrollsOnScreen(modal);
+
+    const body = bodyOf(modal) as HTMLElement;
+    await expect(body).toHaveAttribute("tabindex", "0");
+    for (let step = 0; step < 5 && document.activeElement !== body; step += 1) {
+      await userEvent.tab();
+    }
+    await expect(body).toHaveFocus();
   },
   parameters: {
     docs: {
@@ -858,7 +866,7 @@ const GrowingTemplate = (args: ModalDialogProps) => {
             label="Add sections"
             primary
             size={ButtonSize.normal}
-            onClick={() => setBlocksCount(60)}
+            onClick={() => setBlocksCount((count) => count + 60)}
             scale
           />
           <Button
@@ -904,6 +912,12 @@ export const ContentChangesWhileOpen: Story = {
         window.innerHeight,
       );
     });
+
+    body.scrollTop = 180;
+    await userEvent.click(
+      within(modal).getByRole("button", { name: "Add sections" }),
+    );
+    await waitFor(() => expect(body.scrollTop).toBe(180));
 
     await userEvent.click(
       within(modal).getByRole("button", { name: "Remove sections" }),
