@@ -56,6 +56,13 @@ overrides:
   # Reaches consumers through @onlyoffice/ai-chat's peers; DocSpace pins
   # zod itself in its catalog, here @assistant-ui/react resolved 4.6.5
   "zod@^4": "^4.6.6"
+  # serve > clipboardy > execa pins cross-spawn ^7; 7.1.1 fixes GHSA-ghv9-86vm-4v8m,
+  # GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (dev only)
+  "cross-spawn@^7": "^7.1.1"
+  # vitest, jsdom and @vitest/browser accept ws ^8; 8.23.0 fixes GHSA-37g9-w4hg-h9qr (dev only)
+  "ws@^8": "^8.23.0"
+  # glob 14 (via @storybook/react-vite) accepts minimatch ^11; 11.0.10 fixes GHSA-3924-r96c-gp9w
+  "minimatch@^11": "^11.0.10"
 # Advisories deliberately left open. Each needs its reason here.
 audit:
   ignore:
@@ -65,3 +72,12 @@ audit:
     # consumers render, and remark-math / rehype-katex still require ^0.16.
     # Not forced in a hotfix; revisit when the peer moves to ^0.18.
     - GHSA-238p-pmpm-9mq7
+    # css-what <8.1.0 (moderate, dev/build only): 8.1.0 is ESM-only ("type":
+    # "module"), while @svgr/rollup > svgo and postcss-svgo > svgo load it via
+    # CJS require. Build-time SVG optimization on our own static icons only.
+    - GHSA-4x64-245j-54h4
+    - GHSA-2xp8-p559-r942
+    - GHSA-9j36-46c5-8qff
+    # i18next <26.3.4 (moderate): fix crosses a major (25 -> 26), deferred from
+    # release/v4.1.0; only static bundled locale JSON is passed to i18next.
+    - GHSA-6jcc-5g8w-32mx

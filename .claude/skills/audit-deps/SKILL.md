@@ -49,7 +49,7 @@ The script sorts each finding:
   parent in the comment, so it can be dropped when the parent lifts its pin.
 - `documented exception` - the advisory id is already explained in `pnpm-workspace.yaml`. A
   finding you decide not to fix gets the same: its GHSA id and the reason next to the overrides,
-  and in `auditConfig.ignoreGhsas` so `pnpm audit` agrees.
+  and in `audit.ignore` so `pnpm audit` agrees.
 - `note: the fix crosses a major` - under 0.x every minor counts (katex 0.17 -> 0.18). Do not
   force it in a hotfix; it changes what consumers render.
 
