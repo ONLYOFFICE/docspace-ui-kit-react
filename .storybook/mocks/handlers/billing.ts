@@ -1,4 +1,4 @@
-import { http, type AnyHandler } from "msw";
+import { delay, http, type AnyHandler } from "msw";
 
 import { api, fail, ok } from "../demoPortal";
 import {
@@ -16,7 +16,9 @@ import {
   customerBalance,
   customerGoodwill,
   customerInfo,
+  getOpenDepositsDelay,
   monthlyUsage,
+  openDeposits,
   paymentQuotas,
   paymentSettings,
   redeemPromoCode,
@@ -270,6 +272,11 @@ export const billingHandlers: AnyHandler[] = [
       state.operations.unshift(topUpOperation(amount));
     }
     return ok(true);
+  }),
+
+  http.get(api("portal/payment/deposit/open"), async () => {
+    await delay(getOpenDepositsDelay());
+    return ok(openDeposits());
   }),
 
   // Links that would lead to the payment provider lead nowhere here.

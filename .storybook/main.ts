@@ -37,6 +37,7 @@ const config: StorybookConfig = {
     "../uploader/**/*.stories.@(js|jsx|ts|tsx)",
     "../media-viewer/**/*.stories.@(js|jsx|ts|tsx)",
     "../ai-agent/**/*.stories.@(js|jsx|ts|tsx)",
+    "../billing/shared/top-up-balance/*.stories.@(js|jsx|ts|tsx)",
   ],
 
   // `public/` is served at the root, next to iframe.html, for pages a story
