@@ -13,20 +13,6 @@
   margin-inline-end: 16px;
 }
 
-.infoContainer {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-  padding-top: 4px;
-}
-
-.loaderContainer {
-  .refreshDataLoader {
-    height: 16px;
-  }
-}
-
 .wrapper {
   flex: 1 1 auto;
   min-width: 0;
@@ -52,22 +38,8 @@
   }
 }
 
-.accountLink {
-  cursor: pointer;
-  text-decoration: underline;
-}
-
 .contactEmail {
   color: var(--payment-error-email);
-}
-
-.refreshData {
-  cursor: pointer;
-
-  &.disabled {
-    cursor: default;
-    color: var(--payment-payer-disable-color);
-  }
 }
 
 .payerEmail {
@@ -93,6 +65,7 @@
 }
 
 .changeInStripe {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: 6px;

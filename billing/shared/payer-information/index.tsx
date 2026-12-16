@@ -1,5 +1,3 @@
-import classNames from "classnames";
-
 import { toAbsoluteUrl } from "../../utils/url";
 import { Text } from "../../../components/text";
 import { useCommonTranslation } from "../../../utils/i18n";
@@ -10,8 +8,6 @@ import { toastr } from "../../../components/toast";
 import ExternalLinkIcon from "../../../assets/external.link.12.react.svg";
 
 import { Link, LinkTarget } from "../../../components/link";
-import { useState } from "react";
-import { Loader, LoaderTypes } from "../../../components/loader";
 import { usePaymentStore } from "../../store/PaymentStoreProvider";
 import { useApi } from "../../../providers/api";
 import { Encoder } from "../../../utils/encoder";
@@ -27,42 +23,13 @@ const PayerInformation = () => {
     isNotPaidPeriod,
     walletCustomerEmail: email,
     walletCustomerInfo: payerInfo,
-    fetchCustomerInfo,
   } = store.tariff;
   const t = useCommonTranslation();
 
-  const [isDisabled, setDisabled] = useState(false);
   const goToStripePortal = () => {
     accountLink
       ? window.open(toAbsoluteUrl(accountLink), "_blank")
       : toastr.error(t("UnexpectedError"));
-  };
-
-  const onRefreshData = async () => {
-    setDisabled(true);
-    try {
-      await fetchCustomerInfo(true);
-    } catch (error) {
-      let errorMessage = "";
-
-      if (typeof error === "object") {
-        const err = error as {
-          response?: { data?: { error?: { message?: string } } };
-          statusText?: string;
-          message?: string;
-        };
-        errorMessage =
-          err?.response?.data?.error?.message ||
-          err?.statusText ||
-          err?.message ||
-          "";
-      } else if (typeof error === "string") {
-        errorMessage = error;
-      }
-
-      toastr.error(errorMessage || t("UnexpectedError"));
-    }
-    setDisabled(false);
   };
 
   const unknownPayerDescription = () => {
@@ -76,55 +43,9 @@ const PayerInformation = () => {
   };
 
   const unknownPayerInformation = (
-    <div>
-      <Text as="span" fontSize="13px">
-        {unknownPayerDescription()}
-      </Text>
-      <div>
-        {isStripePortalAvailable ? (
-          <div className={styles.infoContainer}>
-            <CommonTrans
-              i18nKey="ChooseNewPayerOrRefrashData"
-              components={{
-                1: (
-                  <Link
-                    noSelect
-                    fontWeight={600}
-                    target={LinkTarget.blank}
-                    className={styles.accountLink}
-                    color="accent"
-                    onClick={goToStripePortal}
-                    dataTestId="stripe_customer_portal_link"
-                  />
-                ),
-                2: (
-                  <Link
-                    noSelect
-                    fontWeight={600}
-                    onClick={isDisabled ? () => {} : onRefreshData}
-                    textDecoration="underline dotted"
-                    className={classNames(styles.refreshData, {
-                      [styles.disabled]: isDisabled,
-                    })}
-                    dataTestId="stripe_customer_refresh_data"
-                  />
-                ),
-              }}
-            />
-            {isDisabled ? (
-              <div className={styles.loaderContainer}>
-                <Loader
-                  color=""
-                  size="16px"
-                  type={LoaderTypes.track}
-                  className={styles.refreshDataLoader}
-                />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </div>
+    <Text fontSize="13px" dataTestId="payer_not_found_description">
+      {unknownPayerDescription()}
+    </Text>
   );
 
   const payerInformation = (
@@ -167,6 +88,21 @@ const PayerInformation = () => {
     );
   };
 
+  const changeInStripeLink = isStripePortalAvailable ? (
+    <Link
+      fontWeight={600}
+      fontSize="13px"
+      color="accent"
+      target={LinkTarget.blank}
+      onClick={goToStripePortal}
+      className={styles.changeInStripe}
+      dataTestId="payer_change_in_stripe_link"
+    >
+      {t("ChangeInStripe")}
+      <ExternalLinkIcon className={styles.externalIcon} aria-hidden />
+    </Link>
+  ) : null;
+
   const avatarSource = payerInfo
     ? payerInfo.hasAvatar && payerInfo.avatar
       ? `${baseUrl}${payerInfo.avatar}`
@@ -203,22 +139,10 @@ const PayerInformation = () => {
           </div>
 
           {!payerInfo ? unknownPayerInformation : payerInformation}
+          {!payerInfo ? changeInStripeLink : null}
         </div>
 
-        {payerInfo && isStripePortalAvailable ? (
-          <Link
-            fontWeight={600}
-            fontSize="13px"
-            color="accent"
-            target={LinkTarget.blank}
-            onClick={goToStripePortal}
-            className={styles.changeInStripe}
-            dataTestId="payer_change_in_stripe_link"
-          >
-            {t("ChangeInStripe")}
-            <ExternalLinkIcon className={styles.externalIcon} aria-hidden />
-          </Link>
-        ) : null}
+        {payerInfo ? changeInStripeLink : null}
       </div>
     </div>
   );
