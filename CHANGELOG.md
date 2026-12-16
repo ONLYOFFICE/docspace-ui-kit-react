@@ -393,6 +393,13 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   open and every visit from it. The new `utils/panel-width` holds that storage
   (`createPanelWidthStorage`), so a host keeps the info panel's width the same way, and
   `CHAT_PANEL_MIN_WIDTH`, the 360px the chat cannot be dragged below.
+- **`ModalDialog`'s body scrolls, and the modal stays on the screen.** Content taller than the
+  280px or 400px cap used to spill out of the dialog, and with `autoMaxHeight` the dialog grew
+  past the bottom of the screen, taking the footer buttons with it. The modal is now also capped
+  at the screen height less 32px (64px on a phone), `autoMaxHeight` lifts only the fixed cap, and
+  the body scrolls between the header and the footer. Only a modal whose content does not fit
+  switches to that layout: one that fits keeps its spacing to the pixel, and content running into
+  the footer's bottom padding by a few pixels does not count as not fitting.
 - **`TableGroupMenu` lives in `components/table-group-menu`**, with `TGroupMenuItem` and now
   `TableGroupMenuProps`. The root barrel exports the same names, and `components/table`,
   `components/table/table-group-menu` and `components/table/sub-components/group-menu-item`
