@@ -139,6 +139,7 @@ import {
   type CreatedDocumentsContextValue,
 } from "./files/created-documents";
 import { useComposerSourceLists } from "./files/use-composer-sources";
+import { ByokBadge, isByokProfile } from "./byok-badge";
 
 // The host app (DocSpace) uses `i18n.createInstance()` and provides that
 // instance via `<I18nextProvider>` at the app root. ai-chat, however, calls
@@ -1317,6 +1318,15 @@ const AiAgentProviders = ({
   // page is reloaded after that.
   const [debugMode] = useState(readDebugMode);
 
+  // The label is read here: the badge is drawn inside the chat lib's own
+  // i18n context, which does not hold the host's strings.
+  const byokLabel = t("AIByok");
+  const profilePickerBadge = useCallback(
+    (profile: Profile) =>
+      isByokProfile(profile) ? <ByokBadge label={byokLabel} /> : null,
+    [byokLabel],
+  );
+
   const widgetConfig = useMemo<WidgetConfig>(
     () => ({
       // Off unless the user turned the debug mode on in `localStorage`
@@ -1337,6 +1347,7 @@ const AiAgentProviders = ({
       // entityId hide-heuristic, deferring to an explicit hideProfilePicker).
       profilePickerReadOnly,
       profilePickerActions,
+      profilePickerBadge,
       onProfilePickerSelect,
       onProfilePickerOpen,
       dropdownNavigation: isMobile ? "drilldown" : "flyout",
@@ -1439,6 +1450,7 @@ const AiAgentProviders = ({
       hideProfilePicker,
       profilePickerReadOnly,
       profilePickerActions,
+      profilePickerBadge,
       onProfilePickerSelect,
       isMobile,
       formatChatError,
