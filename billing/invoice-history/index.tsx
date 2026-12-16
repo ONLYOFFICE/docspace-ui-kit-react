@@ -48,7 +48,7 @@ const InvoiceHistory = () => {
     invoiceFilterInitiator,
     invoiceFilterStartDate,
     invoiceFilterEndDate,
-    defaultFilterStartDate,
+    defaultInvoiceFilterStartDate,
     defaultFilterEndDate,
     isInvoiceFilterModified,
     setInvoiceFilterInitiator,
@@ -186,7 +186,7 @@ const InvoiceHistory = () => {
 
     setMobileFilterState({
       initiator: initiatorOptions[0],
-      startDate: defaultFilterStartDate,
+      startDate: defaultInvoiceFilterStartDate,
       endDate: defaultFilterEndDate,
     });
     setIsChanged(false);

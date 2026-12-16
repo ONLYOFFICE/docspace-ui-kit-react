@@ -306,9 +306,11 @@ class PaymentStore {
 
   invoiceFilterInitiator: TInvoiceInitiatorFilter = "all";
 
-  invoiceFilterStartDate: DateTime = (
-    subtractFromDate(now(), 4, "weeks") ?? now()
+  defaultInvoiceFilterStartDate: DateTime = (
+    subtractFromDate(now(), 6, "months") ?? now()
   ).setLocale(getCookie(LANGUAGE) ?? "en");
+
+  invoiceFilterStartDate: DateTime = this.defaultInvoiceFilterStartDate;
 
   invoiceFilterEndDate: DateTime = now().setLocale(getCookie(LANGUAGE) ?? "en");
 
@@ -917,7 +919,10 @@ class PaymentStore {
   get isInvoiceFilterModified(): boolean {
     return (
       this.invoiceFilterInitiator !== "all" ||
-      !isSameDay(this.invoiceFilterStartDate, this.defaultFilterStartDate) ||
+      !isSameDay(
+        this.invoiceFilterStartDate,
+        this.defaultInvoiceFilterStartDate,
+      ) ||
       !isSameDay(this.invoiceFilterEndDate, this.defaultFilterEndDate)
     );
   }
@@ -936,7 +941,7 @@ class PaymentStore {
 
   resetInvoiceFilter = () => {
     this.invoiceFilterInitiator = "all";
-    this.invoiceFilterStartDate = this.defaultFilterStartDate;
+    this.invoiceFilterStartDate = this.defaultInvoiceFilterStartDate;
     this.invoiceFilterEndDate = this.defaultFilterEndDate;
   };
 
