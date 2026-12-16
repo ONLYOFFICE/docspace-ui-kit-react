@@ -87,7 +87,7 @@ export const AiPortalLimitRow = observer(
       >
         <UsageBar segments={segments} />
         {hasPerServiceSpending && services.length > 1 ? (
-          <Text fontSize="12px" className={styles.addonLegend}>
+          <Text as="div" fontSize="12px" className={styles.addonLegend}>
             {spentByService.map(({ item, amount }) => (
               <span key={item.service} className={styles.addonLegendItem}>
                 <span
