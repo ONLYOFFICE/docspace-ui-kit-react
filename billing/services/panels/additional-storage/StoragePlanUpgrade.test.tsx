@@ -1,7 +1,15 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, render, fireEvent, waitFor } from "@testing-library/react";
+import {
+  screen,
+  render,
+  fireEvent,
+  waitFor,
+  act,
+} from "@testing-library/react";
 import { ProductQuantityType } from "@onlyoffice/docspace-api-sdk";
+
+import { TopUpError } from "../../../utils/topUpWallet";
 
 import StoragePlanUpgrade from "./StoragePlanUpgrade";
 
@@ -15,7 +23,8 @@ const mocks = vi.hoisted(() => ({
   difference: 0,
   openStripeCheckout: vi.fn(),
   waitForTopUpCompletion: vi.fn(),
-  topUpDeposit: vi.fn(),
+  topUpShortfall: vi.fn(),
+  onWalletPurchase: vi.fn(),
   updateWalletPayment: vi.fn(),
   navigate: vi.fn(),
   toastError: vi.fn(),
@@ -30,7 +39,6 @@ vi.mock("../../../store/ServicesStoreProvider", () => ({
 vi.mock("../../../../providers/api", () => ({
   useApi: () => ({
     paymentApi: {
-      topUpDeposit: mocks.topUpDeposit,
       updateWalletPayment: mocks.updateWalletPayment,
     },
   }),
@@ -92,11 +100,14 @@ const createStores = (currentStoragePlanSize: number) => {
   mocks.paymentStore = {
     tariff,
     fetchBalance: vi.fn().mockResolvedValue(undefined),
+    topUpShortfall: mocks.topUpShortfall,
+    onWalletPurchase: mocks.onWalletPurchase,
     refreshTransactionHistory: vi.fn(),
     storageServiceName: "disk-storage",
     storagePriceIncrement: 0.14,
     formatWalletCurrency: () => "$0.14",
     walletBalance: 0,
+    availableCredits: 0,
     walletCodeCurrency: "USD",
     isPayer: true,
     isStripeCheckoutRequired: true,
@@ -164,7 +175,7 @@ describe("<StoragePlanUpgrade /> Stripe purchase", () => {
       storageType: String(ProductQuantityType.Add),
     });
     expect(mocks.updateWalletPayment).not.toHaveBeenCalled();
-    expect(mocks.topUpDeposit).not.toHaveBeenCalled();
+    expect(mocks.topUpShortfall).not.toHaveBeenCalled();
   });
 
   it("passes only the difference for an upgrade", async () => {
@@ -241,13 +252,14 @@ describe("<StoragePlanUpgrade /> Stripe purchase", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mocks.openStripeCheckout).not.toHaveBeenCalled();
     expect(mocks.waitForTopUpCompletion).not.toHaveBeenCalled();
-    expect(mocks.topUpDeposit).not.toHaveBeenCalled();
+    expect(mocks.topUpShortfall).not.toHaveBeenCalled();
     expect(mocks.updateWalletPayment).toHaveBeenCalledWith({
       walletQuantityRequestDto: {
         quantity: { storage: 100 },
         productQuantityType: ProductQuantityType.Set,
       },
     });
+    expect(mocks.onWalletPurchase).not.toHaveBeenCalled();
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
 });
@@ -258,8 +270,9 @@ describe("<StoragePlanUpgrade /> purchase with a linked card", () => {
     window.history.pushState({}, "", "/billing/addons/disk-storage");
 
     mocks.isUpgrade = true;
+    mocks.isDowngrade = false;
     mocks.difference = 100;
-    mocks.topUpDeposit.mockResolvedValue({ data: { response: true } });
+    mocks.topUpShortfall.mockResolvedValue(undefined);
     mocks.updateWalletPayment.mockResolvedValue({ data: { response: true } });
   });
 
@@ -275,5 +288,77 @@ describe("<StoragePlanUpgrade /> purchase with a linked card", () => {
     expect(mocks.paymentStore.refreshTransactionHistory).toHaveBeenCalledWith(
       "disk-storage",
     );
+  });
+
+  it("tops up what the whole price of a new subscription needs", async () => {
+    createStores(0);
+    mocks.paymentStore.isStripeCheckoutRequired = false;
+
+    const onClose = await buyStorage("100");
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.topUpShortfall.mock.calls).toEqual([[100 * 0.14]]);
+    expect(mocks.onWalletPurchase).toHaveBeenCalledTimes(1);
+  });
+
+  it("tops up only what the partial fee of an upgrade needs", async () => {
+    createStores(100).fetchPortalTariff.mockResolvedValue({
+      quotas: [{ quantity: 200 }],
+    });
+    mocks.paymentStore.isStripeCheckoutRequired = false;
+    mocks.servicesStore.partialUpgradeFee = 7.5;
+
+    const onClose = await buyStorage("200");
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.topUpShortfall.mock.calls).toEqual([[7.5]]);
+  });
+
+  it.each([
+    ["declined", "Your payment was declined"],
+    ["unconfirmed", "We could not confirm your payment"],
+  ] as const)(
+    "does not buy after a top-up that is %s",
+    async (failure, text) => {
+      createStores(0);
+      mocks.paymentStore.isStripeCheckoutRequired = false;
+      mocks.topUpShortfall.mockRejectedValue(new TopUpError(failure));
+
+      const onClose = await buyStorage("100");
+
+      await waitFor(() =>
+        expect(mocks.paymentStore.fetchBalance).toHaveBeenCalledWith(true),
+      );
+      expect(mocks.toastError.mock.calls[0][0].message).toContain(text);
+      expect(mocks.updateWalletPayment).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reads the balance before a retry when the purchase fails after the top-up", async () => {
+    createStores(0);
+    mocks.paymentStore.isStripeCheckoutRequired = false;
+    mocks.updateWalletPayment.mockResolvedValue({ data: { response: false } });
+    let finishRefresh: () => void = () => {};
+    mocks.paymentStore.fetchBalance = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+
+    await buyStorage("100");
+    await waitFor(() =>
+      expect(mocks.paymentStore.fetchBalance).toHaveBeenCalledWith(true),
+    );
+
+    fireEvent.click(screen.getByTestId("storage_buy"));
+    expect(mocks.topUpShortfall).toHaveBeenCalledTimes(1);
+
+    expect(mocks.onWalletPurchase).not.toHaveBeenCalled();
+
+    await act(async () => finishRefresh());
+    fireEvent.click(screen.getByTestId("storage_buy"));
+    expect(mocks.topUpShortfall).toHaveBeenCalledTimes(2);
   });
 });

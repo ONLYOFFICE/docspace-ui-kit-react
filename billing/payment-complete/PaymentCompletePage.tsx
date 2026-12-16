@@ -19,6 +19,11 @@ import {
   DOCS_CONNECT_DEVPACK_PRODUCT,
 } from "../constants";
 import { formatCurrencyValue } from "../utils/common";
+import {
+  isUnconfirmedTopUp,
+  localizeTopUpError,
+  topUpWallet,
+} from "../utils/topUpWallet";
 import type { TCustomerInfo } from "../types";
 
 import styles from "./PaymentCompletePage.module.scss";
@@ -78,6 +83,7 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
   const [status, setStatus] = React.useState<Status>("loading");
   const [stepIndex, setStepIndex] = React.useState(1);
   const [isActivationError, setIsActivationError] = React.useState(false);
+  const [isTopUpUnconfirmed, setIsTopUpUnconfirmed] = React.useState(false);
   const [isDelayed, setIsDelayed] = React.useState(false);
 
   const {
@@ -194,12 +200,12 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
         setIsDelayed(isDelayedPaymentMethod);
         setStatus("processing");
 
-        await paymentApi.topUpDeposit({
-          topUpDepositRequestDto: { amount, currency },
-        });
+        await topUpWallet(paymentApi, amount, currency);
       } catch (e) {
         console.error("[paywall callback] top-up failed", e);
-        toastr.error(e as Error);
+        // The card itself says that the payment is unconfirmed.
+        if (isUnconfirmedTopUp(e)) setIsTopUpUnconfirmed(true);
+        else toastr.error(localizeTopUpError(e, t));
         setStatus("error");
         return;
       }
@@ -319,6 +325,10 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
       pageContent.errorRedirectUrl ?? pageContent.redirectUrl;
   };
 
+  const onCheckWalletClick = () => {
+    window.location.href = WALLET_REDIRECT_URL;
+  };
+
   const onBackToBillingClick = () => {
     window.location.href = delayedContent.redirectUrl;
   };
@@ -385,6 +395,13 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
               hint={t("AddonActivationFailedHint")}
               buttonLabel={t("TryAgainInAddon")}
               onGoToServiceClick={onErrorRedirectClick}
+            />
+          ) : isTopUpUnconfirmed ? (
+            <ErrorCard
+              title={t("Warning")}
+              hint={t("TopUpUnconfirmed")}
+              buttonLabel={t("WalletTopUpGoToWallet")}
+              onGoToServiceClick={onCheckWalletClick}
             />
           ) : (
             <ErrorCard

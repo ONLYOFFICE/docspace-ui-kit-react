@@ -76,6 +76,7 @@ const SimpleTopUpDialogWrapper: React.FC<SimpleTopUpDialogWrapperProps> = (
     <SimpleTopUpDialog
       {...props}
       paymentApi={paymentApi}
+      topUp={store.topUp}
       formatWalletCurrency={formatWalletCurrency}
       walletCodeCurrency={walletCodeCurrency ?? ""}
       fetchBalance={fetchBalance}

@@ -11,7 +11,6 @@ import TopUpButtons from "./sub-components/TopUpButtons";
 import AutomaticPaymentsBlock from "./sub-components/AutoPayments";
 import { AmountProvider } from "../../wallet/context";
 import styles from "./styles/TopUpModal.module.scss";
-import { useApi } from "../../../providers/api";
 import type { DateTime } from "luxon";
 import { usePaymentStore } from "../../store/PaymentStoreProvider";
 
@@ -40,7 +39,6 @@ const TopUpModal = (props: TopUpModalProps) => {
     serviceName,
   } = props;
 
-  const { paymentApi } = useApi();
   const store = usePaymentStore();
 
   const {
@@ -60,13 +58,6 @@ const TopUpModal = (props: TopUpModalProps) => {
   const balanceValue = formatWalletCurrency!();
 
   const [isLoading, setIsLoading] = useState(false);
-
-  const topUpDeposit = async (amount: number, currency: string) => {
-    const res = await paymentApi.topUpDeposit({
-      topUpDepositRequestDto: { amount, currency },
-    });
-    return res?.data?.response as unknown as string;
-  };
 
   const onFetchHistory = async () => {
     await refreshTransactionHistory(serviceName);
@@ -119,7 +110,7 @@ const TopUpModal = (props: TopUpModalProps) => {
             setIsLoading={setIsLoading}
             isLoading={isLoading}
             isDisabled={walletCustomerStatusNotActive}
-            onTopUpBalance={topUpDeposit}
+            onTopUpBalance={store.topUp}
             afterTopUp={afterTopUp}
           />
         </ModalDialog.Footer>

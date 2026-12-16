@@ -81,6 +81,13 @@ import {
 import { getUsageRange } from "../usage/utils";
 import { getServiceRoute } from "../utils/url";
 import { openLoadingTab } from "../utils/loadingTab";
+import {
+  isUnconfirmedTopUp,
+  localizeTopUpError,
+  TopUpError,
+  topUpWallet,
+} from "../utils/topUpWallet";
+import { getOpenDeposits } from "../shared/top-up-balance/openDeposits";
 import { isDocsConnectServiceName } from "../utils/docs-connect";
 import { combineUrl } from "../../utils/combineUrl";
 import { getCookie } from "../../utils/cookie";
@@ -154,6 +161,12 @@ const getTransactionType = (key: string) => ({
 // a billing request from this page" does not apply: there is no such user on
 // these pages. The flags that matter here are `isOwner` and `isPayer`, which
 // tell admins apart from each other.
+/**
+ * How long an accepted top-up may be missing from the balance before the billing
+ * service is asked about it: spending can hide one that did arrive.
+ */
+const ACCEPTED_TOP_UP_WAIT_MS = 5 * 60 * 1000;
+
 class PaymentStore {
   private paymentApi: PaymentApi;
 
@@ -162,6 +175,16 @@ class PaymentStore {
   private commonSettingsApi: CommonSettingsApi;
 
   #rawApiClient: TApiClient;
+
+  /**
+   * The last top-up whose money the balance has not shown yet. A balance above
+   * `balanceBefore` settles it.
+   */
+  #unsettledTopUp: {
+    balanceBefore: number;
+    at: number;
+    isAccepted: boolean;
+  } | null = null;
 
   #openingInvoiceIds = new Set<number>();
 
@@ -1143,13 +1166,107 @@ class PaymentStore {
 
       if (!res?.data?.response) return;
 
-      runInAction(() => {
-        this.balance = res.data.response as unknown as TBalance;
-      });
+      this.#setBalance(res.data.response as unknown as TBalance);
     } catch (e: unknown) {
       if (e instanceof Error && e.name === "CanceledError") return;
       throw e;
     }
+  };
+
+  #setBalance = (balance: TBalance) => {
+    runInAction(() => {
+      this.balance = balance;
+    });
+
+    if (
+      this.#unsettledTopUp &&
+      this.walletBalance > this.#unsettledTopUp.balanceBefore
+    )
+      this.#unsettledTopUp = null;
+  };
+
+  #charge = async (amount: number, currency: string) => {
+    const charged = { balanceBefore: this.walletBalance, at: Date.now() };
+
+    try {
+      await topUpWallet(this.paymentApi, amount, currency);
+      this.#unsettledTopUp = { ...charged, isAccepted: true };
+    } catch (error) {
+      if (isUnconfirmedTopUp(error))
+        this.#unsettledTopUp = { ...charged, isAccepted: false };
+      throw error;
+    }
+  };
+
+  /** Tops the wallet up and remembers a payment its balance does not show yet. */
+  topUp = async (amount: number, currency: string) => {
+    // The balance to compare with later; the payer chose the amount, so a
+    // failed read does not stop the charge.
+    await this.fetchBalance(true).catch(() => undefined);
+    await this.#charge(amount, currency);
+  };
+
+  /**
+   * Reads the balance right before a charge and decides whether to make it.
+   * Returns false while an accepted top-up is on its way. Throws when the
+   * balance cannot be read, or when an unconfirmed top-up may still arrive: the
+   * billing service is processing one or cannot tell. An empty answer is a
+   * failed read too, unless no balance was ever read: the portal may have no
+   * wallet yet.
+   */
+  #canCharge = async () => {
+    const unsettled = this.#unsettledTopUp;
+    const isOnItsWay =
+      unsettled?.isAccepted === true &&
+      Date.now() - unsettled.at < ACCEPTED_TOP_UP_WAIT_MS;
+
+    try {
+      const res = await this.paymentApi.getCustomerBalance({ refresh: true });
+      const balance = res?.data?.response as unknown as TBalance | undefined;
+
+      if (balance) this.#setBalance(balance);
+      else if (unsettled || this.balance)
+        throw new Error("Wallet balance is unknown");
+
+      if (!this.#unsettledTopUp) return true;
+      if (isOnItsWay) return false;
+
+      const openDeposits = await getOpenDeposits(this.#rawApiClient.instance);
+      if (openDeposits.some(({ status }) => status === "Processing"))
+        throw new Error("A top-up is still processing");
+    } catch (error) {
+      if (isOnItsWay) return false;
+      throw new TopUpError(unsettled ? "unconfirmed" : "notCharged", {
+        cause: error,
+      });
+    }
+
+    this.#unsettledTopUp = null;
+    return true;
+  };
+
+  /**
+   * Charges what the wallet lacks for `dueAmount`, rounded up to a whole unit.
+   * Charges nothing when the wallet has enough or an accepted top-up is not on
+   * the balance yet: the purchase then decides. Rejects when a needed top-up
+   * failed, was not made or has an unknown outcome, and when it would take more
+   * than the payer was shown: the screens count from the stored balance.
+   */
+  topUpShortfall = async (dueAmount: number) => {
+    if (dueAmount <= this.availableCredits) return;
+
+    const shownAmount = Math.ceil(dueAmount - this.availableCredits);
+    if (!(await this.#canCharge())) return;
+
+    const amount = Math.ceil(dueAmount - this.availableCredits);
+    if (amount > shownAmount) throw new TopUpError("notCharged");
+    if (amount > 0)
+      await this.#charge(amount, this.walletCodeCurrency || "USD");
+  };
+
+  /** A purchase was paid for, so an accepted top-up is no longer on its way. */
+  onWalletPurchase = () => {
+    if (this.#unsettledTopUp?.isAccepted) this.#unsettledTopUp = null;
   };
 
   fetchGoodwill = async () => {
@@ -2074,25 +2191,12 @@ class PaymentStore {
 
     try {
       const dueTodayAmount = this.tariffDueTodayAmount ?? this.totalPrice;
-      const isBalanceInsufficient = this.availableCredits < dueTodayAmount;
 
       if (
         type === ProductQuantityType.Add &&
-        isBalanceInsufficient &&
         !this.tariff.isDelayedPaymentMethod
-      ) {
-        const recommendedAmount = Math.ceil(
-          dueTodayAmount - this.availableCredits,
-        );
-        if (recommendedAmount > 0) {
-          await this.paymentApi.topUpDeposit({
-            topUpDepositRequestDto: {
-              amount: recommendedAmount,
-              currency: this.walletCodeCurrency || "USD",
-            },
-          });
-        }
-      }
+      )
+        await this.topUpShortfall(dueTodayAmount);
 
       const updateRes = await this.paymentApi.updateWalletPayment({
         walletQuantityRequestDto: {
@@ -2109,6 +2213,7 @@ class PaymentStore {
       isUpdated = true;
 
       if (type === ProductQuantityType.Add) {
+        this.onWalletPurchase();
         window.dataLayer = window.dataLayer || [];
         window.dataLayer.push({
           event: AnalyticsEvents.Purchase,
@@ -2129,7 +2234,11 @@ class PaymentStore {
       return true;
     } catch (e) {
       console.error(e);
-      toastr.error(t("ErrorNotification"));
+      toastr.error(
+        e instanceof TopUpError
+          ? localizeTopUpError(e, t)
+          : t("ErrorNotification"),
+      );
       return false;
     } finally {
       if (!isUpdated) await this.fetchBalance(true).catch(() => undefined);
