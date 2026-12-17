@@ -4,6 +4,7 @@ import classNames from "classnames";
 import { Row, RowContent } from "../../../components/rows";
 import { Text } from "../../../components/text";
 
+import CreditDetailsLink from "../CreditDetailsLink";
 import InvoiceLink from "../InvoiceLink";
 import styles from "../InvoiceHistory.module.scss";
 
@@ -56,7 +57,9 @@ const InvoiceRow: React.FC<InvoiceRowProps> = ({
       badgesComponent={
         hasInvoice ? (
           <InvoiceLink fontSize="13px" onOpen={onOpenInvoice} />
-        ) : undefined
+        ) : (
+          <CreditDetailsLink fontSize="13px" />
+        )
       }
     >
       <RowContent>{content}</RowContent>
