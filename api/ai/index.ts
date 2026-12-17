@@ -31,22 +31,15 @@ export type TRoomSkillsFolder = {
   roomId: string;
   /** The room's parent (the rooms root), where the room's own rename and removal are announced. */
   roomsRootId?: string;
-  /** Whether the room holds at least one Markdown file — a room without one has nothing to connect. */
+  /** Whether the room's skills catalogue lists a skill — a room without one has nothing to connect. */
   hasSkills: boolean;
 };
 
 /** `FilterType.FilesOnly` on the server: the listing skips subfolders. */
 const FILTER_FILES_ONLY = 1;
 
-/** Files of the room root looked at for a skill; a real skills room holds a handful. */
-const SKILLS_SAMPLE = 100;
-
-const isMarkdown = (file: { title?: string; fileExst?: string }): boolean =>
-  (
-    file.fileExst ??
-    file.title?.slice(file.title.lastIndexOf(".")) ??
-    ""
-  ).toLowerCase() === ".md";
+/** The listing is read for the ids of the room and its parent only. */
+const ROOM_PATH_SAMPLE = 1;
 
 export class AiApi extends BaseCustomApi {
   // Async markdown export via the Node AI service
@@ -76,10 +69,9 @@ export class AiApi extends BaseCustomApi {
       const res = await this.request<{
         current?: { id?: number | string };
         pathParts?: { id?: number | string }[];
-        files?: { title?: string; fileExst?: string }[];
       }>(`/files/rooms/${encodeURIComponent(String(roomId))}/ai`, {
         method: "GET",
-        params: { filterType: FILTER_FILES_ONLY, count: SKILLS_SAMPLE },
+        params: { filterType: FILTER_FILES_ONLY, count: ROOM_PATH_SAMPLE },
       });
       const id = res?.current?.id;
       if (id === undefined || id === null) return null;
@@ -96,7 +88,7 @@ export class AiApi extends BaseCustomApi {
           roomsRoot === undefined || roomsRoot === null
             ? undefined
             : String(roomsRoot),
-        hasSkills: (res.files ?? []).some(isMarkdown),
+        hasSkills: await this.hasRoomSkills(roomId),
       };
     } catch (error) {
       if ((error as { status?: number }).status === 404) {
@@ -107,10 +99,26 @@ export class AiApi extends BaseCustomApi {
   }
 
   // Whether the room is an Instructions room with at least one skill in it —
-  // what the chat connects; see getRoomSkillsFolder.
+  // what the chat connects. The answer is the room's skills catalogue
+  // (`GET /files/rooms/{id}/skills`), the list the AI service reads the
+  // skills of a round from, so a room is connected exactly when the chat
+  // would find a skill in it. 404 is "not an Instructions room" (or no such
+  // room), a plain `false`; a refusal or a failure propagates, and a caller
+  // must not read it as a room without skills.
   async hasRoomSkills(roomId: number | string): Promise<boolean> {
-    const folder = await this.getRoomSkillsFolder(roomId);
-    return folder !== null && folder.hasSkills;
+    try {
+      const res = await this.request<{
+        rooms?: { skills?: unknown[] }[];
+      }>(`/files/rooms/${encodeURIComponent(String(roomId))}/skills`, {
+        method: "GET",
+      });
+      return (res?.rooms ?? []).some((room) => (room.skills ?? []).length > 0);
+    } catch (error) {
+      if ((error as { status?: number }).status === 404) {
+        return false;
+      }
+      throw error;
+    }
   }
 
   startTextToDocx(

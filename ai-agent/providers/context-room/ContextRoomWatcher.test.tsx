@@ -14,6 +14,7 @@ const {
   clouds,
   useCloudsStore,
   getRoomSkillsFolder,
+  hasRoomSkills,
   subscribers,
   listeners,
   socket,
@@ -35,6 +36,7 @@ const {
     { getState: () => clouds },
   );
   const getRoomSkillsFolder = vi.fn();
+  const hasRoomSkills = vi.fn();
   const subscribers = new Set<string>();
   const listeners = new Set<(opt?: unknown) => void>();
   const socket = {
@@ -56,6 +58,7 @@ const {
     clouds,
     useCloudsStore,
     getRoomSkillsFolder,
+    hasRoomSkills,
     subscribers,
     listeners,
     socket,
@@ -67,7 +70,7 @@ vi.mock("@onlyoffice/ai-chat", () => ({
 }));
 
 vi.mock("../../../providers/api", () => ({
-  useApi: () => ({ aiApi: { getRoomSkillsFolder } }),
+  useApi: () => ({ aiApi: { getRoomSkillsFolder, hasRoomSkills } }),
 }));
 
 vi.mock("../../../utils/socket", async (importOriginal) => {
@@ -118,6 +121,7 @@ describe("ContextRoomWatcher", () => {
     subscribers.clear();
     listeners.clear();
     getRoomSkillsFolder.mockResolvedValue(skillsFolder);
+    hasRoomSkills.mockResolvedValue(false);
   });
 
   afterEach(() => {
@@ -209,7 +213,71 @@ describe("ContextRoomWatcher", () => {
       await act(async () => {
         vi.advanceTimersByTime(300);
       });
+      expect(hasRoomSkills).toHaveBeenCalledTimes(1);
+      expect(hasRoomSkills).toHaveBeenCalledWith("12");
       expect(clouds.deselectContextFolder).toHaveBeenCalledTimes(1);
+      expect(clouds.deselectContextFolder).toHaveBeenCalledWith(
+        CONTEXT_ROOM_CLOUD,
+        "12",
+      );
+    });
+
+    // The store lists no skill for a room whose read failed, exactly as for
+    // a room that holds none: the room is asked itself before it is let go.
+    it.each([
+      ["the room's catalogue still lists a skill", async () => true],
+      [
+        "the check fails",
+        async () => {
+          throw Object.assign(new Error("503"), { status: 503 });
+        },
+      ],
+    ])(
+      "keeps a room the store lists no skill for when %s",
+      async (_name, answer) => {
+        clouds.selectedContextFolders = [
+          { cloud: CONTEXT_ROOM_CLOUD, room: sales },
+        ];
+        renderWatcher(sales);
+        await flush();
+
+        hasRoomSkills.mockImplementation(answer);
+        clouds.fetchRoomSkills.mockImplementationOnce(async () => {
+          clouds.roomSkills = [];
+        });
+        emitEvent({
+          cmd: "update",
+          type: "file",
+          id: 1,
+          data: { folderId: 12 },
+        });
+        await act(async () => {
+          vi.advanceTimersByTime(300);
+        });
+
+        expect(hasRoomSkills).toHaveBeenCalledWith("12");
+        expect(clouds.deselectContextFolder).not.toHaveBeenCalled();
+      },
+    );
+
+    it("disconnects a room the user can no longer read", async () => {
+      clouds.selectedContextFolders = [
+        { cloud: CONTEXT_ROOM_CLOUD, room: sales },
+      ];
+      renderWatcher(sales);
+      await flush();
+
+      hasRoomSkills.mockRejectedValue(
+        Object.assign(new Error("403"), { status: 403 }),
+      );
+      clouds.fetchRoomSkills.mockImplementationOnce(async () => {
+        clouds.roomSkills = [];
+      });
+      emitEvent({ cmd: "update", type: "file", id: 1, data: { folderId: 12 } });
+      await act(async () => {
+        vi.advanceTimersByTime(300);
+      });
+
       expect(clouds.deselectContextFolder).toHaveBeenCalledWith(
         CONTEXT_ROOM_CLOUD,
         "12",

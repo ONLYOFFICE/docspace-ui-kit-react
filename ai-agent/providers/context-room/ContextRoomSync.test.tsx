@@ -208,12 +208,27 @@ describe("ContextRoomSync", () => {
     expect(clouds.clearContextFolder).not.toHaveBeenCalled();
   });
 
-  it("treats a failed check as no skills", async () => {
-    hasRoomSkills.mockRejectedValue(new Error("boom"));
-    renderSync({ id: "12", name: "Sales" });
+  it("connects a room whose check failed, and leaves out only the ones known to hold no skills", async () => {
+    hasRoomSkills.mockImplementation(async (roomId: string) => {
+      if (roomId === "12") throw new Error("boom");
+      return false;
+    });
+    render(
+      <ContextRoomProvider
+        rooms={[
+          { id: "12", name: "Sales" },
+          { id: "13", name: "Empty" },
+        ]}
+      >
+        <ContextRoomSync />
+      </ContextRoomProvider>,
+    );
     await flush();
 
-    expect(clouds.selectContextFolders).not.toHaveBeenCalled();
+    expect(clouds.selectContextFolders).toHaveBeenCalledWith(
+      CONTEXT_ROOM_CLOUD,
+      [{ id: "12", name: "Sales" }],
+    );
     expect(clouds.clearContextFolder).not.toHaveBeenCalled();
   });
 

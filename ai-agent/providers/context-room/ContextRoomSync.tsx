@@ -30,9 +30,11 @@ const connectedBySync = new WeakMap<SyncedContextRoom, string[]>();
  * chat closed.
  *
  * Coming to a room (or opening the chat there for the first time) connects
- * it if it holds a `.ai` folder: one `GET /files/rooms/{id}/ai` decides. The
- * skills themselves are then read by the library's clouds store through the
- * AI service. Leaving the rooms it connected for a place without such a
+ * it if its skills catalogue lists a skill: one `GET /files/rooms/{id}/skills`
+ * decides. A check that failed says nothing of the room, so the room is
+ * connected as one that holds skills; the watcher asks again and lets it go
+ * if it holds none. The skills themselves are then read by the library's
+ * clouds store through the AI service. Leaving the rooms it connected for a place without such a
  * room disconnects those rooms, and those alone: a skill set the user
  * picked beside them stays, and so does every skill set when the sync had
  * connected none. Nothing else is taken away: on its first sync,
@@ -108,12 +110,15 @@ const ContextRoomSync = () => {
     let cancelled = false;
     let settled = false;
     Promise.all(
-      rooms.map((room) => aiApi.hasRoomSkills(room.id).catch(() => false)),
+      // `null` is a check that failed: unknown, not a room without skills.
+      rooms.map((room) =>
+        aiApi.hasRoomSkills(room.id).catch((): boolean | null => null),
+      ),
     ).then((flags) => {
       settled = true;
       if (cancelled) return;
       const current = useCloudsStore.getState();
-      const withSkills = rooms.filter((_, index) => flags[index]);
+      const withSkills = rooms.filter((_, index) => flags[index] !== false);
       if (withSkills.length === 0) {
         dropOwnRooms(current);
         return;

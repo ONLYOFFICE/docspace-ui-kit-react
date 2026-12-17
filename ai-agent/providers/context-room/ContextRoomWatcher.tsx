@@ -163,7 +163,11 @@ const ContextRoomWatcher = () => {
     const awaitingSkill = new Set<string>();
 
     // Re-read the skills of every connected room; a room left without one
-    // is disconnected on its own.
+    // is disconnected on its own. The store lists no skill both for a room
+    // that holds none and for one whose read failed, so the room's
+    // catalogue is asked before the room is let go: only its answer that
+    // there is no skill (or no such room, or no access) disconnects, and a
+    // failed check leaves the room connected.
     const scheduleSkillsRefresh = () => {
       scheduleListRefresh();
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
@@ -181,9 +185,20 @@ const ContextRoomWatcher = () => {
                 skill.cloud === CONTEXT_ROOM_CLOUD &&
                 skill.roomId === item.room.id,
             );
-            if (!hasSkill) {
-              state.deselectContextFolder(CONTEXT_ROOM_CLOUD, item.room.id);
-            }
+            if (hasSkill) continue;
+            const roomId = item.room.id;
+            aiApi
+              .hasRoomSkills(roomId)
+              .catch((error: unknown) => {
+                const status = (error as { status?: number }).status;
+                return status === 401 || status === 403 ? false : null;
+              })
+              .then((has) => {
+                if (cancelled || has !== false) return;
+                useCloudsStore
+                  .getState()
+                  .deselectContextFolder(CONTEXT_ROOM_CLOUD, roomId);
+              });
           }
         });
       }, SKILLS_REFRESH_DELAY_MS);
