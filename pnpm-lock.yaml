@@ -322,8 +322,8 @@ importers:
         specifier: 0.45.5
         version: 0.45.5(supports-color@7.2.0)
       '@onlyoffice/ai-chat':
-        specifier: file:onlyoffice-ai-chat-1.1.0-release.4.tgz
-        version: file:onlyoffice-ai-chat-1.1.0-release.4.tgz(998b6c219f2d37f02e9d53c17c2d03b9)
+        specifier: file:onlyoffice-ai-chat-1.1.0-release.4.skills.1.tgz
+        version: file:onlyoffice-ai-chat-1.1.0-release.4.skills.1.tgz(998b6c219f2d37f02e9d53c17c2d03b9)
       '@onlyoffice/doceditor-types':
         specifier: 10.0.0
         version: 10.0.0
@@ -1684,9 +1684,9 @@ packages:
       '@emnapi/core': ^1.7.1 || ^2.0.0-alpha.4
       '@emnapi/runtime': ^1.7.1 || ^2.0.0-alpha.4
 
-  '@onlyoffice/ai-chat@file:onlyoffice-ai-chat-1.1.0-release.4.tgz':
-    resolution: {integrity: sha512-tZfcim4TcZ1BJhR+QurJAXtCk2AIfG2V41hwumJTeuaxXY/2OlFAVjkn09Yf3UFTIicbCHPZpDbJamkqP0z13A==, tarball: file:onlyoffice-ai-chat-1.1.0-release.4.tgz}
-    version: 1.1.0-release.4
+  '@onlyoffice/ai-chat@file:onlyoffice-ai-chat-1.1.0-release.4.skills.1.tgz':
+    resolution: {integrity: sha512-LMn7IZdT3Kpr/JjU8on60Bc1hxhlwKxETJHTNOJk4ZyFIwCZZpWkmDYMHHCQ/6PwpB+32+FkEVdCj+x+uG4MKg==, tarball: file:onlyoffice-ai-chat-1.1.0-release.4.skills.1.tgz}
+    version: 1.1.0-release.4.skills.1
     peerDependencies:
       '@anthropic-ai/sdk': ^1.11.0
       '@assistant-ui/react': ^0.15.37
@@ -7906,7 +7906,7 @@ snapshots:
       '@tybys/wasm-util': 0.10.4
     optional: true
 
-  '@onlyoffice/ai-chat@file:onlyoffice-ai-chat-1.1.0-release.4.tgz(998b6c219f2d37f02e9d53c17c2d03b9)':
+  '@onlyoffice/ai-chat@file:onlyoffice-ai-chat-1.1.0-release.4.skills.1.tgz(998b6c219f2d37f02e9d53c17c2d03b9)':
     dependencies:
       '@assistant-ui/react': 0.15.38(@types/react-dom@19.2.3(@types/react@19.2.10))(@types/react@19.2.10)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(use-sync-external-store@1.7.0(react@19.2.8))
       assistant-stream: 0.3.59
