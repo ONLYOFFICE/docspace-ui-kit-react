@@ -25,10 +25,6 @@ const ContextRoomsContext = createContext<ContextRoom[]>([]);
 /** The rooms the host offers as context, in the host's order; empty outside a room. */
 export const useContextRooms = () => useContext(ContextRoomsContext);
 
-/** The first offered room, for callers that read one room. */
-export const useContextRoom = (): ContextRoom | null =>
-  useContext(ContextRoomsContext)[0] ?? null;
-
 export type SyncedContextRoom = MutableRefObject<string | null | undefined>;
 
 const SyncedContextRoomContext = createContext<SyncedContextRoom | null>(null);
@@ -44,9 +40,7 @@ export const useSyncedContextRoom = (): SyncedContextRoom => {
 };
 
 type ContextRoomProviderProps = {
-  /** One room, the way a section passes the room the user is in. */
-  room?: ContextRoom | null;
-  /** Several rooms, the way an AI project passes its Instructions rooms. Wins over `room`. */
+  /** The rooms the host offers, the way an AI project passes its Instructions rooms. */
   rooms?: ContextRoom[] | null;
   children: ReactNode;
 };
@@ -55,11 +49,10 @@ const roomsKey = (rooms: ContextRoom[]) =>
   rooms.map((room) => `${room.id}\u0000${room.name}`).join("\u0001");
 
 export const ContextRoomProvider = ({
-  room,
   rooms,
   children,
 }: ContextRoomProviderProps) => {
-  const list = rooms ?? (room ? [room] : []);
+  const list = rooms ?? [];
   const key = roomsKey(list);
   // Memoised by content: a new array of the same rooms is the same value.
   const listRef = useRef(list);

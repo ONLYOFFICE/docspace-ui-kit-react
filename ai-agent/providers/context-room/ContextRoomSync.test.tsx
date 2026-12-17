@@ -36,7 +36,7 @@ const flush = () => act(async () => {});
 
 const renderSync = (room: { id: string; name: string } | null) =>
   render(
-    <ContextRoomProvider room={room}>
+    <ContextRoomProvider rooms={room ? [room] : null}>
       <ContextRoomSync />
     </ContextRoomProvider>,
   );
@@ -50,7 +50,7 @@ const Chat = ({
   room: { id: string; name: string } | null;
   open: boolean;
 }) => (
-  <ContextRoomProvider room={room}>
+  <ContextRoomProvider rooms={room ? [room] : null}>
     {open ? <ContextRoomSync /> : null}
   </ContextRoomProvider>
 );
@@ -126,7 +126,7 @@ describe("ContextRoomSync", () => {
     expect(clouds.selectContextFolders).toHaveBeenCalledTimes(1);
 
     rerender(
-      <ContextRoomProvider room={{ id: "13", name: "Empty" }}>
+      <ContextRoomProvider rooms={[{ id: "13", name: "Empty" }]}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -149,7 +149,7 @@ describe("ContextRoomSync", () => {
     ];
 
     rerender(
-      <ContextRoomProvider room={null}>
+      <ContextRoomProvider rooms={null}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -169,7 +169,7 @@ describe("ContextRoomSync", () => {
     ];
 
     rerender(
-      <ContextRoomProvider room={null}>
+      <ContextRoomProvider rooms={null}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -238,7 +238,7 @@ describe("ContextRoomSync", () => {
     await flush();
 
     rerender(
-      <ContextRoomProvider room={{ id: "12", name: "Sales" }}>
+      <ContextRoomProvider rooms={[{ id: "12", name: "Sales" }]}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -247,7 +247,7 @@ describe("ContextRoomSync", () => {
     expect(hasRoomSkills).toHaveBeenCalledTimes(1);
 
     rerender(
-      <ContextRoomProvider room={{ id: "13", name: "Legal" }}>
+      <ContextRoomProvider rooms={[{ id: "13", name: "Legal" }]}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -259,7 +259,7 @@ describe("ContextRoomSync", () => {
     );
 
     rerender(
-      <ContextRoomProvider room={null}>
+      <ContextRoomProvider rooms={null}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -409,7 +409,7 @@ describe("ContextRoomSync", () => {
     await flush();
 
     rerender(
-      <ContextRoomProvider room={null}>
+      <ContextRoomProvider rooms={null}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );

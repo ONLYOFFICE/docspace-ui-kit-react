@@ -94,7 +94,7 @@ const emitEvent = (opt: {
 
 const renderWatcher = (room: { id: string; name: string } | null) =>
   render(
-    <ContextRoomProvider room={room}>
+    <ContextRoomProvider rooms={room ? [room] : null}>
       <ContextRoomWatcher />
     </ContextRoomProvider>,
   );
@@ -548,7 +548,7 @@ describe("ContextRoomWatcher", () => {
 
       clouds.contextFolders = [{ cloud: CONTEXT_ROOM_CLOUD, rooms: [legal] }];
       view.rerender(
-        <ContextRoomProvider room={null}>
+        <ContextRoomProvider rooms={null}>
           <ContextRoomWatcher />
         </ContextRoomProvider>,
       );
