@@ -38,8 +38,8 @@ type DataTableBodyProps<T> = {
   renderRow?: (props: DataTableRenderRowProps<T>) => React.ReactNode;
   /** The table's `virtualize`, already told apart from `false`. */
   virtualize: DataTableVirtualize | null;
-  /** The table's scroller, once found. */
-  scroller: ScrollTarget | null;
+  /** Returns the table's scroller, once found. */
+  getScroller: () => ScrollTarget | null;
   loadMore?: DataTableLoadMore;
   rowHeight: number;
   apiRef?: React.Ref<DataTableApi>;
@@ -93,12 +93,13 @@ export const DataTableBody = <T,>({
   getRowProps,
   renderRow,
   virtualize,
-  scroller,
+  getScroller,
   loadMore,
   rowHeight,
   apiRef,
   testId,
 }: DataTableBodyProps<T>) => {
+  const scroller = getScroller();
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const tailRef = useRef<HTMLDivElement | null>(null);
 
