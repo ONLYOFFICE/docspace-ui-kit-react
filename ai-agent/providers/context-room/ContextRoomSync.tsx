@@ -10,6 +10,7 @@ import {
   useSyncedContextRoom,
   type SyncedContextRoom,
 } from "./index";
+import { checkRoomSkills } from "./roomSkillsCheck";
 
 // DocSpace is a single cloud to the chat library. The AI service lists the
 // Instructions rooms under the same label (`CONTEXT_CLOUD` in ASC.AI.Chat),
@@ -115,12 +116,7 @@ const ContextRoomSync = () => {
     Promise.all(
       // `null` is a check that failed: unknown, not a room without skills.
       // A room the user may not read has none for them.
-      rooms.map((room) =>
-        aiApi.hasRoomSkills(room.id).catch((error: unknown): false | null => {
-          const status = (error as { status?: number }).status;
-          return status === 401 || status === 403 ? false : null;
-        }),
-      ),
+      rooms.map((room) => checkRoomSkills(aiApi, room.id)),
     ).then((flags) => {
       settled = true;
       if (cancelled) return;

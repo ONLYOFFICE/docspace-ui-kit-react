@@ -108,7 +108,6 @@ const skillsFolder = {
   id: "12",
   roomId: "12",
   roomsRootId: "7",
-  hasSkills: true,
 };
 
 describe("ContextRoomWatcher", () => {
@@ -133,6 +132,7 @@ describe("ContextRoomWatcher", () => {
       clouds.selectedContextFolders = [
         { cloud: CONTEXT_ROOM_CLOUD, room: sales },
       ];
+      hasRoomSkills.mockResolvedValue(true);
     });
 
     it("listens to the rooms root and the room", async () => {
@@ -194,11 +194,12 @@ describe("ContextRoomWatcher", () => {
         id: roomId,
         roomId,
         roomsRootId: "7",
-        hasSkills: true,
       }));
       renderWatcher(sales);
       await flush();
 
+      hasRoomSkills.mockClear();
+      hasRoomSkills.mockResolvedValue(false);
       clouds.fetchRoomSkills.mockImplementationOnce(async () => {
         clouds.roomSkills = [
           { id: "l1", cloud: CONTEXT_ROOM_CLOUD, roomId: "30" },
@@ -343,10 +344,7 @@ describe("ContextRoomWatcher", () => {
     });
 
     it("disconnects at once when the room holds no skill any more", async () => {
-      getRoomSkillsFolder.mockResolvedValue({
-        ...skillsFolder,
-        hasSkills: false,
-      });
+      hasRoomSkills.mockResolvedValue(false);
       renderWatcher(sales);
       await flush();
 
@@ -356,10 +354,18 @@ describe("ContextRoomWatcher", () => {
       );
     });
 
-    it.each([401, 403])(
-      "disconnects when the lookup answers %s: the room is gone for this user",
-      async (status) => {
-        getRoomSkillsFolder.mockRejectedValue(
+    it.each([
+      ["lookup", 401],
+      ["lookup", 403],
+      ["catalogue", 401],
+      ["catalogue", 403],
+    ] as const)(
+      "disconnects when the %s answers %s: the room is gone for this user",
+      async (which, status) => {
+        (which === "lookup"
+          ? getRoomSkillsFolder
+          : hasRoomSkills
+        ).mockRejectedValue(
           Object.assign(new Error(String(status)), { status }),
         );
         renderWatcher(sales);
@@ -373,16 +379,20 @@ describe("ContextRoomWatcher", () => {
       },
     );
 
-    it("keeps the connection when the skills lookup fails", async () => {
-      getRoomSkillsFolder.mockRejectedValue(
-        Object.assign(new Error("503"), { status: 503 }),
-      );
-      renderWatcher(sales);
-      await flush();
+    it.each(["lookup", "catalogue"])(
+      "keeps the connection when the %s fails",
+      async (which) => {
+        (which === "lookup"
+          ? getRoomSkillsFolder
+          : hasRoomSkills
+        ).mockRejectedValue(Object.assign(new Error("503"), { status: 503 }));
+        renderWatcher(sales);
+        await flush();
 
-      expect(clouds.deselectContextFolder).not.toHaveBeenCalled();
-      expect(socket.emit).not.toHaveBeenCalled();
-    });
+        expect(clouds.deselectContextFolder).not.toHaveBeenCalled();
+        expect(socket.emit).not.toHaveBeenCalled();
+      },
+    );
 
     it("leaves the file list's own subscription alone", async () => {
       subscribers.add("DIR-12"); // the file list shows the room
@@ -403,15 +413,18 @@ describe("ContextRoomWatcher", () => {
   });
 
   describe("with the current room not connected", () => {
-    it("watches the room", async () => {
-      getRoomSkillsFolder.mockResolvedValue({
-        ...skillsFolder,
-        hasSkills: false,
+    const tick = () =>
+      act(async () => {
+        vi.advanceTimersByTime(300);
       });
+
+    it("watches the room", async () => {
       renderWatcher(sales);
       await flush();
 
-      expect(getRoomSkillsFolder).toHaveBeenCalledWith("12");
+      expect(hasRoomSkills).toHaveBeenCalledWith("12");
+      // The socket ids are not needed to watch it.
+      expect(getRoomSkillsFolder).not.toHaveBeenCalled();
       expect(socket.emit).toHaveBeenCalledTimes(1);
       expect(socket.emit).toHaveBeenCalledWith("subscribe", {
         roomParts: ["DIR-12"],
@@ -419,13 +432,10 @@ describe("ContextRoomWatcher", () => {
       });
     });
 
-    it("connects the room when its first skill file lands", async () => {
-      getRoomSkillsFolder.mockResolvedValue({
-        ...skillsFolder,
-        hasSkills: false,
-      });
+    it("connects the room when its catalogue lists the first skill", async () => {
       renderWatcher(sales);
       await flush();
+      hasRoomSkills.mockClear();
 
       emitEvent({
         cmd: "create",
@@ -433,27 +443,80 @@ describe("ContextRoomWatcher", () => {
         id: 1,
         data: { folderId: 12, title: "notes.txt", fileExst: ".txt" },
       });
+      await tick();
+      expect(hasRoomSkills).not.toHaveBeenCalled();
       expect(clouds.selectContextFolder).not.toHaveBeenCalled();
 
+      hasRoomSkills.mockResolvedValue(true);
       emitEvent({
         cmd: "create",
         type: "file",
         id: 2,
         data: { folderId: 12, title: "pdf.md", fileExst: ".md" },
       });
+      emitEvent({
+        cmd: "update",
+        type: "file",
+        id: 2,
+        data: { folderId: 12, title: "pdf.md", fileExst: ".md" },
+      });
+      expect(clouds.selectContextFolder).not.toHaveBeenCalled();
+      await tick();
+      // A burst of events asks the catalogue once.
+      expect(hasRoomSkills).toHaveBeenCalledTimes(1);
+      expect(hasRoomSkills).toHaveBeenCalledWith("12");
+      expect(clouds.selectContextFolder).toHaveBeenCalledTimes(1);
       expect(clouds.selectContextFolder).toHaveBeenCalledWith(
         CONTEXT_ROOM_CLOUD,
         sales,
       );
-      // The picker gains the room: its list is re-read, debounced.
-      await act(async () => {
-        vi.advanceTimersByTime(300);
-      });
+      // The picker gains the room: its list is re-read.
       expect(clouds.fetchContextFolders).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ["lists no skill", async () => false],
+      [
+        "check fails",
+        async () => {
+          throw Object.assign(new Error("503"), { status: 503 });
+        },
+      ],
+    ])(
+      "keeps watching when a Markdown file lands but the catalogue %s",
+      async (_name, answer) => {
+        renderWatcher(sales);
+        await flush();
+
+        hasRoomSkills.mockImplementation(answer);
+        emitEvent({
+          cmd: "create",
+          type: "file",
+          id: 1,
+          data: { folderId: 12, title: "README.md", fileExst: ".md" },
+        });
+        await tick();
+        expect(clouds.selectContextFolder).not.toHaveBeenCalled();
+
+        // A later valid skill still connects the room.
+        hasRoomSkills.mockResolvedValue(true);
+        emitEvent({
+          cmd: "create",
+          type: "file",
+          id: 2,
+          data: { folderId: 12, title: "skill.md", fileExst: ".md" },
+        });
+        await tick();
+        expect(clouds.selectContextFolder).toHaveBeenCalledWith(
+          CONTEXT_ROOM_CLOUD,
+          sales,
+        );
+      },
+    );
+
     it("does not connect a room that is no skills room", async () => {
-      getRoomSkillsFolder.mockResolvedValue(null);
+      // The catalogue of a room that is no Instructions room answers 404:
+      // no skill.
       renderWatcher(sales);
       await flush();
 
@@ -463,6 +526,7 @@ describe("ContextRoomWatcher", () => {
         id: 3,
         data: { folderId: 12, title: "skill.md" },
       });
+      await tick();
       expect(clouds.selectContextFolder).not.toHaveBeenCalled();
     });
   });
@@ -474,18 +538,23 @@ describe("ContextRoomWatcher", () => {
     ];
     getRoomSkillsFolder.mockImplementation(async (roomId: string) =>
       roomId === "30"
-        ? { id: "30", roomId: "30", roomsRootId: "7", hasSkills: true }
-        : { ...skillsFolder, hasSkills: false },
+        ? { id: "30", roomId: "30", roomsRootId: "7" }
+        : skillsFolder,
     );
+    hasRoomSkills.mockImplementation(async (roomId: string) => roomId === "30");
     renderWatcher(sales);
     await flush();
 
     expect(getRoomSkillsFolder).not.toHaveBeenCalledWith("12");
+    expect(hasRoomSkills).not.toHaveBeenCalledWith("12");
     emitEvent({
       cmd: "create",
       type: "file",
       id: 4,
       data: { folderId: 12, title: "skill.md" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
     });
     expect(clouds.selectContextFolder).not.toHaveBeenCalled();
     expect(clouds.deselectContextFolder).not.toHaveBeenCalled();
@@ -493,6 +562,7 @@ describe("ContextRoomWatcher", () => {
 
   it("leaves a room the user let go alone when another skill lands there", async () => {
     // Nothing connected, the room already holds skills: a Disconnect.
+    hasRoomSkills.mockResolvedValue(true);
     renderWatcher(sales);
     await flush();
 
@@ -507,14 +577,13 @@ describe("ContextRoomWatcher", () => {
       id: 5,
       data: { folderId: 12, title: "more.md" },
     });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
     expect(clouds.selectContextFolder).not.toHaveBeenCalled();
   });
 
   it("ignores folders appearing in the current room", async () => {
-    getRoomSkillsFolder.mockResolvedValue({
-      ...skillsFolder,
-      hasSkills: false,
-    });
     renderWatcher(sales);
     await flush();
 
@@ -538,8 +607,8 @@ describe("ContextRoomWatcher", () => {
       ];
       getRoomSkillsFolder.mockImplementation(async (roomId: string) =>
         roomId === "77"
-          ? { id: "77", roomId: "77", roomsRootId: "7", hasSkills: true }
-          : { id: "78", roomId: "78", roomsRootId: "7", hasSkills: true },
+          ? { id: "77", roomId: "77", roomsRootId: "7" }
+          : { id: "78", roomId: "78", roomsRootId: "7" },
       );
     });
 
@@ -555,6 +624,8 @@ describe("ContextRoomWatcher", () => {
       expect(getRoomSkillsFolder).toHaveBeenCalledWith("77");
       expect(getRoomSkillsFolder).toHaveBeenCalledWith("78");
       expect(subscribers).toEqual(new Set(["DIR-77", "DIR-78", "DIR-7"]));
+      // The socket ids alone are needed: the catalogue is not asked.
+      expect(hasRoomSkills).not.toHaveBeenCalled();
     });
 
     it("re-reads the list when an offered room is renamed or removed", async () => {

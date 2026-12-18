@@ -31,8 +31,6 @@ export type TRoomSkillsFolder = {
   roomId: string;
   /** The room's parent (the rooms root), where the room's own rename and removal are announced. */
   roomsRootId?: string;
-  /** Whether the room's skills catalogue lists a skill — a room without one has nothing to connect. */
-  hasSkills: boolean;
 };
 
 /** `FilterType.FilesOnly` on the server: the listing skips subfolders. */
@@ -57,11 +55,11 @@ export class AiApi extends BaseCustomApi {
   // The skills folder of an Instructions room (`GET /files/rooms/{id}/ai`:
   // the room's own root), as the ids the chat needs to follow it on the
   // socket — the room, and the room's parent (the rooms root), where the
-  // room's own rename and removal are announced — and whether it holds a
-  // skill at all. The skills themselves are read by the AI service; here
-  // the files are only looked at for a Markdown one. 404 is "not an
-  // Instructions room" (or no such room), a plain `null`; a refusal or a
-  // failure propagates.
+  // room's own rename and removal are announced. Whether the room holds a
+  // skill is a separate question (`hasRoomSkills`), asked only by the
+  // callers that need it, so a lookup for the socket ids alone costs one
+  // request. 404 is "not an Instructions room" (or no such room), a plain
+  // `null`; a refusal or a failure propagates.
   async getRoomSkillsFolder(
     roomId: number | string,
   ): Promise<TRoomSkillsFolder | null> {
@@ -88,7 +86,6 @@ export class AiApi extends BaseCustomApi {
           roomsRoot === undefined || roomsRoot === null
             ? undefined
             : String(roomsRoot),
-        hasSkills: await this.hasRoomSkills(roomId),
       };
     } catch (error) {
       if ((error as { status?: number }).status === 404) {
