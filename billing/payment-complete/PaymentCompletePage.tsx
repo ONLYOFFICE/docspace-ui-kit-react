@@ -20,6 +20,7 @@ import {
 } from "../constants";
 import { formatCurrencyValue } from "../utils/common";
 import {
+  isDeclinedTopUp,
   isUnconfirmedTopUp,
   localizeTopUpError,
   topUpWallet,
@@ -84,6 +85,7 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
   const [stepIndex, setStepIndex] = React.useState(1);
   const [isActivationError, setIsActivationError] = React.useState(false);
   const [isTopUpUnconfirmed, setIsTopUpUnconfirmed] = React.useState(false);
+  const [isTopUpDeclined, setIsTopUpDeclined] = React.useState(false);
   const [isDelayed, setIsDelayed] = React.useState(false);
 
   const {
@@ -203,8 +205,9 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
         await topUpWallet(paymentApi, amount, currency);
       } catch (e) {
         console.error("[paywall callback] top-up failed", e);
-        // The card itself says that the payment is unconfirmed.
+        // The card itself says that the payment is unconfirmed or declined.
         if (isUnconfirmedTopUp(e)) setIsTopUpUnconfirmed(true);
+        else if (isDeclinedTopUp(e)) setIsTopUpDeclined(true);
         else toastr.error(localizeTopUpError(e, t));
         setStatus("error");
         return;
@@ -406,7 +409,14 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
           ) : (
             <ErrorCard
               title={pageContent.errorTitle ?? t("WalletTopUpErrorTitle")}
-              hint={pageContent.errorHint ?? t("WalletTopUpCallbackErrorHint")}
+              lead={
+                isTopUpDeclined ? t("WalletTopUpPaymentMethodSaved") : undefined
+              }
+              hint={
+                isTopUpDeclined
+                  ? t("TopUpDeclinedTopUpAgain")
+                  : (pageContent.errorHint ?? t("WalletTopUpCallbackErrorHint"))
+              }
               buttonLabel={t("WalletTopUpErrorRetry")}
               onGoToServiceClick={onErrorRedirectClick}
             />

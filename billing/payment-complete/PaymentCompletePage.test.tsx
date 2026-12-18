@@ -41,9 +41,17 @@ vi.mock("./sub-components/SuccessCard", () => ({
   default: () => <div data-testid="success" />,
 }));
 vi.mock("./sub-components/ErrorCard", () => ({
-  default: ({ hint, buttonLabel }: { hint: string; buttonLabel: string }) => (
+  default: ({
+    lead,
+    hint,
+    buttonLabel,
+  }: {
+    lead?: string;
+    hint: string;
+    buttonLabel: string;
+  }) => (
     <div data-testid="error">
-      {hint} {buttonLabel}
+      {lead} {hint} {buttonLabel}
     </div>
   ),
 }));
@@ -132,14 +140,15 @@ describe("<PaymentCompletePage /> storage purchase", () => {
 
     openCallback(`${STORAGE_CALLBACK}&storageQuantity=100&storageType=1`);
 
-    expect(await screen.findByTestId("error")).toHaveTextContent(
-      "Try again in Wallet",
+    const card = await screen.findByTestId("error");
+    expect(card).toHaveTextContent("Try again in Wallet");
+    expect(card).toHaveTextContent(
+      "Your payment method was saved successfully.",
     );
-    expect(toastr.error).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining("Your payment was declined"),
-      }),
+    expect(card).toHaveTextContent(
+      "Your payment was declined, so the wallet was not topped up. Try topping up again, or use another payment method.",
     );
+    expect(toastr.error).not.toHaveBeenCalled();
     expect(mocks.updateWalletPayment).not.toHaveBeenCalled();
   });
 

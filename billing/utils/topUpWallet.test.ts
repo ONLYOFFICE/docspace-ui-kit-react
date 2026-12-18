@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import type { PaymentApi } from "@onlyoffice/docspace-api-sdk";
 
 import {
+  isDeclinedTopUp,
   isUnconfirmedTopUp,
   localizeTopUpError,
   TopUpError,
@@ -38,6 +39,7 @@ describe("topUpWallet", () => {
     const error = await topUp(answer(false));
 
     expect(error).toMatchObject({ failure: "declined" });
+    expect(isDeclinedTopUp(error)).toBe(true);
     expect(isUnconfirmedTopUp(error)).toBe(false);
   });
 

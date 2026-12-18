@@ -62,6 +62,9 @@ export const topUpWallet = async (
 export const isUnconfirmedTopUp = (error: unknown) =>
   error instanceof TopUpError && error.failure === "unconfirmed";
 
+export const isDeclinedTopUp = (error: unknown) =>
+  error instanceof TopUpError && error.failure === "declined";
+
 /** The error to show for a failed top-up, in the user's language. */
 export const localizeTopUpError = (error: unknown, t: TTranslation) => {
   if (!(error instanceof TopUpError)) return error as Error;
