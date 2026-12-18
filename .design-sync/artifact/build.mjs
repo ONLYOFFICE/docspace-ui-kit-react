@@ -135,6 +135,24 @@ ${defs}
 })();
 `;
 }
+// The stories' order in a component's CSF file, Default first. The file is
+// named in the header of the generated .d.ts:
+// "<Name> - from <package>@<version> (./components/.../<Name>.stories.tsx)".
+function storyOrder(dts, name) {
+  const m = dts.match(/\((\.\/[^)\s]+\.stories\.tsx)\)/);
+  if (!m) return [];
+  const file = path.join(REPO, m[1]);
+  if (!fs.existsSync(file))
+    throw new Error(`${name}: stories file ${m[1]} not found`);
+  const names = [
+    ...fs
+      .readFileSync(file, "utf8")
+      .matchAll(/^export\s+const\s+([A-Z][A-Za-z0-9_]*)\b/gm),
+  ].map((x) => x[1]);
+  return names.includes("Default")
+    ? ["Default", ...names.filter((n) => n !== "Default")]
+    : names;
+}
 function pkgVersion(name) {
   return JSON.parse(
     fs.readFileSync(
@@ -174,6 +192,21 @@ for (const c of comps) {
     )
     .replace(/\.\.\/\.\.\/\.\.\/_preview\/[A-Za-z0-9]+\.js/g, "./preview.js")
     .replace(/\.\.\/\.\.\/\.\.\/_preview\/[A-Za-z0-9]+\.css/g, "./preview.css");
+  // Story order. The card lists the preview module's exports, which the
+  // converter's bundler emits in alphabetical order, so CssCustomization
+  // came before Default and a single card showed it instead. Sort them as
+  // Storybook does, by their order in the stories file, with Default first;
+  // a column card's primaryStory still moves to the top after this.
+  const order = storyOrder(d, c.name);
+  if (order.length) {
+    const marker = "window.__dsCells=E.slice();";
+    if (!html.includes(marker))
+      throw new Error(`${c.name}: no story list to order in its preview`);
+    html = html.replace(
+      marker,
+      `var O=${JSON.stringify(order)};E.sort(function(a,b){var i=O.indexOf(a),j=O.indexOf(b);return (i<0?O.length:i)-(j<0?O.length:j)});\n    ${marker}`,
+    );
+  }
   const left = [...html.matchAll(/(?:src|href)="(\.\.\/[^"]*)"/g)].map(
     (m) => m[1],
   );
