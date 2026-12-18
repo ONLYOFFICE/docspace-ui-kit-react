@@ -73,12 +73,76 @@ write(
   "components/bundle.css",
   fs.readFileSync(path.join(DS, "_ds_bundle.css")),
 );
-// React 19, as the kit's previews were verified with. The converter merges
-// React DOM into react.js, which assigns both globals.
-write(
-  "components/lib/react.js",
-  fs.readFileSync(path.join(DS, "_vendor", "react.js")),
-);
+// React 19, the version the kit's previews were verified with, as one classic
+// script that assigns window.React and window.ReactDOM (React DOM ships in
+// react.js; react-dom.js only says so).
+//
+// The production build, not the converter's ds-bundle/_vendor/react.js: that
+// one is React's development build, whose Performance-track logging walks the
+// props that changed. The artifact runs every card in a frame whose parent is
+// claude.ai, on another origin, so a Window in props (DataTable's scroller
+// once it has found the page) leads it into window.parent, the read throws
+// a SecurityError, and every root on the card stops: a blank card that renders
+// fine in Storybook and in a local check. Production React has none of that
+// logging. The four CommonJS files below require only each other, so a small
+// loader stands in for a bundler.
+write("components/lib/react.js", reactProduction());
+function reactProduction() {
+  const reactDir = path.dirname(
+    path.join(REPO, "node_modules", "react", "package.json"),
+  );
+  const domDir = path.dirname(
+    fs.realpathSync(
+      path.join(REPO, "node_modules", "react-dom", "package.json"),
+    ),
+  );
+  const schedulerDir = path.dirname(
+    fs.realpathSync(path.join(domDir, "..", "scheduler", "package.json")),
+  );
+  const modules = {
+    react: path.join(reactDir, "cjs", "react.production.js"),
+    "react-dom": path.join(domDir, "cjs", "react-dom.production.js"),
+    "react-dom/client": path.join(
+      domDir,
+      "cjs",
+      "react-dom-client.production.js",
+    ),
+    scheduler: path.join(schedulerDir, "cjs", "scheduler.production.js"),
+  };
+  const defs = Object.entries(modules)
+    .map(
+      ([name, file]) =>
+        `${JSON.stringify(name)}: function (module, exports, require) {\n${fs.readFileSync(file, "utf8")}\n}`,
+    )
+    .join(",\n");
+  return `/* React ${pkgVersion("react")} and React DOM ${pkgVersion("react-dom")}, production builds; assigns window.React and window.ReactDOM. */
+(function () {
+  var process = { env: { NODE_ENV: "production" } };
+  var defs = {
+${defs}
+  };
+  var cache = {};
+  function require(name) {
+    if (cache[name]) return cache[name].exports;
+    if (!defs[name]) throw new Error("react.js: no module " + name);
+    var module = (cache[name] = { exports: {} });
+    defs[name].call(module.exports, module, module.exports, require);
+    return module.exports;
+  }
+  // Plain copies: the bundle writes onto window.React (Fragment and others).
+  window.React = Object.assign({}, require("react"));
+  window.ReactDOM = Object.assign({}, require("react-dom"), require("react-dom/client"));
+})();
+`;
+}
+function pkgVersion(name) {
+  return JSON.parse(
+    fs.readFileSync(
+      path.join(REPO, "node_modules", name, "package.json"),
+      "utf8",
+    ),
+  ).version;
+}
 write(
   "components/lib/react-dom.js",
   "/* React DOM ships inside lib/react.js, which assigns window.React and window.ReactDOM. */\n",
@@ -307,13 +371,13 @@ const index = {
   libraries: [
     {
       name: "react",
-      version: "19.2.8",
+      version: pkgVersion("react"),
       global: "React",
       file: "components/lib/react.js",
     },
     {
       name: "react-dom",
-      version: "19.2.8",
+      version: pkgVersion("react-dom"),
       global: "ReactDOM",
       file: "components/lib/react-dom.js",
     },
