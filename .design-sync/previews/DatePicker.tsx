@@ -59,10 +59,14 @@ function compose(S: any, key: string) {
 function openOnMount(Story: any, selector: string) {
   return function Opened() {
     const ref = React.useRef<HTMLDivElement>(null);
-    React.useEffect(() => {
-      const el = ref.current?.querySelector(selector) as HTMLElement | null;
-      el?.click();
-    }, []);
+    React.useEffect(
+      () =>
+        whenFramed(() => {
+          const el = ref.current?.querySelector(selector) as HTMLElement | null;
+          el?.click();
+        }),
+      [],
+    );
     return (
       <div ref={ref} style={{ display: "contents" }}>
         <Story />
@@ -102,3 +106,29 @@ export const CssCustomization = /* Css Customization */ compose(
   S,
   "CssCustomization",
 );
+
+// OWNED: the artifact opens a card's frame at a guessed height and grows it
+// to the content afterwards. A list opened at mount measured the short frame,
+// found no room below its trigger and flipped up, out of the cell. Wait until
+// the frame holds the whole page (or 3 s pass), then open.
+function whenFramed(open: () => void): () => void {
+  const start = Date.now();
+  let frame = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tick = () => {
+    const doc = document.documentElement;
+    if (
+      doc.scrollHeight <= window.innerHeight + 1 ||
+      Date.now() - start > 3000
+    ) {
+      timer = setTimeout(open, 50);
+      return;
+    }
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+  return () => {
+    cancelAnimationFrame(frame);
+    if (timer) clearTimeout(timer);
+  };
+}

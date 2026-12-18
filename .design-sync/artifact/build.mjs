@@ -60,6 +60,7 @@ bundle = bundle.replace(/^\/\* @ds-bundle:.*?\*\/\n?/, "");
 bundle = bundle
   .replace(/<!--/g, "\\x3C!--")
   .replace(/<\/script/gi, "\\x3C/script");
+const DATA_URL_REQUESTS = `(${dataUrlRequests.toString()})();`;
 const header = {
   format: 4,
   namespace: config.globalName,
@@ -67,8 +68,102 @@ const header = {
 };
 write(
   "components/bundle.js",
-  `/* @ds-bundle: ${JSON.stringify(header)} */\n${bundle}`,
+  `/* @ds-bundle: ${JSON.stringify(header)} */\n${DATA_URL_REQUESTS}\n${bundle}`,
 );
+
+// The kit draws its icons with react-svg, whose injector fetches every SVG
+// with XMLHttpRequest - the bundled ones too, which are data: URLs. The
+// artifact's Content-Security-Policy (connect-src) refuses a request to a
+// data: URL, so in the artifact every such icon stayed empty while Storybook
+// showed it. This answers XMLHttpRequest and fetch for data: URLs from the
+// URL itself, with no request; every other URL goes through untouched.
+function dataUrlRequests() {
+  /* global XMLHttpRequest, DOMParser, TextDecoder, Event, Response, atob */
+  var decode = function (url) {
+    var comma = url.indexOf(",");
+    var meta = url.slice(5, comma);
+    var body = url.slice(comma + 1);
+    var type = (meta.split(";")[0] || "text/plain").toLowerCase();
+    var text = "";
+    try {
+      if (/;base64/i.test(meta)) {
+        var bin = atob(body);
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        text = new TextDecoder().decode(bytes);
+      } else text = decodeURIComponent(body);
+    } catch {
+      text = "";
+    }
+    return { type: type, text: text };
+  };
+  var isData = function (url) {
+    return typeof url === "string" && /^data:/i.test(url);
+  };
+  if (typeof XMLHttpRequest !== "undefined") {
+    var proto = XMLHttpRequest.prototype;
+    var open = proto.open;
+    var send = proto.send;
+    var setHeader = proto.setRequestHeader;
+    proto.open = function (method, url) {
+      this.__dsDataUrl = isData(url) ? url : null;
+      if (!this.__dsDataUrl) return open.apply(this, arguments);
+    };
+    proto.setRequestHeader = function () {
+      if (!this.__dsDataUrl) return setHeader.apply(this, arguments);
+    };
+    proto.send = function () {
+      var xhr = this;
+      var url = xhr.__dsDataUrl;
+      if (!url) return send.apply(xhr, arguments);
+      var res = decode(url);
+      var xml = null;
+      if (/xml|svg/.test(res.type)) {
+        var doc = new DOMParser().parseFromString(res.text, "image/svg+xml");
+        if (!doc.querySelector("parsererror")) xml = doc;
+      }
+      var set = function (key, value) {
+        Object.defineProperty(xhr, key, {
+          configurable: true,
+          get: function () {
+            return value;
+          },
+        });
+      };
+      set("status", 200);
+      set("statusText", "OK");
+      set("responseURL", url);
+      set("responseText", res.text);
+      set("response", res.text);
+      set("responseXML", xml);
+      xhr.getResponseHeader = function (name) {
+        return /^content-type$/i.test(name) ? res.type : null;
+      };
+      xhr.getAllResponseHeaders = function () {
+        return "content-type: " + res.type + "\r\n";
+      };
+      setTimeout(function () {
+        [2, 3, 4].forEach(function (state) {
+          set("readyState", state);
+          xhr.dispatchEvent(new Event("readystatechange"));
+        });
+        xhr.dispatchEvent(new Event("load"));
+        xhr.dispatchEvent(new Event("loadend"));
+      }, 0);
+    };
+  }
+  if (typeof window.fetch === "function") {
+    var fetchUrl = window.fetch;
+    window.fetch = function (input, init) {
+      var url = typeof input === "string" ? input : input && input.url;
+      if (!isData(url)) return fetchUrl.apply(this, arguments);
+      var res = decode(url);
+      return Promise.resolve(
+        new Response(res.text, { headers: { "Content-Type": res.type } }),
+      );
+    };
+  }
+}
 write(
   "components/bundle.css",
   fs.readFileSync(path.join(DS, "_ds_bundle.css")),
@@ -207,6 +302,7 @@ for (const c of comps) {
       `var O=${JSON.stringify(order)};E.sort(function(a,b){var i=O.indexOf(a),j=O.indexOf(b);return (i<0?O.length:i)-(j<0?O.length:j)});\n    ${marker}`,
     );
   }
+  html = remountWhenFramed(html, c.name);
   const left = [...html.matchAll(/(?:src|href)="(\.\.\/[^"]*)"/g)].map(
     (m) => m[1],
   );
@@ -436,3 +532,28 @@ fs.writeFileSync(
 console.log(
   `components ${comps.length}, fonts ${fonts.length}, colours ${T.color.length}, text styles ${T.headings.length + T.textStyles.length}, spacing ${T.spacing.length}, radius ${T.radius.length}, shadows ${T.shadow.length}`,
 );
+
+// The artifact opens a card's frame at the height its marker guesses and
+// grows it to the content afterwards. A story that renders a list already
+// open, or opens one at mount, measured the short frame, found no room below
+// its trigger and flipped the list up, out of its cell. So the card keeps
+// its React roots and, once the frame has grown and settled, mounts every
+// story again: the lists then measure the frame they are shown in.
+function remountWhenFramed(html, name) {
+  const create = "ReactDOM.createRoot(document.getElementById(id)).render(";
+  const mount = "function mount(id,key){";
+  if (!html.includes(create) || !html.includes(mount))
+    throw new Error(`${name}: no story mount to make remountable`);
+  const watch = `var __dsRoots={},__dsKeys={},__dsH=window.innerHeight,__dsT=0;
+    window.addEventListener('resize',function(){clearTimeout(__dsT);__dsT=setTimeout(function(){
+      var h=window.innerHeight;if(h<=__dsH+8){__dsH=Math.max(__dsH,h);return}__dsH=h;
+      for(var id in __dsRoots){try{__dsRoots[id].unmount()}catch(e){}mount(id,__dsKeys[id])}
+    },250)});
+    ${mount}__dsKeys[id]=key;`;
+  return html
+    .replace(
+      create,
+      "(__dsRoots[id]=ReactDOM.createRoot(document.getElementById(id))).render(",
+    )
+    .replace(mount, watch);
+}

@@ -239,6 +239,9 @@
     },
     "TableGroupMenu": {
       "cardMode": "single"
+    },
+    "Navigation": {
+      "cardMode": "column"
     }
   },
   "readmeHeader": ".design-sync/conventions.md"
