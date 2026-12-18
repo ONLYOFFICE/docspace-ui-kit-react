@@ -110,7 +110,7 @@ const TopUpModal = (props: TopUpModalProps) => {
             setIsLoading={setIsLoading}
             isLoading={isLoading}
             isDisabled={walletCustomerStatusNotActive}
-            onTopUpBalance={store.topUp}
+            onTopUpBalance={store.topUpByAmount}
             afterTopUp={afterTopUp}
           />
         </ModalDialog.Footer>

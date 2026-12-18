@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../../store/PaymentStoreProvider", () => ({
   usePaymentStore: () => ({
-    topUp: mocks.topUp,
+    topUpByAmount: mocks.topUp,
     tariff: {},
     formatWalletCurrency: () => "$0",
     setVisibleWalletSetting: vi.fn(),

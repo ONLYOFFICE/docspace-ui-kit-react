@@ -161,10 +161,7 @@ const getTransactionType = (key: string) => ({
 // a billing request from this page" does not apply: there is no such user on
 // these pages. The flags that matter here are `isOwner` and `isPayer`, which
 // tell admins apart from each other.
-/**
- * How long an accepted top-up may be missing from the balance before the billing
- * service is asked about it: spending can hide one that did arrive.
- */
+// Spending can hide an accepted top-up that did arrive, so after this wait the billing service is asked.
 const ACCEPTED_TOP_UP_WAIT_MS = 5 * 60 * 1000;
 
 class PaymentStore {
@@ -176,11 +173,8 @@ class PaymentStore {
 
   #rawApiClient: TApiClient;
 
-  /**
-   * The last top-up whose money the balance has not shown yet. A balance above
-   * `balanceBefore` settles it.
-   */
-  #unsettledTopUp: {
+  // The last top-up the balance does not show yet.
+  #pendingTopUp: {
     balanceBefore: number;
     at: number;
     isAccepted: boolean;
@@ -1179,56 +1173,47 @@ class PaymentStore {
     });
 
     if (
-      this.#unsettledTopUp &&
-      this.walletBalance > this.#unsettledTopUp.balanceBefore
+      this.#pendingTopUp &&
+      this.walletBalance > this.#pendingTopUp.balanceBefore
     )
-      this.#unsettledTopUp = null;
+      this.#pendingTopUp = null;
   };
 
-  #charge = async (amount: number, currency: string) => {
+  #deposit = async (amount: number, currency: string) => {
     const charged = { balanceBefore: this.walletBalance, at: Date.now() };
 
     try {
       await topUpWallet(this.paymentApi, amount, currency);
-      this.#unsettledTopUp = { ...charged, isAccepted: true };
+      this.#pendingTopUp = { ...charged, isAccepted: true };
     } catch (error) {
       if (isUnconfirmedTopUp(error))
-        this.#unsettledTopUp = { ...charged, isAccepted: false };
+        this.#pendingTopUp = { ...charged, isAccepted: false };
       throw error;
     }
   };
 
-  /** Tops the wallet up and remembers a payment its balance does not show yet. */
-  topUp = async (amount: number, currency: string) => {
-    // The balance to compare with later; the payer chose the amount, so a
-    // failed read does not stop the charge.
+  topUpByAmount = async (amount: number, currency: string) => {
+    // The payer chose the amount, so a failed balance read does not stop the charge.
     await this.fetchBalance(true).catch(() => undefined);
-    await this.#charge(amount, currency);
+    await this.#deposit(amount, currency);
   };
 
-  /**
-   * Reads the balance right before a charge and decides whether to make it.
-   * Returns false while an accepted top-up is on its way. Throws when the
-   * balance cannot be read, or when an unconfirmed top-up may still arrive: the
-   * billing service is processing one or cannot tell. An empty answer is a
-   * failed read too, unless no balance was ever read: the portal may have no
-   * wallet yet.
-   */
-  #canCharge = async () => {
-    const unsettled = this.#unsettledTopUp;
+  // False: an accepted top-up is on its way. Throws: the balance is unknown or an unconfirmed top-up may still arrive.
+  #resolvePendingTopUp = async () => {
+    const pending = this.#pendingTopUp;
     const isOnItsWay =
-      unsettled?.isAccepted === true &&
-      Date.now() - unsettled.at < ACCEPTED_TOP_UP_WAIT_MS;
+      pending?.isAccepted === true &&
+      Date.now() - pending.at < ACCEPTED_TOP_UP_WAIT_MS;
 
     try {
       const res = await this.paymentApi.getCustomerBalance({ refresh: true });
       const balance = res?.data?.response as unknown as TBalance | undefined;
 
       if (balance) this.#setBalance(balance);
-      else if (unsettled || this.balance)
+      else if (pending || this.balance)
         throw new Error("Wallet balance is unknown");
 
-      if (!this.#unsettledTopUp) return true;
+      if (!this.#pendingTopUp) return true;
       if (isOnItsWay) return false;
 
       const openDeposits = await getOpenDeposits(this.#rawApiClient.instance);
@@ -1236,37 +1221,30 @@ class PaymentStore {
         throw new Error("A top-up is still processing");
     } catch (error) {
       if (isOnItsWay) return false;
-      throw new TopUpError(unsettled ? "unconfirmed" : "notCharged", {
+      throw new TopUpError(pending ? "unconfirmed" : "notCharged", {
         cause: error,
       });
     }
 
-    this.#unsettledTopUp = null;
+    this.#pendingTopUp = null;
     return true;
   };
 
-  /**
-   * Charges what the wallet lacks for `dueAmount`, rounded up to a whole unit.
-   * Charges nothing when the wallet has enough or an accepted top-up is not on
-   * the balance yet: the purchase then decides. Rejects when a needed top-up
-   * failed, was not made or has an unknown outcome, and when it would take more
-   * than the payer was shown: the screens count from the stored balance.
-   */
-  topUpShortfall = async (dueAmount: number) => {
+  // Never charges more than the payer was shown: the screens count from the stored balance.
+  topUpForShortfall = async (dueAmount: number) => {
     if (dueAmount <= this.availableCredits) return;
 
     const shownAmount = Math.ceil(dueAmount - this.availableCredits);
-    if (!(await this.#canCharge())) return;
+    if (!(await this.#resolvePendingTopUp())) return;
 
     const amount = Math.ceil(dueAmount - this.availableCredits);
     if (amount > shownAmount) throw new TopUpError("notCharged");
     if (amount > 0)
-      await this.#charge(amount, this.walletCodeCurrency || "USD");
+      await this.#deposit(amount, this.walletCodeCurrency || "USD");
   };
 
-  /** A purchase was paid for, so an accepted top-up is no longer on its way. */
-  onWalletPurchase = () => {
-    if (this.#unsettledTopUp?.isAccepted) this.#unsettledTopUp = null;
+  resetAcceptedTopUp = () => {
+    if (this.#pendingTopUp?.isAccepted) this.#pendingTopUp = null;
   };
 
   fetchGoodwill = async () => {
@@ -2196,7 +2174,7 @@ class PaymentStore {
         type === ProductQuantityType.Add &&
         !this.tariff.isDelayedPaymentMethod
       )
-        await this.topUpShortfall(dueTodayAmount);
+        await this.topUpForShortfall(dueTodayAmount);
 
       const updateRes = await this.paymentApi.updateWalletPayment({
         walletQuantityRequestDto: {
@@ -2213,7 +2191,7 @@ class PaymentStore {
       isUpdated = true;
 
       if (type === ProductQuantityType.Add) {
-        this.onWalletPurchase();
+        this.resetAcceptedTopUp();
         window.dataLayer = window.dataLayer || [];
         window.dataLayer.push({
           event: AnalyticsEvents.Purchase,

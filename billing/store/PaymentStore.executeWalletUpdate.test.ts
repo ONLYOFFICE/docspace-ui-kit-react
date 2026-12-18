@@ -242,7 +242,7 @@ describe("PaymentStore.executeWalletUpdate", () => {
       server.depositReplies = ["lost"];
       const store = await createStore(0);
 
-      await expect(store.topUp(DUE_TODAY, "USD")).rejects.toThrow();
+      await expect(store.topUpByAmount(DUE_TODAY, "USD")).rejects.toThrow();
 
       expect(await upgrade(store)).toBe(true);
       expect(depositedAmounts()).toEqual([DUE_TODAY]);
@@ -333,7 +333,7 @@ describe("PaymentStore.executeWalletUpdate", () => {
       server.balance = 5;
       server.get.mockRejectedValue(new Error());
 
-      await expect(store.topUp(10, "USD")).rejects.toThrow();
+      await expect(store.topUpByAmount(10, "USD")).rejects.toThrow();
       expect(await upgrade(store)).toBe(false);
 
       expect(depositedAmounts()).toEqual([10]);

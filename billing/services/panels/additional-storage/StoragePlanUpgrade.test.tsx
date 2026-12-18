@@ -23,8 +23,8 @@ const mocks = vi.hoisted(() => ({
   difference: 0,
   openStripeCheckout: vi.fn(),
   waitForTopUpCompletion: vi.fn(),
-  topUpShortfall: vi.fn(),
-  onWalletPurchase: vi.fn(),
+  topUpForShortfall: vi.fn(),
+  resetAcceptedTopUp: vi.fn(),
   updateWalletPayment: vi.fn(),
   navigate: vi.fn(),
   toastError: vi.fn(),
@@ -100,8 +100,8 @@ const createStores = (currentStoragePlanSize: number) => {
   mocks.paymentStore = {
     tariff,
     fetchBalance: vi.fn().mockResolvedValue(undefined),
-    topUpShortfall: mocks.topUpShortfall,
-    onWalletPurchase: mocks.onWalletPurchase,
+    topUpForShortfall: mocks.topUpForShortfall,
+    resetAcceptedTopUp: mocks.resetAcceptedTopUp,
     refreshTransactionHistory: vi.fn(),
     storageServiceName: "disk-storage",
     storagePriceIncrement: 0.14,
@@ -175,7 +175,7 @@ describe("<StoragePlanUpgrade /> Stripe purchase", () => {
       storageType: String(ProductQuantityType.Add),
     });
     expect(mocks.updateWalletPayment).not.toHaveBeenCalled();
-    expect(mocks.topUpShortfall).not.toHaveBeenCalled();
+    expect(mocks.topUpForShortfall).not.toHaveBeenCalled();
   });
 
   it("passes only the difference for an upgrade", async () => {
@@ -252,14 +252,14 @@ describe("<StoragePlanUpgrade /> Stripe purchase", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mocks.openStripeCheckout).not.toHaveBeenCalled();
     expect(mocks.waitForTopUpCompletion).not.toHaveBeenCalled();
-    expect(mocks.topUpShortfall).not.toHaveBeenCalled();
+    expect(mocks.topUpForShortfall).not.toHaveBeenCalled();
     expect(mocks.updateWalletPayment).toHaveBeenCalledWith({
       walletQuantityRequestDto: {
         quantity: { storage: 100 },
         productQuantityType: ProductQuantityType.Set,
       },
     });
-    expect(mocks.onWalletPurchase).not.toHaveBeenCalled();
+    expect(mocks.resetAcceptedTopUp).not.toHaveBeenCalled();
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
 });
@@ -272,7 +272,7 @@ describe("<StoragePlanUpgrade /> purchase with a linked card", () => {
     mocks.isUpgrade = true;
     mocks.isDowngrade = false;
     mocks.difference = 100;
-    mocks.topUpShortfall.mockResolvedValue(undefined);
+    mocks.topUpForShortfall.mockResolvedValue(undefined);
     mocks.updateWalletPayment.mockResolvedValue({ data: { response: true } });
   });
 
@@ -297,8 +297,8 @@ describe("<StoragePlanUpgrade /> purchase with a linked card", () => {
     const onClose = await buyStorage("100");
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(mocks.topUpShortfall.mock.calls).toEqual([[100 * 0.14]]);
-    expect(mocks.onWalletPurchase).toHaveBeenCalledTimes(1);
+    expect(mocks.topUpForShortfall.mock.calls).toEqual([[100 * 0.14]]);
+    expect(mocks.resetAcceptedTopUp).toHaveBeenCalledTimes(1);
   });
 
   it("tops up only what the partial fee of an upgrade needs", async () => {
@@ -311,7 +311,7 @@ describe("<StoragePlanUpgrade /> purchase with a linked card", () => {
     const onClose = await buyStorage("200");
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(mocks.topUpShortfall.mock.calls).toEqual([[7.5]]);
+    expect(mocks.topUpForShortfall.mock.calls).toEqual([[7.5]]);
   });
 
   it.each([
@@ -322,7 +322,7 @@ describe("<StoragePlanUpgrade /> purchase with a linked card", () => {
     async (failure, text) => {
       createStores(0);
       mocks.paymentStore.isStripeCheckoutRequired = false;
-      mocks.topUpShortfall.mockRejectedValue(new TopUpError(failure));
+      mocks.topUpForShortfall.mockRejectedValue(new TopUpError(failure));
 
       const onClose = await buyStorage("100");
 
@@ -353,12 +353,12 @@ describe("<StoragePlanUpgrade /> purchase with a linked card", () => {
     );
 
     fireEvent.click(screen.getByTestId("storage_buy"));
-    expect(mocks.topUpShortfall).toHaveBeenCalledTimes(1);
+    expect(mocks.topUpForShortfall).toHaveBeenCalledTimes(1);
 
-    expect(mocks.onWalletPurchase).not.toHaveBeenCalled();
+    expect(mocks.resetAcceptedTopUp).not.toHaveBeenCalled();
 
     await act(async () => finishRefresh());
     fireEvent.click(screen.getByTestId("storage_buy"));
-    expect(mocks.topUpShortfall).toHaveBeenCalledTimes(2);
+    expect(mocks.topUpForShortfall).toHaveBeenCalledTimes(2);
   });
 });

@@ -74,8 +74,8 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
 
   const {
     fetchBalance,
-    topUpShortfall,
-    onWalletPurchase,
+    topUpForShortfall,
+    resetAcceptedTopUp,
     refreshTransactionHistory,
     storageServiceName,
     storagePriceIncrement,
@@ -298,7 +298,7 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
         isBalanceInsufficient &&
         recommendedAmount > 0
       ) {
-        await topUpShortfall(dueAmount);
+        await topUpForShortfall(dueAmount);
       }
 
       const walletRes = await paymentApi.updateWalletPayment({
@@ -313,7 +313,7 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
         throw new Error(t("UnexpectedError"));
       }
 
-      if (productType === ProductQuantityType.Add) onWalletPurchase();
+      if (productType === ProductQuantityType.Add) resetAcceptedTopUp();
 
       if (isNewSubscription) {
         await fetchPortalTariff!(true);

@@ -40,7 +40,7 @@ import styles from "./styles/SimpleTopUpDialog.module.scss";
 export type TSimpleTopUpDeps = {
   paymentApi: PaymentApi;
   /** used for the charge instead of `paymentApi`, so that the billing store knows of it */
-  topUp?: PaymentStore["topUp"];
+  topUp?: PaymentStore["topUpByAmount"];
   formatWalletCurrency: PaymentStore["formatWalletCurrency"];
   walletCodeCurrency: string;
   fetchBalance: (isRefresh?: boolean) => Promise<number>;
