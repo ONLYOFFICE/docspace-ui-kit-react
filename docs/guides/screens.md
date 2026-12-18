@@ -181,9 +181,13 @@ hex values.
   (`11/15/2026 4:08 PM`). A person column (Owner, Author) in a file or room
   list is **not** a 32px avatar with a dark name: it is a 16px `Avatar` - the
   person's photo, or `isDefaultSource` for the grey silhouette, never
-  initials - 8px before the name in the same 12px grey `Text`. Tables on
-  Settings and Developer Tools pages (44, 48, 49, 72, 74) use the dark text
-  colour in every cell: API keys put a 16px `Avatar` before a dark name,
+  initials - 8px before the name in the same 12px grey `Text`. A People list
+  draws Type as a dark drop-down with a 16px role icon (`User ▾`, 30).
+  Tables on Settings and Developer Tools pages (44, 48, 49, 71, 72, 74) are
+  darker than file lists: the name is always dark, and so is every cell of
+  the login history and the audit trail. Other columns are `#657077`
+  (metadata templates, Plugin SDK) or the usual grey (webhook URLs, API key
+  dates and permissions). API keys put a 16px `Avatar` before a dark name,
   webhooks a dark name alone, and the Plugin SDK list a 32px `Avatar`.
   Row end: quick action (link, star) + `ContextMenuButton`. Hover and
   selection paint the full row light grey; selecting rows replaces the
@@ -249,9 +253,9 @@ the groups row and the space tiles below.
 
   | Menu                 | Groups, separated by /                                                                                                                                     |
   | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | File (100, 109)      | Select, Edit, Preview (Fill for a PDF form) / Ask AI / Share, Move or copy, Download, Rename / Mark as favorite, Block, More options / Delete              |
+  | File (100, 109)      | Select, Edit, Preview (a PDF form: Select, Fill, Edit) / Ask AI / Share, Move or copy, Download, Rename / Mark as favorite, Block, More options / Delete   |
   | Room (96)            | Select, Open / Pin to top, Disable notifications / Edit room, Invite people, Copy shared link, More options / Leave the room, Move to Archive, Delete room |
-  | File as Viewer (125) | the same groups, holding only the actions the role has                                                                                                     |
+  | File as Viewer (125) | the same groups, holding only the actions the role has, plus File info at the end                                                                          |
   | + New (145, 146)     | Document, Spreadsheet, Presentation, PDF Form (submenu), Folder / Upload files, Upload folder                                                              |
 
 - The "+ New" menu opens under its button, left-aligned with it, with the
@@ -351,7 +355,7 @@ the groups row and the space tiles below.
 | `screenshots/17-forms-section.png`                             | Forms: one form space in list view under Form space, Space template, AI Chat tiles      |
 | `screenshots/18-form-filling-room.png`                         | Form filling room: Complete / In process folders and a PDF form                         |
 | `screenshots/19-rooms-archive.png`                             | Rooms archive with the archived room "Summer Campaign 2025"                             |
-| `screenshots/20-files-trash.png`                               | Trash: deleted files with their original location and auto-delete date                  |
+| `screenshots/20-files-trash.png`                               | Trash: deleted files with their original location and the days left before erasure      |
 | `screenshots/21-files-favorites.png`                           | Favorite files                                                                          |
 | `screenshots/22-files-recent.png`                              | Recent files (empty)                                                                    |
 | `screenshots/23-shared-with-me.png`                            | Shared with me (owner: empty)                                                           |
