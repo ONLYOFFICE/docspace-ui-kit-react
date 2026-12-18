@@ -42,6 +42,11 @@
     "GroupMenuItem": null,
     "TableHeaderCell": null,
     "TableSettings": null,
+    "TableContainer": null,
+    "TableHeader": null,
+    "TableBody": null,
+    "TableRow": null,
+    "TableCell": null,
     "TilesSkeleton": null,
     "AIChat": null,
     "AISettings": null,
@@ -201,12 +206,6 @@
     },
     "LoaderWrapper": {
       "cardMode": "column"
-    },
-    "TableContainer": {
-      "cardMode": "single"
-    },
-    "TableHeader": {
-      "cardMode": "single"
     },
     "ToggleButton": {
       "skip": ["ui-form-controls-togglebutton--right-to-left"]

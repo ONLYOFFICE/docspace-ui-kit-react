@@ -171,9 +171,10 @@ hex values.
   text and plus) and, on the right, a 40x30 group-settings button
   (`#F8F9F9`, radius 3px, `#A3A9AE` icon).
   The list or tiles begin 13px under it.
-- `TableContainer` / `TableHeader` / `TableRow`: header labels 12-13px
-  semi-bold grey with column resize ticks and a settings gear at the end; rows
-  48px with a 1px light divider. First cell: 32px file icon / `RoomLogo` +
+- Lists are a `DataTable` (the deprecated `TableContainer` / `TableHeader` /
+  `TableRow` are kept for compatibility only; never draw a design on them):
+  header labels 12-13px semi-bold grey with column resize ticks and a
+  settings gear at the end; rows 48px with a 1px light divider. First cell: 32px file icon / `RoomLogo` +
   the name as `Link` (page type, 13px, weight 600, the text colour). Every
   other cell is `Text` at 12px, weight 600, grey (`#A3A9AE`, the theme's
   table side colour) - numbers, ids and dates alike; a date carries its time

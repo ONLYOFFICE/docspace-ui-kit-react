@@ -107,7 +107,10 @@ eager: true })` is expanded to static imports (RoomLogoCoverDialog).
     Document Editor, the six data-driven selectors, ApiProvider;
   - `Samples/*` (whole demo apps, not components);
   - sub-components with no root export: ArticleItem, GroupMenuItem,
-    TableHeaderCell, TableSettings, TilesSkeleton.
+    TableHeaderCell, TableSettings, TilesSkeleton;
+  - the deprecated `Table` (TableContainer, TableHeader, TableBody,
+    TableRow, TableCell). It stays in the package for compatibility, but
+    the design system shows `DataTable` only, so a design never picks it.
 
 ## Grading conventions (learned in the solo phase)
 
