@@ -17,6 +17,11 @@
       "!**/dist",
       "!**/storybook-static",
       "!**/site-docs",
+      "!**/ds-export",
+      "!**/.design-sync/sb-reference",
+      "!**/.design-sync/.cache",
+      "!**/ds-bundle",
+      "!**/.ds-sync",
       "!**/playwright-report",
       "!**/test-results",
       "!**/.git",
@@ -134,6 +139,16 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["**/.design-sync/previews/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
+        }
+      }
+    },
     {
       "includes": [
         "components/table/**",
