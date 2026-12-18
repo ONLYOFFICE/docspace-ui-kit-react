@@ -37,9 +37,15 @@ const INDEX = "project/design-system.json";
 
 const root = path.resolve(out);
 const projectDir = path.join(root, "project");
-if (!fs.existsSync(path.join(projectDir, "design-system.json")))
+// build.mjs leaves the index beside project/, as design-system.index.json, so
+// that it goes out last; a copy made by export.mjs has it inside project/.
+const indexPath = [
+  path.join(root, "design-system.index.json"),
+  path.join(projectDir, "design-system.json"),
+].find((p) => fs.existsSync(p));
+if (!indexPath)
   throw new Error(
-    `${projectDir} has no design-system.json: run build.mjs first`,
+    `${root} has no design-system.index.json: run build.mjs first`,
   );
 
 const text = fs.readFileSync(remotePath, "utf8");
@@ -61,7 +67,8 @@ const sha256 = (file) =>
   crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 const send = [];
-const local = new Set();
+// The index is always built, wherever it lies, so it is never "no longer built".
+const local = new Set([INDEX]);
 let unchanged = 0;
 for (const entry of walk(projectDir, { sort: true })) {
   if (entry.isDir) continue;
@@ -97,7 +104,7 @@ if (arg("json"))
     `${JSON.stringify(
       {
         batches,
-        index: { as: INDEX, path: path.join(projectDir, "design-system.json") },
+        index: { as: INDEX, path: indexPath },
         remove,
       },
       null,

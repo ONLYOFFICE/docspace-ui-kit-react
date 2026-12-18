@@ -210,7 +210,7 @@ hex values.
 ## Forms section (approved reference)
 
 The Forms page as approved on 25 November 2026 against production; the three
-screens (1440, 768, 375) are on the "Страница Форм" ("Forms page") canvas.
+screens (1440, 768, 375) are on the Figma canvas named "Forms page" (in Russian).
 `screenshots/17-forms-section.png` is the list view of the same page, without
 the groups row and the space tiles below.
 

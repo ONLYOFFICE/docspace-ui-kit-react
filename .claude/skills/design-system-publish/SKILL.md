@@ -92,7 +92,7 @@ since its upload. Show the count per group, then the publish plan of step 5,
 and ask once to go ahead with both. That one answer covers the uploads and the
 publish.
 
-- `upload_asset`, at most 10 files a call (the built-in tool: one per call),
+- `upload_asset`, at most 25 files a call (the built-in tool: one per call),
   each with `name` = the file name and `path` = its absolute path.
 - Each result gives a url `/_blob/<id>`: the 32 hex characters are the id.
   Collect `{"<group>/<name>": "<id>"}` into `<tmp>/asset-ids.json`.

@@ -1,7 +1,7 @@
 # Navigation icons
 
 Every icon the ONLYOFFICE Apps left navigation draws, 16px, single ink. The
-portal maps each navigation entry to its icon in the DocSpace client
+portal maps each navigation entry to its icon in the ONLYOFFICE Apps client
 (`packages/shared/utils/catalogIconHelper.ts`); this group is that map, plus
 the panel's own controls from the kit. Several are not in the **Icons** group,
 because the kit itself does not ship them - take navigation icons from here.
