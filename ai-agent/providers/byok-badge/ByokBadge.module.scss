@@ -1,0 +1,14 @@
+@use "../../../styles/variables/colors";
+
+.badge {
+  // The transaction history's BYOK mark colours.
+  --ai-chat-byok-badge-background: #{colors.$gray-light-mid};
+  --ai-chat-byok-badge-color: #{colors.$light-gray-dark};
+
+  :global(.dark) & {
+    --ai-chat-byok-badge-background: #{colors.$gray-dark-strong};
+    --ai-chat-byok-badge-color: #{colors.$dark-gray-dark};
+  }
+
+  flex-shrink: 0;
+}

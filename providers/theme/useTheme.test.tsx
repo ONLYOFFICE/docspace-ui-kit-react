@@ -166,4 +166,52 @@ describe("useTheme", () => {
       ThemeKeys.DarkStr,
     );
   });
+
+  it("renders the system theme it was given first, then the real preference", () => {
+    mockGetSystemTheme.mockReturnValue(ThemeKeys.BaseStr);
+    const renders: boolean[] = [];
+
+    const { result } = renderHook(() => {
+      const value = useTheme({
+        initialTheme: ThemeKeys.SystemStr,
+        systemTheme: ThemeKeys.DarkStr,
+      });
+      renders.push(value.theme.isBase);
+      return value;
+    });
+
+    expect(renders[0]).toBe(false);
+    expect(result.current.theme.isBase).toBe(true);
+  });
+
+  it("keeps the right-to-left direction on the first render and after mount", () => {
+    mockGetSystemTheme.mockReturnValue(ThemeKeys.BaseStr);
+    const directions: string[] = [];
+
+    renderHook(() => {
+      const value = useTheme({
+        initialTheme: ThemeKeys.SystemStr,
+        systemTheme: ThemeKeys.DarkStr,
+        lang: "ar-SA",
+      });
+      directions.push(value.theme.interfaceDirection);
+      return value;
+    });
+
+    expect(directions.length).toBeGreaterThan(1);
+    expect(directions.every((direction) => direction === "rtl")).toBe(true);
+  });
+
+  it("follows the real preference from the first render without a system theme", () => {
+    mockGetSystemTheme.mockReturnValue(ThemeKeys.DarkStr);
+    const renders: boolean[] = [];
+
+    renderHook(() => {
+      const value = useTheme({ initialTheme: ThemeKeys.SystemStr });
+      renders.push(value.theme.isBase);
+      return value;
+    });
+
+    expect(renders.every((isBase) => isBase === false)).toBe(true);
+  });
 });

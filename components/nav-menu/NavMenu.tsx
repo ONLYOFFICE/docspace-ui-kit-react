@@ -180,17 +180,11 @@ const NavMenuItemWrapper = ({
 
   const isLink = !hasChildren && !!item.linkData && !!LinkRouter;
 
-  // keepExpanded: a click on the open section the user is on shuts it, and
-  // only shuts it — the page is already on screen.
-  const collapsesOnClick =
-    !!onItemCollapse && hasChildren && !iconOnly && isExpanded && isActive;
-
+  // keepExpanded: a click on the section's body always runs its onClick, even
+  // on the open active section — from a subfolder it is the way back to the
+  // section's root. Only the chevron and the arrow key shut a section.
   const handleClick = (e: React.MouseEvent) => {
     if (isLink && isNewContextClick(e)) return;
-    if (collapsesOnClick) {
-      onItemCollapse(item);
-      return;
-    }
     onItemClick(item, { isLink });
     if (withAnimation) triggerAnimation();
   };
@@ -403,8 +397,7 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
       defaultExpandedId ? new Set([defaultExpandedId]) : new Set(),
     );
 
-    // Sections the user shut (a click on the open active section, its
-    // chevron, or the arrow key). The effect below does not reopen one while
+    // Sections the user shut (the chevron or the arrow key). The effect below does not reopen one while
     // the section itself is the active entry.
     const collapsedByUserRef = useRef<Set<string>>(new Set());
     const previousActiveItemIdRef = useRef(activeItemId);
@@ -478,8 +471,8 @@ const NavMenuComponent = forwardRef<HTMLElement, NavMenuProps>(
       if (!iconOnly && item.children?.length) {
         if (keepExpanded) {
           collapsedByUserRef.current.delete(item.id);
-          // A click opens the section and leaves the others as they are. The
-          // open active section is shut by the item itself, before this.
+          // A click opens the section and leaves the others as they are; it
+          // never shuts one, that is the chevron's job.
           setExpandedIds((prev) =>
             prev.has(item.id) ? prev : new Set(prev).add(item.id),
           );

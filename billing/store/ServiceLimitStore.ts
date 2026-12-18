@@ -1,7 +1,10 @@
 import { makeAutoObservable, runInAction } from "mobx";
 import type { AxiosInstance } from "axios";
+import { DateTime } from "luxon";
 
 import type PaymentStore from "./PaymentStore";
+import type { TServiceUsage } from "../types";
+import { getAppTimezone } from "../../utils/date";
 
 import {
   createServiceLimit,
@@ -15,6 +18,7 @@ import type {
   TServiceLimitPeriod,
   TServiceLimitScope,
 } from "../shared/service-limits/common/types";
+import { toZonedIso } from "../shared/service-limits/common/utils";
 
 class ServiceLimitStore {
   #api: AxiosInstance;
@@ -24,6 +28,8 @@ class ServiceLimitStore {
   portalLimit: TServiceLimit | null = null;
 
   userLimit: TServiceLimit | null = null;
+
+  portalLimitUsage: TServiceUsage[] = [];
 
   isLoading = false;
 
@@ -69,6 +75,46 @@ class ServiceLimitStore {
     runInAction(() => {
       this.portalLimit = limit;
     });
+  };
+
+  fetchOverviewLimits = async () => {
+    await Promise.all([this.fetchPortalLimit(), this.fetchUserLimit()]);
+    await this.fetchPortalLimitUsage();
+  };
+
+  fetchPortalLimitUsage = async () => {
+    const limit = this.portalLimit;
+    const usage = limit?.enabled ? limit.usage : null;
+
+    if (!usage?.periodStart) {
+      runInAction(() => {
+        this.portalLimitUsage = [];
+      });
+      return;
+    }
+
+    const timezone = getAppTimezone();
+    const from = DateTime.fromISO(toZonedIso(usage.periodStart)).setZone(
+      timezone,
+    );
+    const to = usage.periodEnd
+      ? DateTime.fromISO(toZonedIso(usage.periodEnd)).setZone(timezone)
+      : DateTime.now().setZone(timezone);
+
+    try {
+      const collection = await this.#paymentStore.fetchUsageCollection({
+        startDate: this.#paymentStore.formatDate(from),
+        endDate: this.#paymentStore.formatDate(to),
+        mergeByok: true,
+      });
+
+      runInAction(() => {
+        this.portalLimitUsage = collection;
+      });
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === "CanceledError") return;
+      throw error;
+    }
   };
 
   fetchUserLimit = async () => {

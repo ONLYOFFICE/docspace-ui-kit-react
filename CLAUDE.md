@@ -34,6 +34,7 @@ Path-scoped detail that does not belong here, loaded when the matching files are
 | `vscode-tasks.md`        | the three layers behind the status-bar buttons in `ui-kit.code-workspace`                                                                                                                                                        |
 | `doc-writing.md`         | how long a README's lead and bullets, a prop's JSDoc and a story's text run, what order they say things in, what they leave to the generated tables; the `W_*` style warnings `check:readme` prints                              |
 | `product-naming.md`      | DocSpace is now ONLYOFFICE Apps: what to rename in user-facing text, which names stay, and the grep that finds leftovers                                                                                                         |
+| `css-selectors.md`       | selectors that restyle the whole page: no `[class*=…]` / `[style*=…]` (checked by `pnpm check:css-selectors`), where a `:has()` may sit, and how to find such a rule with a trace                                                |
 
 ## Tech Stack
 
@@ -67,7 +68,7 @@ Path-scoped detail that does not belong here, loaded when the matching files are
 ## Repository Structure
 
 ```
-components/          — 98 UI components, each in its own folder:
+components/          — 99 UI components, each in its own folder:
                         <name>/
                           index.ts
                           <Name>.tsx
@@ -99,8 +100,8 @@ scripts/             — copy-locales, copy-images, verify-package, and the
                        build pipeline steps (normalize-types, finalize-dist, check-dist)
 .storybook/          — Storybook configuration
 test/                — Test setup and mocks
-__tests__/           — Playwright visual-regression specs (94, run against Storybook);
-                       not run in CI
+__tests__/           — Playwright specs (107, run against Storybook), visual regression
+                       plus a few functional ones (data-table); not run in CI
 locales/en/          — COMMITTED, so the package builds standalone. Other languages are
                        gitignored and produced on demand by `pnpm sync-locales`
 index.ts             — Main library entry point
@@ -189,7 +190,7 @@ applies. Three levels, fastest first:
 - **Accessibility**: WCAG 2.1 AA — `aria-*` attributes, keyboard navigation, focus management
 - **Tests**: Vitest + React Testing Library, setup in `test/setup.ts`
 - **Stories**: every component must have a story. It may live in a subdirectory rather
-  than beside `index.ts` — `table`, `rows` and `tiles` all do — so check recursively
+  than beside `index.ts` — `rows`, `tiles` and `table-group-menu` all do — so check recursively
   before concluding one is missing. Every component folder has one now, `theme-provider`
   included.
 

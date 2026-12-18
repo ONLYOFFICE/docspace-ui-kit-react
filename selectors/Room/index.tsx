@@ -37,6 +37,7 @@ const RoomSelectorComponent = ({
   isRoomDisabled,
   getRoomDisabledText,
   getRoomIcon,
+  onLoadError,
 
   withSearch,
 
@@ -267,6 +268,7 @@ const RoomSelectorComponent = ({
     isRoomDisabled,
     getRoomDisabledText,
     getRoomIcon,
+    onLoadError,
   });
 
   const headerSelectorProps: TSelectorHeader = withHeader

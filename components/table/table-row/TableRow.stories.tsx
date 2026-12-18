@@ -3,13 +3,19 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, waitFor } from "storybook/test";
 
 import { ContextMenuModel } from "../../context-menu";
-import FileCells, { storyFiles } from "../../../.storybook/utils/FileCells";
+import FileCells, {
+  storyFiles,
+} from "../../../.storybook/utils/TableFileCells";
 import { TableRow } from "./TableRow";
 
 const meta = {
   title: "UI/Table/TableRow",
   component: TableRow,
   parameters: {
+    deprecated: {
+      instead: "DataTable",
+      insteadTitle: "UI/Data display/DataTable",
+    },
     docs: {
       description: {
         component: `TableRow is one row of a table: its cells followed by a last cell with the row's context menu button.

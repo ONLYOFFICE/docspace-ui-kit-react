@@ -6,6 +6,7 @@ import {
   LoadersContext,
   LoadersContextProvider,
 } from "../../utils/contexts/Loaders";
+import { RoomsType } from "../../../enums";
 import { PRIVATE_SECTION_ID } from "../../utils/constants";
 import type { UseFilesHelpersProps } from "../FilesSelector.types";
 import useFilesHelper from "./useFilesHelper";
@@ -198,5 +199,61 @@ describe("useFilesHelper", () => {
     });
 
     expect(crumbIds(setBreadCrumbs)).toEqual([0, 2002, ROOM_ID]);
+  });
+});
+
+describe("useFilesHelper New folder row", () => {
+  beforeEach(() => {
+    mocks.getFolderByFolderId.mockReset();
+    mocks.getFolderInfo.mockReset();
+  });
+
+  const listing = (roomType: number, nested = false) => ({
+    folders: [],
+    files: [],
+    total: 0,
+    count: 0,
+    pathParts: [
+      { id: 2002, title: "Rooms" },
+      { id: ROOM_ID, title: "Room", roomType },
+      ...(nested ? [{ id: 60, title: "Folder" }] : []),
+    ],
+    current: {
+      id: nested ? 60 : ROOM_ID,
+      parentId: nested ? ROOM_ID : 2002,
+      security: { Create: true },
+    },
+  });
+
+  // The first list the selector renders, with nothing re-requested after it.
+  const loadItems = async (response: ReturnType<typeof listing>) => {
+    mocks.getFolderByFolderId.mockResolvedValue({ data: { response } });
+    const setItems = vi.fn();
+    const { result } = setup({ withCreate: true, setItems });
+
+    await act(async () => {
+      await result.current.files.getFileList(0);
+    });
+
+    expect(mocks.getFolderByFolderId).toHaveBeenCalledTimes(1);
+    return setItems.mock.calls.at(-1)?.[0] as { isCreateNewItem?: boolean }[];
+  };
+
+  const hasNewFolder = (items: { isCreateNewItem?: boolean }[]) =>
+    items.some((item) => item.isCreateNewItem);
+
+  it("offers it in an ordinary room", async () => {
+    expect(hasNewFolder(await loadItems(listing(RoomsType.CustomRoom)))).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ["a skill set", RoomsType.InstructionsRoom],
+    ["a knowledge base", RoomsType.KnowledgeRoom],
+  ])("leaves it out of %s and its folders", async (_, roomType) => {
+    expect(hasNewFolder(await loadItems(listing(roomType)))).toBe(false);
+    mocks.getFolderByFolderId.mockReset();
+    expect(hasNewFolder(await loadItems(listing(roomType, true)))).toBe(false);
   });
 });

@@ -109,6 +109,38 @@ describe("uploadFilesToChat", () => {
     expect(mockToastError).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects a format the AI backend does not take before uploading it (Bug 85645)", async () => {
+    getFilesSettings.mockResolvedValueOnce({
+      data: {
+        response: {
+          chunkUploadSize: 1024 * 1024,
+          extsImage: [".png"],
+          extsFilesVectorized: [".docx", ".pdf"],
+        },
+      },
+    } as never);
+    await uploadFilesToChat(
+      [makeFile("voice.OGG", "data", "audio/ogg"), makeFile("a.DOCX")],
+      makeDeps(),
+    );
+    expect(mockToastError).toHaveBeenCalledTimes(1);
+    // Only the supported file is uploaded and attached; the refused one
+    // never reaches the portal.
+    expect(createUploadSessionInFolder).toHaveBeenCalledTimes(1);
+    expect(insertFileToMyFromBody).not.toHaveBeenCalled();
+    const [, inputs] = mockAttachFilesToChat.mock.calls[0] as unknown[];
+    expect(inputs).toHaveLength(1);
+  });
+
+  it("leaves the format to the backend when the settings name no lists", async () => {
+    await uploadFilesToChat(
+      [makeFile("voice.ogg", "data", "audio/ogg")],
+      makeDeps(),
+    );
+    expect(mockToastError).not.toHaveBeenCalled();
+    expect(mockAttachFilesToChat).toHaveBeenCalledTimes(1);
+  });
+
   it("reserves chips up front and hands the leases to attachFilesToChat", async () => {
     await uploadFilesToChat(
       [makeFile("a.docx"), makeFile("b.docx")],

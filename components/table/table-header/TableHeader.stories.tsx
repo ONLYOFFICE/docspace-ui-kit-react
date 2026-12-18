@@ -36,6 +36,10 @@ const meta = {
   title: "UI/Table/TableHeader",
   component: TableHeader,
   parameters: {
+    deprecated: {
+      instead: "DataTable",
+      insteadTitle: "UI/Data display/DataTable",
+    },
     docs: {
       description: {
         component: `TableHeader is the row of column titles at the top of a table; it also decides the width of every column and writes them onto the table's grid.

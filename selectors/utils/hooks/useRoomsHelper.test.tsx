@@ -75,6 +75,42 @@ describe("useRoomsHelper", () => {
     expect(result.current.loaders.showBreadCrumbsLoader).toBe(false);
   });
 
+  it("hands a failed request to onLoadError instead of the toast", async () => {
+    const error = new Error("request failed");
+    mocks.getRoomsFolder.mockRejectedValue(error);
+    const onLoadError = vi.fn();
+
+    const { result } = setup({ onLoadError });
+
+    await act(async () => {
+      await result.current.rooms.getRoomList(0);
+    });
+
+    expect(onLoadError).toHaveBeenCalledWith(error);
+  });
+
+  it("keeps getRoomList stable when onLoadError is a new function every render", () => {
+    const stable = {
+      isRoomsOnly: true,
+      isInit: false,
+      setIsInit: vi.fn(),
+      setHasNextPage: vi.fn(),
+      setTotal: vi.fn(),
+      subscribe: vi.fn(),
+    };
+
+    const { result, rerender } = renderHook(
+      ({ onLoadError }: { onLoadError: () => void }) =>
+        useRoomsHelper({ ...stable, onLoadError }).getRoomList,
+      { wrapper, initialProps: { onLoadError: () => {} } },
+    );
+
+    const first = result.current;
+    rerender({ onLoadError: () => {} });
+
+    expect(result.current).toBe(first);
+  });
+
   it("releases the request lock so a retry can run", async () => {
     mocks.getRoomsFolder.mockRejectedValueOnce(new Error("request failed"));
 

@@ -47,6 +47,8 @@ export type RoomSelectorProps = TSelectorHeader &
      * (picture, cover or coloured initials); `undefined` keeps the logo.
      */
     getRoomIcon?: (room: FolderDtoInteger) => React.ReactElement | undefined;
+    /** Receives a failed room-list request in place of the error toast, so the host can react to it (a sign-out, for one). */
+    onLoadError?: (error: unknown) => void;
     setIsDataReady?: (value: boolean) => void;
     submitButtonLabel?: string;
 

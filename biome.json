@@ -144,6 +144,19 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "components/table/**",
+        ".storybook/utils/TableFileCells.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noDeprecatedImports": "off"
+          }
+        }
+      }
     }
   ]
 }

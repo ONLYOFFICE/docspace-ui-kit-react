@@ -37,7 +37,7 @@ export type ModalSubComponentsProps = AsideHeaderProps &
     /** Stacking order of the backdrop, which holds the dialog. */
     zIndex?: number;
     /** **`MODAL-ONLY`** Lifts the height cap, so the modal grows with its
-     * content. */
+     * content up to the height of the screen. */
     autoMaxHeight?: boolean;
     /** **`MODAL-ONLY`** Lets the width follow the content instead of the fixed
      * 400px. */

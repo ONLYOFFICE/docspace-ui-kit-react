@@ -162,9 +162,6 @@ const useSelectorState = ({
   const [isInsidePrivateRoom, setIsInsidePrivateRoom] =
     React.useState<boolean>(false);
 
-  const [withCreateState, setWithCreateState] =
-    React.useState<boolean>(withCreate);
-
   React.useEffect(() => {
     const isInsideKnowledgeState = !!selectedTreeNode?.path?.find(
       (f) => f.folderType === FolderType.Knowledge,
@@ -172,12 +169,9 @@ const useSelectorState = ({
     const isInsideResultStorageState = !!selectedTreeNode?.path?.find(
       (f) => f.folderType === FolderType.ResultStorage,
     );
-    setWithCreateState(
-      withCreate && !isInsideKnowledgeState && !isInsideResultStorageState,
-    );
     setIsInsideKnowledge(isInsideKnowledgeState);
     setIsInsideResultStorage(isInsideResultStorageState);
-  }, [selectedTreeNode, withCreate]);
+  }, [selectedTreeNode]);
 
   return {
     breadCrumbs,
@@ -212,7 +206,6 @@ const useSelectorState = ({
     setIsInsideResultStorage,
     isInsidePrivateRoom,
     setIsInsidePrivateRoom,
-    withCreateState,
   };
 };
 

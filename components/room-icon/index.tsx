@@ -12,9 +12,7 @@ import { groupRoleWhenNamed, pickAriaProps } from "../../utils/aria-props";
 import { useCommonTranslation } from "../../utils/i18n";
 import { ROOM_ACTION_KEYS } from "../../constants";
 
-import { useInterfaceDirection, useTheme } from "../../context";
-
-import { globalColors } from "../../providers/theme";
+import { useInterfaceDirection } from "../../context";
 
 import { DropDown } from "../drop-down";
 import { DropDownItem } from "../drop-down-item";
@@ -80,8 +78,6 @@ const RoomIcon = ({
 
   const iconRef = React.useRef<HTMLDivElement>(null);
   const inputFilesElement = React.useRef<HTMLInputElement>(null);
-
-  const { isBase } = useTheme();
 
   const onInputClick = () => {
     if (inputFilesElement.current) {
@@ -180,16 +176,6 @@ const RoomIcon = ({
       className={classNames("room-title", styles.roomTitle)}
       noSelect
       data-testid="room-title"
-      style={
-        {
-          "--room-icon-text-color":
-            isBase && isWrongImage
-              ? globalColors.black
-              : !isBase && !isArchive
-                ? `#${color}`
-                : textColor,
-        } as React.CSSProperties
-      }
     >
       {roomTitle}
     </Text>
@@ -289,11 +275,6 @@ const RoomIcon = ({
             <div className="room-background hover-class" />
             <ReactSVG
               className={classNames("room-icon-cover", styles.roomIconCover)}
-              style={
-                {
-                  "--room-icon-text-color": isBase ? textColor : `#${color}`,
-                } as React.CSSProperties
-              }
               src={imgSrc}
               data-testid="room-icon-cover"
             />

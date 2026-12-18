@@ -17,6 +17,7 @@ import { AnalyticsEvents } from "../../../enums";
 
 import WarningIcon from "../../../assets/danger.toast.react.svg";
 import Amount from "./sub-components/Amount";
+import NoticeBox from "./sub-components/NoticeBox";
 import PromoCodeField from "../promo-code/PromoCodeField";
 import PromoCodeNoCard from "../promo-code/PromoCodeNoCard";
 import {
@@ -24,6 +25,7 @@ import {
   usePromoCodeValue,
 } from "../promo-code/PromoCodeProvider";
 import { AmountProvider, useAmountValue } from "../../wallet/context";
+import { summarizeProcessingDeposits, type TOpenDeposit } from "./openDeposits";
 
 import type PaymentStore from "../../store/PaymentStore";
 import type { PaymentApi } from "@onlyoffice/docspace-api-sdk";
@@ -53,9 +55,14 @@ export type TSimpleTopUpDeps = {
   isCardLinked?: boolean;
   /** opens the card linking flow; the dialog closes right after */
   onLinkCard?: () => Promise<void>;
+  /** when given, asked on every opening for earlier top-ups that are not finished yet */
+  fetchOpenDeposits?: () => Promise<TOpenDeposit[]>;
 };
 
 const MIN_AMOUNT = "10";
+const OPEN_DEPOSITS_WAIT_MS = 1500;
+// A quick check leaves Top up locked without a spinner flashing on it.
+const OPEN_DEPOSITS_SPINNER_DELAY_MS = 400;
 
 export type TopUpTab = "purchase" | "promo";
 
@@ -112,6 +119,7 @@ const SimpleTopUpDialogContent = observer(
     applyPromoCode,
     isCardLinked = true,
     onLinkCard,
+    fetchOpenDeposits,
   }: SimpleTopUpDialogProps) => {
     const t = useCommonTranslation();
 
@@ -132,6 +140,79 @@ const SimpleTopUpDialogContent = observer(
 
     const promoCode = usePromoCodeValue();
 
+    const [openDeposits, setOpenDeposits] = useState<TOpenDeposit[]>([]);
+    const [isCheckingOpenDeposits, setIsCheckingOpenDeposits] = useState(false);
+    const [isOpenDepositsCheckSlow, setIsOpenDepositsCheckSlow] =
+      useState(false);
+
+    useEffect(() => {
+      if (!visible) {
+        setOpenDeposits([]);
+        setIsCheckingOpenDeposits(false);
+        setIsOpenDepositsCheckSlow(false);
+        return;
+      }
+
+      if (!fetchOpenDeposits) return;
+
+      let isCancelled = false;
+
+      // A quick click must not pay before the notice shows; a slow check stops blocking after a while.
+      setIsCheckingOpenDeposits(true);
+      const unlockTimer = setTimeout(
+        () => setIsCheckingOpenDeposits(false),
+        OPEN_DEPOSITS_WAIT_MS,
+      );
+      const spinnerTimer = setTimeout(
+        () => setIsOpenDepositsCheckSlow(true),
+        OPEN_DEPOSITS_SPINNER_DELAY_MS,
+      );
+
+      const checkOpenDeposits = async () => {
+        try {
+          const deposits = await fetchOpenDeposits();
+          if (!isCancelled) setOpenDeposits(deposits);
+        } catch (error) {
+          // The check only warns: when it fails, the top-up goes on without it.
+          console.error("[top-up] open deposits check failed", error);
+        } finally {
+          if (!isCancelled) {
+            clearTimeout(unlockTimer);
+            clearTimeout(spinnerTimer);
+            setIsCheckingOpenDeposits(false);
+          }
+        }
+      };
+
+      checkOpenDeposits();
+
+      return () => {
+        isCancelled = true;
+        clearTimeout(unlockTimer);
+        clearTimeout(spinnerTimer);
+      };
+      // Only `visible`: callers pass a new function on every render, and the check runs once per opening.
+    }, [visible]);
+
+    const processingDeposits = summarizeProcessingDeposits(
+      openDeposits,
+      language,
+    );
+
+    const getProcessingDescription = () => {
+      const isSingle = Boolean(processingDeposits?.date);
+
+      if (isDelayedPaymentMethod) {
+        return isSingle
+          ? t("TopUpProcessingBankTransferDescription")
+          : t("TopUpsProcessingBankTransferDescription");
+      }
+
+      return isSingle
+        ? t("TopUpProcessingDescription")
+        : t("TopUpsProcessingDescription");
+    };
+
     const hasPromoTab = Boolean(applyPromoCode);
     const isPromoTab = hasPromoTab && tabId === "promo";
 
@@ -143,7 +224,8 @@ const SimpleTopUpDialogContent = observer(
       };
     }, []);
 
-    const isDisabled = isLoading || !amount || hasError;
+    const isDisabled =
+      isLoading || isCheckingOpenDeposits || !amount || hasError;
 
     const isStripeFlow = isStripeCheckoutRequired;
 
@@ -258,25 +340,80 @@ const SimpleTopUpDialogContent = observer(
       else await onInstantTopUp();
     };
 
+    const bankTransferWarning = (
+      <div
+        className={styles.warning}
+        data-testid="top_up_delayed_payment_method_warning"
+      >
+        <WarningIcon className={styles.warningIcon} />
+        <Text
+          as="span"
+          fontSize="12px"
+          fontWeight={600}
+          lineHeight="16px"
+          className={styles.warningText}
+        >
+          {t("TopUpDelayedPaymentMethodWarning")}
+        </Text>
+      </div>
+    );
+
+    const processingNotice = processingDeposits ? (
+      <div
+        className={styles.processingNotice}
+        data-testid="top_up_processing_notice"
+      >
+        <WarningIcon className={styles.warningIcon} />
+        <div className={styles.processingNoticeBody}>
+          <Text
+            as="span"
+            fontSize="13px"
+            fontWeight={600}
+            lineHeight="18px"
+            className={styles.warningText}
+          >
+            {processingDeposits.date
+              ? t("TopUpProcessing", {
+                  amount: processingDeposits.amount,
+                  date: processingDeposits.date,
+                })
+              : t("TopUpsProcessing", { amount: processingDeposits.amount })}
+          </Text>
+          <Text
+            as="span"
+            fontSize="12px"
+            lineHeight="16px"
+            className={styles.description}
+          >
+            {getProcessingDescription()}
+          </Text>
+        </div>
+      </div>
+    ) : null;
+
+    const renderNotice = () => {
+      if (isDelayedPaymentMethod) {
+        return (
+          <NoticeBox contentKey={processingNotice ? "notice" : "bankTransfer"}>
+            {processingNotice ?? bankTransferWarning}
+          </NoticeBox>
+        );
+      }
+
+      if (processingNotice) {
+        return (
+          <NoticeBox contentKey="notice" slideIn>
+            {processingNotice}
+          </NoticeBox>
+        );
+      }
+
+      return null;
+    };
+
     const purchasePanel = (
       <div className={styles.body}>
-        {isDelayedPaymentMethod ? (
-          <div
-            className={styles.warning}
-            data-testid="top_up_delayed_payment_method_warning"
-          >
-            <WarningIcon className={styles.warningIcon} />
-            <Text
-              as="span"
-              fontSize="12px"
-              fontWeight={600}
-              lineHeight="16px"
-              className={styles.warningText}
-            >
-              {t("TopUpDelayedPaymentMethodWarning")}
-            </Text>
-          </div>
-        ) : null}
+        {renderNotice()}
 
         <Text className={styles.description}>
           {descriptionText ??
@@ -381,7 +518,13 @@ const SimpleTopUpDialogContent = observer(
                 primary
                 scale
                 onClick={onContinue}
-                isLoading={isLoading}
+                isLoading={
+                  isLoading ||
+                  (isCheckingOpenDeposits &&
+                    isOpenDepositsCheckSlow &&
+                    Boolean(amount) &&
+                    !hasError)
+                }
                 isDisabled={isDisabled}
                 testId="first_topup_continue_to_stripe"
               />
