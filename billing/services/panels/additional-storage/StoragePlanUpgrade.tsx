@@ -352,7 +352,7 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
             : t("InsufficientFundsContactPayerShort"),
           t("InsufficientFunds"),
         );
-      } else {
+      } else if (!(e instanceof Error && e.name === "CanceledError")) {
         toastr.error(localizeTopUpError(e, t));
       }
       // The wallet may have been topped up before the purchase failed: a retry

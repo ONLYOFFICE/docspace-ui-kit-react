@@ -1205,8 +1205,15 @@ class PaymentStore {
       pending?.isAccepted === true &&
       Date.now() - pending.at < ACCEPTED_TOP_UP_WAIT_MS;
 
+    const abortController = new AbortController();
+    this.addAbortController(abortController);
+    const { signal } = abortController;
+
     try {
-      const res = await this.paymentApi.getCustomerBalance({ refresh: true });
+      const res = await this.paymentApi.getCustomerBalance(
+        { refresh: true },
+        { signal },
+      );
       const balance = res?.data?.response as unknown as TBalance | undefined;
 
       if (balance) this.#setBalance(balance);
@@ -1216,10 +1223,14 @@ class PaymentStore {
       if (!this.#pendingTopUp) return true;
       if (isOnItsWay) return false;
 
-      const openDeposits = await getOpenDeposits(this.#rawApiClient.instance);
+      const openDeposits = await getOpenDeposits(
+        this.#rawApiClient.instance,
+        signal,
+      );
       if (openDeposits.some(({ status }) => status === "Processing"))
         throw new Error("A top-up is still processing");
     } catch (error) {
+      if (error instanceof Error && error.name === "CanceledError") throw error;
       if (isOnItsWay) return false;
       throw new TopUpError(pending ? "unconfirmed" : "notCharged", {
         cause: error,
@@ -2211,6 +2222,7 @@ class PaymentStore {
 
       return true;
     } catch (e) {
+      if (e instanceof Error && e.name === "CanceledError") return false;
       console.error(e);
       toastr.error(
         e instanceof TopUpError

@@ -65,7 +65,7 @@ const TopUpButtons: React.FC<TopUpButtonsProps> = ({
     try {
       setIsLoading(true);
 
-      await onTopUpBalance(+amount, serviceName ?? currency);
+      await onTopUpBalance(+amount, currency);
 
       if (!serviceName) {
         window.dataLayer = window.dataLayer || [];

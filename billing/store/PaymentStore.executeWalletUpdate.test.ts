@@ -231,6 +231,7 @@ describe("PaymentStore.executeWalletUpdate", () => {
       expect(depositedAmounts()).toEqual([DUE_TODAY]);
       expect(server.get).toHaveBeenCalledWith(
         "api/2.0/portal/payment/deposit/open",
+        { signal: expect.any(AbortSignal) },
       );
       expect(toastr.error).toHaveBeenLastCalledWith(
         new Error("TopUpUnconfirmed"),
@@ -360,6 +361,22 @@ describe("PaymentStore.executeWalletUpdate", () => {
         new Error("InsufficientFundsCheckCredits"),
       );
     });
+  });
+
+  it("charges nothing and shows nothing when the store is disposed during the balance read", async () => {
+    const store = await createStore(0);
+    server.getCustomerBalance.mockRejectedValueOnce(
+      Object.assign(new Error("canceled"), { name: "CanceledError" }),
+    );
+
+    expect(await upgrade(store)).toBe(false);
+
+    expect(server.getCustomerBalance.mock.calls[0][1].signal).toBeInstanceOf(
+      AbortSignal,
+    );
+    expect(server.topUpDeposit).not.toHaveBeenCalled();
+    expect(server.updateWalletPayment).not.toHaveBeenCalled();
+    expect(toastr.error).not.toHaveBeenCalled();
   });
 
   it("charges a portal that has no wallet yet", async () => {
