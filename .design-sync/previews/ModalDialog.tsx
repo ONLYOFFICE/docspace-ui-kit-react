@@ -60,6 +60,24 @@ function compose(S: any, key: string) {
   );
 }
 
+// OWNED: GrowingTemplate (ContentChangesWhileOpen) keeps its own visible
+// state and ignores the visible arg, so click its "Show" trigger once after
+// mount - the first step of its play function.
+function openOnMount(Story: any, selector: string) {
+  return function Opened() {
+    const ref = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => {
+      const el = ref.current?.querySelector(selector) as HTMLElement | null;
+      el?.click();
+    }, []);
+    return (
+      <div ref={ref} style={{ display: "contents" }}>
+        <Story />
+      </div>
+    );
+  };
+}
+
 export const Default = /* Default */ compose(S, "Default");
 export const AsideDisplay = /* Aside Display */ compose(S, "AsideDisplay");
 export const LoadingState = /* Loading State */ compose(S, "LoadingState");
@@ -70,6 +88,14 @@ export const AsideLoadingState = /* Aside Loading State */ compose(
 export const LargeModal = /* Large Modal */ compose(S, "LargeModal");
 export const HugeModal = /* Huge Modal */ compose(S, "HugeModal");
 export const AutoSizeModal = /* Auto Size Modal */ compose(S, "AutoSizeModal");
+export const LongContent = /* Long Content */ compose(S, "LongContent");
+export const LongContentAutoMaxHeight =
+  /* Long Content Auto Max Height */ compose(S, "LongContentAutoMaxHeight");
+export const ContentChangesWhileOpen =
+  /* Content Changes While Open */ openOnMount(
+    compose(S, "ContentChangesWhileOpen"),
+    "button",
+  );
 export const WithFooterBorder = /* With Footer Border */ compose(
   S,
   "WithFooterBorder",

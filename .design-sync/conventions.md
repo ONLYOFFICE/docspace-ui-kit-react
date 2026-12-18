@@ -52,7 +52,7 @@ Style components through their props; enums live on the same global:
 For your own layout glue use flex/grid inline styles and only the theme tokens
 that ship: `var(--background-color)`, `var(--text-color)`,
 `var(--color-scheme-main-accent)`. Each component also exposes `--<component>-*`
-custom properties (`--button-*`, `--toast-*`, ... - grep `_ds_bundle.css` for
+custom properties (`--button-*`, `--toast-*`, ... - grep `components/bundle.css` for
 the component's prefix) as override knobs. Do not invent `var(--...)` names: tokens that the full
 ONLYOFFICE Apps portal defines are not shipped here, and an unknown name fails
 silently. Prefer logical properties (`margin-inline-start`, `padding-block`)
@@ -75,10 +75,11 @@ so RTL works. The font is Open Sans (shipped in `fonts/`).
 
 ## 4. Where the truth lives
 
-Before styling, read `styles.css` (it imports `_ds_bundle.css`, where every
-token and component rule lives) and, per component,
-`components/<group>/<Name>/<Name>.prompt.md` (usage, import, examples, props)
-and `<Name>.d.ts` (the exact props). `guidelines/` holds the kit's own docs.
+Before styling, read `components/bundle.css` (every token and component rule)
+and `tokens.json`; per component, `components/<Name>/README.md` (usage,
+import, examples, props) and `components/<Name>/<Name>.d.ts` (the exact props;
+all of them in `components/index.d.ts`). `screens.md` is the screen layout
+guide.
 
 ## 5. Example
 

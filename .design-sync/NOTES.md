@@ -56,6 +56,15 @@ Read before every re-sync.
   artifact does not hold yet: it was not published, because this sync's
   publish step is refused for anyone but the artifact's owner. The next
   publish sends those 116 components.
+- Re-sync 2026-12-18 (converter from Claude Code 2.1.352, still `keyRecipe`
+  7), after release/v4.1.0 merged: 112 unchanged, 6 changed
+  (InfiniteLoaderComponent, ModalDialog, NavMenu, Section, SelectionArea,
+  TableGroupMenu), DataTable added, the five deprecated Table components
+  removed (titleMap null), and LoaderWrapper / TranslationProvider /
+  RoomLogoCoverDialog as the render-churn canary. All graded: no mismatch;
+  the closes are play-only end states. Published by the repo's own
+  `design-system-publish`, not by the skill's publish step (its layout does
+  not know the asset groups); the anchor was refreshed from this run.
 - Upload only what changed. On an anchored re-sync, write the shared files
   (bundle, CSS, styles, README, guidelines, fonts, `_vendor/`) and only the
   `components/` and `_preview/` files of the components the verdict lists in
@@ -285,6 +294,25 @@ eager: true })` is expanded to static imports (RoomLogoCoverDialog).
   OperationsProgressButton (MainButtonMobile: 640).
 
 ## Re-sync risks
+
+- DataTable has an owned preview (`previews/DataTable.tsx`) that replays the
+  `play` of Default, Rows And Menus, Index Editing, Virtualized and Infinite
+  Scroll through the DOM (`replayOnMount`, by `data-table-*` test ids and
+  button text). Virtualized starts at 30ms so the 200ms fast-scroll hold
+  (`DATA_TABLE_FAST_SCROLL_HOLD`) ends before capture - if that constant
+  grows, the story captures skeletons. Infinite Scroll matches only while the
+  capture lands inside the story's 600ms fake-server delay. Five stories are
+  1520px tall in Storybook; the 700px capture grades rows 1-13 (no viewport
+  override). The card is `cardMode: "column"` (`[GRID_OVERFLOW]`).
+- Owned previews do not pick up story exports added later: ModalDialog's
+  missed LongContent, LongContentAutoMaxHeight and ContentChangesWhileOpen
+  until 2026-12-18 (the last needs `openOnMount`: its template ignores
+  `visible`). After a story file gains exports, check its owned preview.
+- The skill's `artifact-layout.mjs` checks the README header against the
+  skill's own layout, not the one `artifact/build.mjs` publishes. Paths in
+  `conventions.md` must name the published files (`components/bundle.css`,
+  `components/<Name>/README.md`, `components/<Name>/<Name>.d.ts`,
+  `components/index.d.ts`, `tokens.json`, `screens.md`).
 
 - A git worktree nested in this checkout (`.claude/worktrees/...`, left by
   another session) breaks `pnpm build`: `scripts/check-dist.mjs` walks the

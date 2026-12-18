@@ -233,6 +233,12 @@
     },
     "Toast": {
       "cardMode": "single"
+    },
+    "DataTable": {
+      "cardMode": "column"
+    },
+    "TableGroupMenu": {
+      "cardMode": "single"
     }
   },
   "readmeHeader": ".design-sync/conventions.md"
