@@ -16,6 +16,7 @@ import { toastr } from "../../../../components/toast";
 import { useApi } from "../../../../providers/api";
 import { calculateTotalPrice, getConvertedSize } from "../../../utils/common";
 import { isInsufficientFundsError } from "../../../utils/insufficientFunds";
+import { localizeTopUpError } from "../../../utils/topUpWallet";
 import {
   openStripeCheckout,
   waitForTopUpCompletion,
@@ -73,6 +74,8 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
 
   const {
     fetchBalance,
+    topUpForShortfall,
+    resetAcceptedTopUp,
     refreshTransactionHistory,
     storageServiceName,
     storagePriceIncrement,
@@ -157,10 +160,12 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const isWaitingRef = useRef(false);
 
+  const dueAmount =
+    hasStorageSubscription && isUpgradeStoragePlan
+      ? partialUpgradeFee
+      : totalPrice;
   const recommendedAmount = isPaymentBlockedByBalance
-    ? hasStorageSubscription && isUpgradeStoragePlan
-      ? Math.ceil(partialUpgradeFee - availableCredits)
-      : Math.ceil(totalPrice - availableCredits)
+    ? Math.ceil(dueAmount - availableCredits)
     : 0;
 
   const isBalanceInsufficient =
@@ -293,12 +298,7 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
         isBalanceInsufficient &&
         recommendedAmount > 0
       ) {
-        await paymentApi.topUpDeposit({
-          topUpDepositRequestDto: {
-            amount: recommendedAmount,
-            currency: walletCodeCurrency || "USD",
-          },
-        });
+        await topUpForShortfall(dueAmount);
       }
 
       const walletRes = await paymentApi.updateWalletPayment({
@@ -312,6 +312,8 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
       if (res === false) {
         throw new Error(t("UnexpectedError"));
       }
+
+      if (productType === ProductQuantityType.Add) resetAcceptedTopUp();
 
       if (isNewSubscription) {
         await fetchPortalTariff!(true);
@@ -350,9 +352,12 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
             : t("InsufficientFundsContactPayerShort"),
           t("InsufficientFunds"),
         );
-      } else {
-        toastr.error(e as Error);
+      } else if (!(e instanceof Error && e.name === "CanceledError")) {
+        toastr.error(localizeTopUpError(e, t));
       }
+      // The wallet may have been topped up before the purchase failed: a retry
+      // must count from the new balance.
+      if (!isCancellation) await fetchBalance(true).catch(console.error);
       setIsLoading(false);
     }
   };

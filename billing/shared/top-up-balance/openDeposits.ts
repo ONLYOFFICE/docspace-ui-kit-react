@@ -47,8 +47,9 @@ const parseDeposit = (raw: Record<string, unknown>): TOpenDeposit | null => {
 
 export const getOpenDeposits = async (
   api: AxiosInstance,
+  signal?: AbortSignal,
 ): Promise<TOpenDeposit[]> => {
-  const { data } = await api.get(OPEN_DEPOSITS_PATH);
+  const { data } = await api.get(OPEN_DEPOSITS_PATH, { signal });
   const rawDeposits: unknown = data?.response?.deposits;
 
   if (!Array.isArray(rawDeposits)) return [];
