@@ -38,7 +38,7 @@ type DataTableBodyProps<T> = {
   renderRow?: (props: DataTableRenderRowProps<T>) => React.ReactNode;
   /** The table's `virtualize`, already told apart from `false`. */
   virtualize: DataTableVirtualize | null;
-  /** Returns the table's scroller, once found. */
+  /** Returns the table's scroller: a window as a prop breaks React's dev props logging on a cross-origin frame. */
   getScroller: () => ScrollTarget | null;
   loadMore?: DataTableLoadMore;
   rowHeight: number;

@@ -5,6 +5,7 @@ import { DataTable } from "./DataTable";
 import type { DataTableColumn } from "./DataTable.types";
 
 vi.hoisted(() => {
+  // Without it React skips the props logging this test exercises.
   console.timeStamp ??= () => {};
 });
 
