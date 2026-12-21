@@ -14,6 +14,7 @@ import { usePaymentStore } from "../../store/PaymentStoreProvider";
 import type { TInvoice } from "../../types";
 
 import { getInitiatorLabel } from "../getInitiatorLabel";
+import CreditDetailsLink from "../CreditDetailsLink";
 import InvoiceLink from "../InvoiceLink";
 import styles from "../InvoiceHistory.module.scss";
 
@@ -91,7 +92,9 @@ const TableView = ({
               fontSize="12px"
               onOpen={() => onOpenInvoice(invoice.id)}
             />
-          ) : null,
+          ) : (
+            <CreditDetailsLink fontSize="12px" />
+          ),
       },
     ],
     [t, language, formatWalletCurrency, onOpenInvoice],
