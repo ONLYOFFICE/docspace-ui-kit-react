@@ -14,7 +14,7 @@ import type {
 } from "@onlyoffice/docspace-api-sdk";
 
 export type TransactionSourceType =
-  "Agent" | "File" | "Folder" | "Room" | "Form";
+  "Agent" | "File" | "Folder" | "Room" | "Form" | "KnowledgeBase";
 
 export type OperationTokenUsage = {
   totalTokens: number;

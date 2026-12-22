@@ -3,6 +3,7 @@
 // file. Every amount, name and address is made up, and every "payment" link
 // goes nowhere.
 
+import type { TransactionSourceType } from "../../../billing/store/PaymentStore";
 import { daysAgo } from "../demoPortal";
 import { DEMO_PEOPLE, DEMO_SELF } from "./people";
 
@@ -780,7 +781,7 @@ export type DemoOperation = {
   debit: number;
   participantName: string | null;
   participantDisplayName: string | null;
-  sourceType: "Agent" | "File" | "Folder" | "Room" | "Form" | null;
+  sourceType: TransactionSourceType | null;
   sourceTitle: string | null;
   sources?: { subAccount: number; isBonus: boolean; amount: number }[];
 };
