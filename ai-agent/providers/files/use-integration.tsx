@@ -14,15 +14,37 @@ import type { SaveAsFileHandler } from "../platform";
 import DeviceUploader, { type DeviceUploaderHandle } from "./device-uploader";
 import type { OnFilesAttached } from "./attach-files";
 import AttachDialog from "./attach-dialog";
+import ContextFolderDialog from "./context-folder-dialog";
+import ContextRoomsDialog, {
+  type ContextRoomsKind,
+} from "./context-rooms-dialog";
 import SaveDialog from "./save-dialog";
+import CopyToRoomDialog, { type CopyToRoomFile } from "./copy-to-room-dialog";
+import { CONTEXT_ROOM_CLOUD } from "../context-room/ContextRoomSync";
 import { EXPORT_FORMAT_IDS, EXTENSION_BY_FORMAT } from "./export-format";
 import styles from "./styles.module.scss";
 
 export type FilesIntegration = {
   // Composer "attach" actions (add files from the host / upload from device).
   composerActions: ComposerAction[];
+  // Opens the Instructions room picker behind the composer's skills slot.
+  onPickContextRooms: () => void;
+  // Opens the Knowledge room picker behind the composer's knowledge slot.
+  onPickKnowledgeRooms: () => void;
+  // Opens the folder picker that adds one more folder or room to the chat's
+  // context (the "+" menu's Data sources).
+  onAddContextFolder: () => void;
+  // Opens a connected Instructions or Knowledge room from the composer's
+  // rooms menus.
+  onOpenContextRoom: (
+    cloud: string,
+    room: { id: string; name: string },
+  ) => void;
   // Message "Save as file" handler, wired into platform.file.saveAsFile.
   onSaveAsFile: SaveAsFileHandler;
+  // "Save to room..." on a file a reply produced: the folder selector, then
+  // a copy of the file in the room or folder picked.
+  onSaveToRoom: (file: CopyToRoomFile) => void;
   // Thread export formats, wired into platform.file.getExportFormats.
   exportFormats: ExportFormat[];
   // Dialogs + hidden device-upload input; render inside <AiAgentProviders> so
@@ -40,17 +62,70 @@ export type FilesIntegration = {
 export const useFilesIntegration = ({
   entityId,
   onFilesAttached,
+  onSkillRoomsChange,
+  getContextRoomIcon,
+  roomsSectionAvailable = true,
 }: {
   entityId?: string;
   // Reports every file attached through the dialog or a device upload, so the
   // caller can keep the record flags the attachments store drops
   // (`canAnalyze`).
   onFilesAttached?: OnFilesAttached;
+  // Hears what the skills room picker connected and disconnected, for a host
+  // that saves the chat's Skill sets (an AI project).
+  onSkillRoomsChange?: (change: {
+    added: { id: string; name: string }[];
+    removed: string[];
+  }) => void;
+  // The icon the rows of the Skill sets or Knowledge bases picker are drawn
+  // with in place of the rooms' own logos.
+  getContextRoomIcon?: (
+    kind: ContextRoomsKind,
+  ) => React.ReactElement | undefined;
+  // The Rooms section is on for the portal; with `false` the selectors do not
+  // offer it (Bug 84833).
+  roomsSectionAvailable?: boolean;
 } = {}): FilesIntegration => {
   const { t, i18n } = useTranslation(["Common"]);
 
   const [pickerVisible, setPickerVisible] = React.useState(false);
   const closePicker = React.useCallback(() => setPickerVisible(false), []);
+
+  // The room picker open for the skills or the knowledge slot; `null` while closed.
+  const [roomsPicker, setRoomsPicker] = React.useState<ContextRoomsKind | null>(
+    null,
+  );
+  const closeRoomsPicker = React.useCallback(() => setRoomsPicker(null), []);
+  const onPickContextRooms = React.useCallback(
+    () => setRoomsPicker("skills"),
+    [],
+  );
+  const onPickKnowledgeRooms = React.useCallback(
+    () => setRoomsPicker("knowledge"),
+    [],
+  );
+  const [folderPickerVisible, setFolderPickerVisible] = React.useState(false);
+  const closeFolderPicker = React.useCallback(
+    () => setFolderPickerVisible(false),
+    [],
+  );
+  const onAddContextFolder = React.useCallback(
+    () => setFolderPickerVisible(true),
+    [],
+  );
+  // A room of this portal opens in Files; the chat panel stays as it is.
+  const onOpenContextRoom = React.useCallback(
+    (cloud: string, room: { id: string; name: string }) => {
+      if (cloud !== CONTEXT_ROOM_CLOUD) return;
+      // The context and knowledge rooms are Instructions and Knowledge
+      // rooms, which Files opens in the AI rooms section. The address needs
+      // `folder`: without it Files lands on `.../undefined`.
+      window.DocSpace?.navigate(
+        `/ai-rooms/${room.id}/filter?folder=${room.id}`,
+      );
+    },
+    [],
+  );
 
   // Pending message-save request: holds the markdown content, default name, and
   // the resolver for the library's awaiting saveAsFile promise. Set when the
@@ -98,6 +173,16 @@ export const useFilesIntegration = ({
     [t, i18n.language],
   );
 
+  // The file "Save to room..." is copying; `null` while the selector is closed.
+  const [copyRequest, setCopyRequest] = React.useState<CopyToRoomFile | null>(
+    null,
+  );
+  const onSaveToRoom = React.useCallback(
+    (file: CopyToRoomFile) => setCopyRequest(file),
+    [],
+  );
+  const closeCopy = React.useCallback(() => setCopyRequest(null), []);
+
   const finishSave = React.useCallback(() => {
     setSaveRequest((prev) => {
       prev?.resolve();
@@ -133,7 +218,26 @@ export const useFilesIntegration = ({
   const overlay = (
     <>
       {pickerVisible ? (
-        <AttachDialog onClose={closePicker} onFilesAttached={onFilesAttached} />
+        <AttachDialog
+          onClose={closePicker}
+          onFilesAttached={onFilesAttached}
+          withRoomsTreeFolder={roomsSectionAvailable}
+        />
+      ) : null}
+      {roomsPicker ? (
+        <ContextRoomsDialog
+          kind={roomsPicker}
+          onClose={closeRoomsPicker}
+          onSkillRoomsChange={onSkillRoomsChange}
+          getRoomIcon={getContextRoomIcon}
+        />
+      ) : null}
+      {folderPickerVisible ? (
+        <ContextFolderDialog
+          mode="add"
+          onClose={closeFolderPicker}
+          withRoomsTreeFolder={roomsSectionAvailable}
+        />
       ) : null}
       {saveRequest ? (
         <SaveDialog
@@ -141,6 +245,14 @@ export const useFilesIntegration = ({
           defaultName={saveRequest.defaultName}
           format={saveRequest.format}
           onFinish={finishSave}
+          withRoomsTreeFolder={roomsSectionAvailable}
+        />
+      ) : null}
+      {copyRequest ? (
+        <CopyToRoomDialog
+          file={copyRequest}
+          onClose={closeCopy}
+          withRoomsTreeFolder={roomsSectionAvailable}
         />
       ) : null}
       <DeviceUploader
@@ -151,5 +263,15 @@ export const useFilesIntegration = ({
     </>
   );
 
-  return { composerActions, onSaveAsFile, exportFormats, overlay };
+  return {
+    composerActions,
+    onPickContextRooms,
+    onPickKnowledgeRooms,
+    onAddContextFolder,
+    onOpenContextRoom,
+    onSaveAsFile,
+    onSaveToRoom,
+    exportFormats,
+    overlay,
+  };
 };

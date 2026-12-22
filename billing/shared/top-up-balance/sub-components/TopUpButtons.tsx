@@ -13,18 +13,22 @@ import { Text } from "../../../../components/text";
 import { useAmountValue } from "../../../wallet/context";
 import styles from "../styles/TopUpModal.module.scss";
 import { AI_TOOLS } from "../../../constants";
+import {
+  isUnconfirmedTopUp,
+  localizeTopUpError,
+} from "../../../utils/topUpWallet";
 import { usePaymentStore } from "../../../store/PaymentStoreProvider";
 
 interface TopUpButtonsProps {
   currency: string;
   setIsLoading: (value: boolean) => void;
   isLoading: boolean;
-  fetchBalance?: () => Promise<void>;
+  fetchBalance?: (isRefresh?: boolean) => Promise<void>;
   fetchServiceBalance?: () => Promise<void>;
   fetchTransactionHistory?: (serviceName?: string) => Promise<void>;
   onClose: (isTopUp: boolean) => void;
   isDisabled?: boolean;
-  onTopUpBalance: (amount: number, currency: string) => Promise<string>;
+  onTopUpBalance: (amount: number, currency: string) => Promise<void>;
   serviceName?: string;
   afterTopUp?: () => void;
 }
@@ -61,11 +65,7 @@ const TopUpButtons: React.FC<TopUpButtonsProps> = ({
     try {
       setIsLoading(true);
 
-      const res = await onTopUpBalance(+amount, serviceName ?? currency);
-
-      if (!res) {
-        throw new Error(t("UnexpectedError"));
-      }
+      await onTopUpBalance(+amount, currency);
 
       if (!serviceName) {
         window.dataLayer = window.dataLayer || [];
@@ -74,10 +74,9 @@ const TopUpButtons: React.FC<TopUpButtonsProps> = ({
         });
       }
 
-      const requests: Promise<unknown>[] = [
-        fetchBalance!(),
-        fetchTransactionHistory!(serviceName),
-      ];
+      fetchTransactionHistory!(serviceName);
+
+      const requests: Promise<unknown>[] = [fetchBalance!()];
 
       if (serviceName) {
         requests.push(fetchServiceBalance!());
@@ -94,7 +93,9 @@ const TopUpButtons: React.FC<TopUpButtonsProps> = ({
       toastr.success(toastMessage);
       afterTopUp ? afterTopUp() : onClose(true);
     } catch (e) {
-      toastr.error(e as unknown as string);
+      toastr.error(localizeTopUpError(e, t));
+      if (isUnconfirmedTopUp(e))
+        await fetchBalance!(true).catch(() => undefined);
     } finally {
       setIsLoading(false);
     }

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, screen, waitFor } from "storybook/test";
 
 import { TopLoaderService } from "./index";
 
@@ -50,13 +51,40 @@ const DefaultTemplate = () => {
   );
 };
 
+// The bar lives on the page body, outside the story root.
+const valueNow = (bar: HTMLElement) =>
+  Number(bar.getAttribute("aria-valuenow"));
+
 export const Default: Story = {
   render: () => <DefaultTemplate />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Start Loading" }),
+    );
+    // The first start makes the element a progress bar.
+    const bar = screen.getByRole("progressbar");
+    await expect(bar).toHaveAttribute("data-test-id", "top-loader");
+    await waitFor(() => expect(valueNow(bar)).toBeGreaterThan(10));
+
+    // Cancel clears it at once.
+    await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+    await expect(bar.style.width).toBe("0px");
+    await expect(valueNow(bar)).toBe(0);
+
+    // End runs it to the full width, then clears it.
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Start Loading" }),
+    );
+    await waitFor(() => expect(valueNow(bar)).toBeGreaterThan(10));
+    await userEvent.click(canvas.getByRole("button", { name: "End Loading" }));
+    await waitFor(() => expect(valueNow(bar)).toBeGreaterThan(90));
+    await waitFor(() => expect(bar.style.width).toBe("0px"), { timeout: 2000 });
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Press **Start Loading** and a thin bar grows along the top of the viewport and stops at 90%; **End Loading** runs it to the full width and clears it, **Cancel** clears it at once (\`start\`, \`end\`, \`cancel\`). Use it to see how long a wait looks before the work finishes.",
+          "Three buttons driving the service (`start`, `end`, `cancel`). **Start Loading** grows a thin bar along the top of the viewport, up to 90%.\n\n**End Loading** runs it to the full width and clears it; **Cancel** clears it at once.",
       },
       source: {
         code: `// Add to HTML: <div id="ipl-progress-indicator" />
@@ -120,12 +148,25 @@ const CssCustomizationTemplate = () => {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: () => <CssCustomizationTemplate />,
+  play: async () => {
+    const bar = document.getElementById(
+      "top-loader-css-customization-demo",
+    ) as HTMLElement;
+    await expect(bar.style.width).toBe("65%");
+    await expect(getComputedStyle(bar).height).toBe("4px");
+    await expect(getComputedStyle(bar).backgroundColor).toBe(
+      "rgb(0, 130, 201)",
+    );
+    // Not driven by the service.
+    await expect(bar).not.toHaveAttribute("role");
+  },
   parameters: {
     docs: {
       description: {
-        story: `\`TopLoaderService\` defines no CSS custom properties -- the element's own style does all of it, as the recipe "The element, and its style" on this page describes.
-This story renders a static demo bar under a different id, purely for visual reference -- it is not driven by \`TopLoaderService\`.`,
+        story: `\`TopLoaderService\` defines no CSS custom properties; the element's own style does all of it.
+This story renders a static bar under a different id, for reference only; the service does not drive it.`,
       },
       source: {
         code: `<div

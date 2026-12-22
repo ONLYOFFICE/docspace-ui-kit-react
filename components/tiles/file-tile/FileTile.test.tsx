@@ -17,9 +17,15 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-// Mock ReactSVG component
+// Mock ReactSVG component. Only what a DOM element can take is passed on:
+// `loading` is a component, and an empty `src` -- a tile with no
+// temporaryIcon -- makes React warn that the browser would fetch the page.
+// The tests below read a non-empty `src` back.
 vi.mock("react-svg", () => ({
-  ReactSVG: (props: Record<string, unknown>) => <div {...props} />,
+  ReactSVG: ({ loading: _loading, src, ...props }: Record<string, unknown>) => {
+    const attributes: Record<string, unknown> = src ? { ...props, src } : props;
+    return <div {...attributes} />;
+  },
 }));
 
 // Mock styles - return default export for CSS Modules
@@ -174,6 +180,31 @@ describe("FileTile", () => {
     vi.clearAllMocks();
   });
 
+  it("treats the thumbnail as decorative", () => {
+    render(
+      <FileTile {...defaultProps} thumbnail="test.png">
+        <FileContent />
+      </FileTile>,
+    );
+
+    expect(screen.getByTestId("file-thumbnail")).toHaveAttribute("alt", "");
+  });
+
+  it("puts a passed aria-* on the tile", () => {
+    render(<FileTile {...defaultProps} aria-describedby="file-hint" />);
+    expect(screen.getByTestId("tile")).toHaveAttribute(
+      "aria-describedby",
+      "file-hint",
+    );
+  });
+
+  it("makes a named tile a group and keeps a passed aria-busy", () => {
+    render(<FileTile {...defaultProps} aria-label="Report.docx" aria-busy />);
+    const tile = screen.getByRole("group", { name: "Report.docx" });
+    expect(tile).toBe(screen.getByTestId("tile"));
+    expect(tile).toHaveAttribute("aria-busy", "true");
+  });
+
   it("renders file title correctly", () => {
     render(
       <FileTile {...defaultProps}>
@@ -227,7 +258,6 @@ describe("FileTile", () => {
         {...defaultProps}
         thumbnailClick={thumbnailClick}
         thumbnail="test.png"
-        thumbSize={96}
       >
         <FileContent />
       </FileTile>,
@@ -269,7 +299,9 @@ describe("FileTile", () => {
     const button = screen.getByTestId("context-menu-button");
     fireEvent.click(button);
 
-    expect(tileContextClick).toHaveBeenCalled();
+    // Once, as a click rather than a right-click.
+    expect(tileContextClick).toHaveBeenCalledTimes(1);
+    expect(tileContextClick).toHaveBeenCalledWith(false);
   });
 
   it("calls withCtrlSelect when Ctrl+Click", () => {
@@ -352,7 +384,6 @@ describe("FileTile", () => {
       <FileTile
         {...defaultProps}
         thumbnail="invalid.png"
-        thumbSize={96}
         temporaryIcon={<div data-testid="temp-icon" />}
       >
         <FileContent />
@@ -365,9 +396,9 @@ describe("FileTile", () => {
     expect(screen.getByTestId("temp-icon")).toBeTruthy();
   });
 
-  it("renders ReactSVG for thumbnail when thumbSize is undefined", () => {
+  it("renders the thumbnail as an image", () => {
     render(
-      <FileTile {...defaultProps} thumbnail="test.svg" thumbSize={undefined}>
+      <FileTile {...defaultProps} thumbnail="test.svg">
         <FileContent />
       </FileTile>,
     );
@@ -457,7 +488,6 @@ describe("FileTile", () => {
         {...defaultProps}
         setSelection={setSelection}
         thumbnail="test.png"
-        thumbSize={96}
       >
         <FileContent />
       </FileTile>,

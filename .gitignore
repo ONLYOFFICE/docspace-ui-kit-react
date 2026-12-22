@@ -20,6 +20,10 @@ onlyoffice-apps-ui-kit-*.tgz
 playwright-report
 test-results
 
+# Vitest browser mode's screenshots of failing stories (`pnpm test:stories`),
+# written beside each story file. CI uploads them as an artifact on failure.
+__screenshots__/
+
 # Stories-audit and story-console reports (see .claude/skills/audit-stories and
 # .claude/skills/story-console). Written on demand,
 # kept out of git so a sweep is not committed with the fixes it asks for.
@@ -31,3 +35,17 @@ audits
 # site-screenshots, so a docs run does not wipe them.
 site-docs
 site-screenshots
+
+# Design sync (claude.ai/design): build artifacts, staged scripts and
+# verification working state. config.json, NOTES.md, conventions.md and
+# previews/ under .design-sync/ are committed.
+.design-sync/sb-reference/
+.design-sync/learnings/
+.design-sync/.cache/
+.design-sync/node_modules
+.design-sync/*.log
+.design-sync/resync.out
+.ds-sync/
+ds-bundle/
+# The local copy of the design system (export.mjs, /design-system-init).
+ds-export/

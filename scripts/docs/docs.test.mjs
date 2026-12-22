@@ -16,13 +16,18 @@ import {
   firstParagraph,
   firstSentence,
   rewriteLinks,
+  skippedHeadings,
   slugify,
   stripHtmlComments,
   stripSiteSkips,
 } from "./markdown.mjs";
 import {
+  altText,
+  componentTitle,
   linkResolver,
+  metaDescription,
   pngWidth,
+  renderAutodocs,
   renderMdx,
   renderReadme,
   reshapePropsTables,
@@ -265,6 +270,20 @@ describe("wrapApiTables", () => {
   });
 });
 
+describe("skippedHeadings", () => {
+  it("reports a heading more than one level under the one before it", () => {
+    expect(
+      skippedHeadings(
+        "# Error404\n\nIntro.\n\n### Features\n\n## Usage\n\n#### Deep\n\n```md\n# in code\n#### not a heading\n```\n",
+      ),
+    ).toEqual([
+      { after: "# Error404", heading: "### Features" },
+      { after: "## Usage", heading: "#### Deep" },
+    ]);
+    expect(skippedHeadings("# A\n\n## B\n\n### C\n\n## D\n")).toEqual([]);
+  });
+});
+
 describe("slugify", () => {
   it("drops the number prefix Docusaurus would drop from the id", () => {
     expect(slugify("01. My matters")).toBe("my-matters");
@@ -307,6 +326,7 @@ describe("reshapePropsTables", () => {
     "| `label` | `string` | no | – | Button text |",
     "| `onClick` | `() => void` | **yes** | – | Called on click. |",
     '| `size` | `"a" \\| "b"` | no | `"a"` | The size |',
+    '| `mode` | `string` | **yes** | `"x"` | The mode |',
     "",
     "| Variable | Default | Effect |",
     "| --- | --- | --- |",
@@ -316,11 +336,17 @@ describe("reshapePropsTables", () => {
   it("folds Required and Default into the SDK's three columns", () => {
     const out = reshapePropsTables(readme);
     expect(out).toContain("| Property | Type | Description |");
-    expect(out).toContain("| `label`? | `string` | Button text |");
-    expect(out).toContain("| `onClick` | `() => void` | Called on click. |");
+    expect(out).toContain("| `label` | `string` | Button text |");
     expect(out).toContain(
-      '| `size`? | `"a" \\| "b"` | The size. Default: `"a"`. |',
+      "| `onClick` | `() => void` | **Required.** Called on click. |",
     );
+    expect(out).toContain(
+      '| `size` | `"a" \\| "b"` | The size. Default: `"a"`. |',
+    );
+    expect(out).toContain(
+      '| `mode` | `string` | **Required.** The mode. Default: `"x"`. |',
+    );
+    expect(out).not.toContain("?");
   });
 
   it("leaves other tables and code alone", () => {
@@ -331,10 +357,57 @@ describe("reshapePropsTables", () => {
     expect(out.match(/\| Prop \| Type \| Required/g)).toHaveLength(1);
   });
 
-  it("gives APITable rows ids without the optional marker", () => {
+  it("gives APITable rows plain ids and no table name", () => {
     const { text } = wrapApiTables(reshapePropsTables(readme));
     expect(text).toContain("<APITable>\n\n| Property");
     expect(text).not.toContain('name="');
+  });
+});
+
+describe("renderAutodocs", () => {
+  it("marks required args in the description and writes no marker", () => {
+    const out = renderAutodocs("", {
+      root: process.cwd(),
+      source: "components/table/TableCell.stories.tsx",
+      out: "ui/table/table-cell.md",
+      page: {
+        label: "TableCell",
+        source: "components/table/TableCell.stories.tsx",
+      },
+      pages: { bySource: new Map(), byStoryId: new Map() },
+      pictures: new Map([
+        [
+          "args-table",
+          {
+            rows: [
+              {
+                name: "children",
+                type: "ReactNode",
+                required: true,
+                description: "The cell content",
+              },
+              {
+                name: "hasAccess",
+                type: "boolean",
+                required: false,
+                default: "true",
+                description: "Whether the cell is clickable.",
+              },
+            ],
+          },
+        ],
+      ]),
+      revision: "master",
+      storyId: () => "x",
+      warn: () => {},
+    });
+    expect(out).toContain(
+      "| `children` | `ReactNode` | **Required.** The cell content. |",
+    );
+    expect(out).toContain(
+      "| `hasAccess` | `boolean` | Whether the cell is clickable. Default: `true`. |",
+    );
+    expect(out).not.toContain("`?");
   });
 });
 
@@ -414,6 +487,39 @@ describe("renderMdx", () => {
     expect(out).not.toContain("AGPL");
     expect(out).not.toMatch(/---\n*$/);
   });
+
+  it("describes a <Story of> picture by the story's own name and text", () => {
+    const shot = { light: "l.png", dark: "d.png", width: 100 };
+    const out = renderMdx(
+      "<Meta of={S} />\n\n<Story of={S.IsLoadingButtons} />\n\n<Story of={S.Other} />\n",
+      {
+        ...context("components/button/Button.docs.mdx"),
+        page: {
+          label: "Button",
+          source: "components/button/Button.docs.mdx",
+          options: {},
+          stories: [{ exportName: "IsLoadingButtons", name: "Loading" }],
+        },
+        pictures: new Map([
+          ["is-loading-buttons", shot],
+          ["other", shot],
+        ]),
+      },
+    );
+    expect(out).toContain('alt="Button: Loading"');
+    expect(out).toContain('alt="Button: Other"');
+    expect(out).not.toContain("Is Loading Buttons");
+  });
+
+  it("sends an edit to master, whatever revision the page was built from", () => {
+    const out = renderMdx("# Welcome\n\nText.\n", {
+      ...context("docs/Welcome.mdx"),
+      revision: "feature/site-docs",
+    });
+    expect(out).toContain(
+      'custom_edit_url: "https://github.com/ONLYOFFICE/docspace-ui-kit-react/blob/master/docs/Welcome.mdx"',
+    );
+  });
 });
 
 describe("pictures", () => {
@@ -469,6 +575,12 @@ describe("pictures", () => {
         ]),
         byStoryId: new Map(),
       },
+      pictures: new Map([
+        [
+          "primary",
+          { light: "filter-light.png", dark: "filter-dark.png", width: 300 },
+        ],
+      ]),
       revision: "master",
       storyId: () => "x",
       warn: () => {},
@@ -476,9 +588,54 @@ describe("pictures", () => {
     expect(out).toContain(
       "# Filter\n\n:::warning[Portal only]\n\nWorks only inside an ONLYOFFICE Apps portal",
     );
+    // The picture goes under the intro, as on every page, not into the
+    // warning, whose opening line is what an insert after the H1 meets first.
     expect(out).toContain(
-      "[public API](../../getting-started/installation.md#public-and-portal-internal).\n\n:::\n\nIntro.",
+      '[public API](../../getting-started/installation.md#public-and-portal-internal).\n\n:::\n\nIntro.\n\n<ThemedImage alt="Filter"',
     );
+  });
+});
+
+describe("search and assistants", () => {
+  it("titles a component's page for search and keeps the bare name in the sidebar", () => {
+    const out = renderReadme("# Button\n\nIntro.\n", {
+      root: process.cwd(),
+      source: "components/button/README.md",
+      out: "interactive-elements/button.md",
+      page: {
+        label: "Button",
+        source: "components/button/README.md",
+        meta: { summary: "Labelled action button." },
+      },
+      pages: { bySource: new Map(), byStoryId: new Map() },
+      pictures: new Map(),
+      revision: "master",
+      storyId: () => "x",
+      warn: () => {},
+    });
+    expect(out).toContain(
+      `title: "${componentTitle("Button")}"\nsidebar_label: "Button"\n`,
+    );
+    expect(out).toContain("# Button\n");
+  });
+
+  it("names the package in the meta description while it fits 160 characters", () => {
+    expect(metaDescription("Labelled action button.")).toBe(
+      "Labelled action button. A React component from @onlyoffice/apps-ui-kit.",
+    );
+    const long = `${"x".repeat(120)}.`;
+    expect(metaDescription(long)).toBe(`${long} From @onlyoffice/apps-ui-kit.`);
+    const longest = `${"x".repeat(150)}.`;
+    expect(metaDescription(longest)).toBe(longest);
+    expect(metaDescription("Uses `@onlyoffice/apps-ui-kit` here.")).toBe(
+      "Uses @onlyoffice/apps-ui-kit here.",
+    );
+  });
+
+  it("falls back to the name when a picture has no text to describe it", () => {
+    expect(altText("Button", undefined)).toBe("Button");
+    expect(altText("Button", undefined, "With Icon")).toBe("Button: With Icon");
+    expect(altText("Button", "- **Primary** — the main one")).toBe("Button");
   });
 });
 
@@ -501,6 +658,45 @@ export const WithIcon = {
       { exportName: "Default", description: undefined, tags: [] },
       { exportName: "WithIcon", description: "Has an icon.", tags: [] },
     ]);
+  });
+
+  it("reads a story's own name, which Storybook shows over the export's", () => {
+    const text = `export default { title: "UI/X/Y" };
+export const IsLoadingButtons = { name: "Loading" };`;
+    expect(csfStories(text)[0]).toMatchObject({
+      exportName: "IsLoadingButtons",
+      name: "Loading",
+    });
+  });
+
+  it("heads a story with its own name and describes its picture in words", () => {
+    const out = renderReadme("# Button\n\nIntro.\n\n## Minimal example\n", {
+      root: process.cwd(),
+      source: "components/button/README.md",
+      out: "interactive-elements/button.md",
+      page: {
+        label: "Button",
+        source: "components/button/README.md",
+        stories: [
+          {
+            exportName: "IsLoadingButtons",
+            name: "Loading",
+            description:
+              "A spinner over the label (`isLoading`). It keeps width.",
+          },
+        ],
+      },
+      pages: { bySource: new Map(), byStoryId: new Map() },
+      pictures: new Map([
+        ["is-loading-buttons", { light: "l.png", dark: "d.png", width: 100 }],
+      ]),
+      revision: "master",
+      storyId: () => "x",
+      warn: () => {},
+    });
+    expect(out).toContain("### Loading\n");
+    expect(out).not.toContain("Is Loading Buttons");
+    expect(out).toContain('alt="Button: A spinner over the label (isLoading)"');
   });
 
   it("leaves out the exports the meta's excludeStories names", () => {
@@ -626,6 +822,15 @@ describe("blocks", () => {
       "export const WelcomePage = () => <h1 className={styles.heading}>Kit</h1>;",
     );
     expect(() => BLOCK_RENDERERS.WelcomePage(root)).toThrow("styles.title");
+  });
+
+  it("renders the Welcome hero with the version and licence package.json holds", () => {
+    const { version, license } = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"),
+    );
+    const out = BLOCK_RENDERERS.WelcomePage(process.cwd());
+    expect(out).toContain(`Version ${version} • ${license} • on npm as`);
+    expect(out).toContain(`| ${version} | ${license} |`);
   });
 });
 

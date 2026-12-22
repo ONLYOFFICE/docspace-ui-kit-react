@@ -1,5 +1,6 @@
 import type { CSSProperties, ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within, waitFor } from "storybook/test";
 
 import { Loader } from ".";
 import { LoaderTypes } from "./Loader.enums";
@@ -21,20 +22,20 @@ const meta = {
       control: "select",
       options: Object.values(LoaderTypes),
       description:
-        "Which animation to draw: `oval`, `dual-ring`, `rombs` or `track`; `base` or no value renders `label` as plain text instead",
+        "Which animation to render: `oval`, `dualRing`, `rombs` or `track`. Without it the loader is an `oval`. `base` is not an animation: it renders `label` as plain text and nothing else.",
       table: {
-        defaultValue: { summary: "undefined" },
+        defaultValue: { summary: "oval" },
       },
     },
     color: {
       control: "color",
       description:
-        "Any CSS colour for the oval and dual-ring strokes and for the text of `base`; the track and the diamonds ignore it",
+        "Any CSS colour, applied as the stroke of the animation and the colour of the `base` type's text.",
     },
     size: {
       control: "text",
       description:
-        "Width and height of the animation as one CSS length (px, rem or any other unit); for `base`, the font size of the text",
+        "Size of the animation as a CSS length, applied to both axes. The stylesheet falls back to 40px for most types and 20px for `track`. For the `base` type this is the font size of the text instead.",
       table: {
         defaultValue: { summary: "40px (20px for track)" },
       },
@@ -42,7 +43,7 @@ const meta = {
     label: {
       control: "text",
       description:
-        "Name a screen reader announces for the oval, dual-ring and track animations; for `base`, the text that is shown",
+        'What assistive technology reads: the visually hidden text of the loader\'s `role="status"` region, under the decorative animation. For the `base` type it is the visible content instead. Defaults to the translated `Common:LoadingProcessing` ("Loading...").',
       table: {
         defaultValue: { summary: "undefined" },
       },
@@ -50,36 +51,37 @@ const meta = {
     primary: {
       control: "boolean",
       description:
-        "Draws the track in the colour meant for a loader on a primary button, white by default; read by `track` only",
+        "Uses the primary button's track colour, for a loader drawn on top of a primary button. Read by the `track` type only.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     isDisabled: {
       control: "boolean",
-      description: "Dims the track to 60% opacity; read by `track` only",
+      description:
+        "Dims the animation to the disabled opacity. Read by the `track` type only.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     className: {
       control: "text",
-      description: "Class name of the wrapper around the animation",
+      description:
+        "Applied to the wrapper around the animation, not to the animation.",
     },
     id: {
       control: "text",
-      description:
-        "Id of the wrapper; the track also builds its gradient ids from it, so two tracks on one page need different ids",
+      description: "Applied to the wrapper.",
     },
     style: {
       control: "object",
       description:
-        "Inline styles of the wrapper, applied again to the text of `base`",
+        "Applied to the wrapper, and again to the inner span of the `base` type.",
     },
     ref: {
       control: false,
       description:
-        "Reference to the track's SVG element; the other types ignore it",
+        "Reaches the `<svg>` of the `track` type; the other types ignore it.",
     },
   },
 } satisfies Meta<typeof Loader>;
@@ -87,6 +89,8 @@ const meta = {
 type Story = StoryObj<ComponentProps<typeof Loader>>;
 
 export default meta;
+
+const widthOf = (el: Element) => Math.round(el.getBoundingClientRect().width);
 
 const Wrapper = (props: { children: React.ReactNode }) => {
   return (
@@ -128,11 +132,21 @@ export const Default: Story = {
     size: "18px",
     label: "Loading content, please wait...",
   },
+  play: async ({ canvas }) => {
+    // base renders the label as text at `size`, inside a status region.
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent(
+        "Loading content, please wait...",
+      ),
+    );
+    const text = canvas.getByText("Loading content, please wait...");
+    await expect(getComputedStyle(text).fontSize).toBe("18px");
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "A line of plain text instead of an animation, for a place where a moving spinner would distract: this is what you get with `type` set to `base` or left out, so pick an animation explicitly when you want one. Change any other prop live in the Controls panel below.",
+          "A line of plain text instead of an animation (`type` set to `base`), for a place where a spinner would distract. Without `type` the loader draws the oval.",
       },
       source: {
         code: `<Loader type={LoaderTypes.base} size="18px" label="Loading content, please wait..." />`,
@@ -149,11 +163,20 @@ export const Oval: Story = {
     color: globalColors.loaderLight,
     label: "Loading...",
   },
+  play: async ({ canvas }) => {
+    // The animation is decorative; the label is the status region's text.
+    const oval = canvas.getByTestId("oval-loader");
+    await expect(oval).toHaveAttribute("aria-hidden", "true");
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent("Loading..."),
+    );
+    await expect(widthOf(oval)).toBe(40);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Oval spinner animation, commonly used for inline loading states.",
+          "The oval: a ring with one spinning arc, for inline loading states.",
       },
       source: {
         code: `<Loader type={LoaderTypes.oval} size="40px" color={globalColors.loaderLight} />`,
@@ -163,12 +186,22 @@ export const Oval: Story = {
 };
 
 export const DualRing: Story = {
+  name: "Dual ring",
   render: (args) => <Loader {...args} />,
   args: {
     type: LoaderTypes.dualRing,
     size: "40px",
-    color: "#333333",
     label: "Loading...",
+  },
+  play: async ({ canvas }) => {
+    // No built-in "dual ring" title: the label is what is read.
+    const ring = canvas.getByTestId("dual-ring-loader");
+    await expect(ring).toHaveAttribute("aria-hidden", "true");
+    await expect(ring.querySelector("title")).toBeNull();
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent("Loading..."),
+    );
+    await expect(widthOf(ring)).toBe(40);
   },
   parameters: {
     docs: {
@@ -176,7 +209,7 @@ export const DualRing: Story = {
         story: "Dual ring animation with two concentric spinning rings.",
       },
       source: {
-        code: `<Loader type={LoaderTypes.dualRing} size="40px" color="#333333" />`,
+        code: `<Loader type={LoaderTypes.dualRing} size="40px" />`,
       },
     },
   },
@@ -202,11 +235,19 @@ export const Rombs: Story = {
     size: "65px",
     label: "Loading...",
   },
+  play: async ({ canvas }) => {
+    // Three decorative diamonds; the label is read like any other type's.
+    const rombs = canvas.getByTestId("rombs-loader");
+    await expect(rombs).toHaveAttribute("aria-hidden", "true");
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent("Loading..."),
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Rombs (diamond) animation, used as the main application loader.",
+          "The rombs: three diamonds that bounce in turn, the application loader's animation.",
       },
       source: {
         code: `<Loader type={LoaderTypes.rombs} size="65px" />`,
@@ -221,6 +262,14 @@ export const Track: Story = {
     type: LoaderTypes.track,
     size: "30px",
     label: "Loading...",
+  },
+  play: async ({ canvas }) => {
+    const track = canvas.getByTestId("track-loader");
+    await expect(track).toHaveAttribute("aria-hidden", "true");
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent("Loading..."),
+    );
+    await expect(widthOf(track)).toBe(30);
   },
   parameters: {
     docs: {
@@ -257,7 +306,15 @@ const AllTypesTemplate = () => {
       </LabeledItem>
       <LabeledItem label="Rombs">
         {/* The diamonds are positioned absolutely and bounce by 120px */}
-        <div style={{ position: "relative", width: "130px", height: "190px" }}>
+        <div
+          style={{
+            position: "relative",
+            boxSizing: "border-box",
+            width: "130px",
+            height: "190px",
+            paddingInlineStart: "33px",
+          }}
+        >
           <Loader type={LoaderTypes.rombs} size="65px" label="Rombs loader" />
         </div>
       </LabeledItem>
@@ -269,12 +326,25 @@ const AllTypesTemplate = () => {
 };
 
 export const AllTypes: Story = {
+  name: "All types",
   render: () => <AllTypesTemplate />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByTestId("loader")).toHaveLength(5);
+    for (const id of [
+      "oval-loader",
+      "dual-ring-loader",
+      "rombs-loader",
+      "track-loader",
+    ]) {
+      await expect(canvas.getByTestId(id)).toBeInTheDocument();
+    }
+    await expect(canvas.getByText("Base loader")).toBeVisible();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Side-by-side comparison of the text fallback (Base) and the four animations (Oval, DualRing, Rombs and Track), to choose the one that fits the space it waits in.",
+          "The text fallback (Base) beside the four animations: Oval, DualRing, Rombs and Track.",
       },
       source: {
         code: `<Loader type={LoaderTypes.base} size="18px" />
@@ -319,12 +389,18 @@ const CustomColorsTemplate = () => {
 };
 
 export const CustomColors: Story = {
+  name: "Custom colours",
   render: () => <CustomColorsTemplate />,
+  play: async ({ canvas }) => {
+    // color reaches the ring strokes.
+    const [orange] = canvas.getAllByTestId("dual-ring-loader");
+    const stroked = orange.querySelector("[stroke]") as Element;
+    await expect(getComputedStyle(stroked).stroke).toBe("rgb(255, 87, 34)");
+  },
   parameters: {
     docs: {
       description: {
-        story:
-          "DualRing loaders with different custom colors applied via the color prop.",
+        story: "Dual rings in four colours of their own (`color`).",
       },
       source: {
         code: `<Loader type={LoaderTypes.dualRing} color="#FF5722" size="40px" />
@@ -368,12 +444,16 @@ const DifferentSizesTemplate = () => {
 };
 
 export const DifferentSizes: Story = {
+  name: "Sizes",
   render: () => <DifferentSizesTemplate />,
+  play: async ({ canvas }) => {
+    const widths = canvas.getAllByTestId("oval-loader").map(widthOf);
+    await expect(widths).toEqual([24, 40, 60]);
+  },
   parameters: {
     docs: {
       description: {
-        story:
-          "Oval loaders at three different sizes to demonstrate scalability.",
+        story: "Ovals at 24px, 40px and 60px (`size`).",
       },
       source: {
         code: `<Loader type={LoaderTypes.oval} size="24px" />
@@ -385,11 +465,18 @@ export const DifferentSizes: Story = {
 };
 
 export const OnPrimaryButton: Story = {
+  name: "On a primary button",
   render: (args) => (
     <div
       style={{
         display: "inline-flex",
-        padding: "10px 24px",
+        alignItems: "center",
+        justifyContent: "center",
+        boxSizing: "border-box",
+        minWidth: "100px",
+        height: "32px",
+        padding: "0 28px",
+        lineHeight: 0,
         borderRadius: "3px",
         background: "var(--color-scheme-main-buttons)",
       }}
@@ -403,6 +490,15 @@ export const OnPrimaryButton: Story = {
     primary: true,
     id: "primary-track",
     label: "Saving",
+  },
+  play: async ({ canvas }) => {
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent("Saving"),
+    );
+    await expect(canvas.getByTestId("loader")).toHaveAttribute(
+      "id",
+      "primary-track",
+    );
   },
   parameters: {
     docs: {
@@ -442,7 +538,14 @@ const DisabledStateTemplate = () => {
 };
 
 export const DisabledState: Story = {
+  name: "Disabled",
   render: () => <DisabledStateTemplate />,
+  play: async ({ canvas }) => {
+    // The disabled track is dimmed to 60%.
+    const [enabled, disabled] = canvas.getAllByTestId("track-loader");
+    await expect(getComputedStyle(enabled).opacity).toBe("1");
+    await expect(getComputedStyle(disabled).opacity).toBe("0.6");
+  },
   parameters: {
     docs: {
       description: {
@@ -458,6 +561,7 @@ export const DisabledState: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: () => (
     <div
       style={
@@ -489,12 +593,23 @@ export const CssCustomization: Story = {
       />
     </div>
   ),
+  play: async ({ canvas }) => {
+    // --loader-size reaches every instance without a size of its own.
+    await expect(widthOf(canvas.getByTestId("oval-loader"))).toBe(50);
+    const disabled = within(canvas.getAllByTestId("loader")[3]).getByTestId(
+      "track-loader",
+    );
+    await expect(getComputedStyle(disabled).opacity).toBe("0.25");
+  },
   parameters: {
     docs: {
       description: {
-        story: `Every overridable variable set on one wrapper -- the variables are listed under CSS variables on this page.
+        story: `Four loaders under a wrapper that sets every variable:
 
-The example shows, from left to right: an oval for \`--loader-stroke\` and \`--loader-size\`, which every instance picks up; a track for \`--loader-track-base\`; a track with \`primary\` for \`--loader-track-primary\`; and a track with \`isDisabled\` for \`--loader-opacity-disabled\`.`,
+- an oval, for \`--loader-stroke\` and \`--loader-size\`
+- a track, for \`--loader-track-base\`
+- a track with \`primary\`, for \`--loader-track-primary\`
+- a track with \`isDisabled\`, for \`--loader-opacity-disabled\``,
       },
       source: {
         code: `<div style={{

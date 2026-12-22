@@ -1,7 +1,7 @@
 import type { CSSProperties, ComponentProps } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn } from "storybook/test";
 
 import { CategoryItem } from "./index";
 
@@ -15,27 +15,28 @@ const meta = {
   argTypes: {
     title: {
       control: "text",
-      description: "Heading of the entry, rendered as the text of a 16px link",
+      description:
+        "Heading of the row, rendered as the text of a link at 16px.",
     },
     subtitle: {
       control: "text",
       description:
-        "Explanatory line under the title, at 12px and no wider than 1024px",
+        "Explanatory line under the title, at 12px and no wider than 1024px.",
     },
     url: {
       control: "text",
       description:
-        "Where the title link points; dropped while the entry is disabled",
+        "Where the link points. It is dropped while `isDisabled` is set, which leaves an `<a>` with no `href`.",
     },
     onClickLink: {
       action: "onClickLink",
       description:
-        "Called with the click event on the title link; the browser still follows `url` unless the handler calls `preventDefault`",
+        "Called with the click event on the title link. Nothing prevents the browser from following `url` — call `preventDefault` yourself when you route in JavaScript.",
     },
     isDisabled: {
       control: "boolean",
       description:
-        "Removes the link's `href` and click handler and gives the subtitle the disabled colour, which is dimmer only in the dark theme; the title and arrow look unchanged",
+        "Dims the title, subtitle and arrow, and removes `href` and `onClickLink` from the link. The arrow still renders, so say in the subtitle why the row is unavailable.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -43,17 +44,26 @@ const meta = {
     withPaidBadge: {
       control: "boolean",
       description:
-        "Shows the paid badge beside the title, except on a page whose path contains `management`; required",
+        "Shows the paid badge beside the title — unless the page's path starts with `/management`, where it is suppressed. Required, so pass `false` when there is no badge.",
     },
     badgeLabel: {
       control: "text",
       description:
-        "Text inside the paid badge; required, so pass an empty string when there is no badge",
+        "Text inside the paid badge. Required even when `withPaidBadge` is `false`; pass an empty string then.",
     },
     dataTestId: {
       control: "text",
       description:
-        "Value of `data-testid` on the entry, and the stem of the title link's `<dataTestId>_category_link`",
+        "Value of `data-testid` on the wrapper, and the stem of the title link's own `<dataTestId>_category_link`. Without it the link keeps the shared `link` id.",
+    },
+    className: {
+      control: "text",
+      description:
+        "Added after the component's own class, on the outer element.",
+    },
+    style: {
+      control: "object",
+      description: "Inline style of the outer element.",
     },
   },
 } satisfies Meta<typeof CategoryItem>;
@@ -63,6 +73,7 @@ type Story = StoryObj<ComponentProps<typeof CategoryItem>>;
 export default meta;
 
 export const Default: Story = {
+  name: "Default",
   render: (args) => <CategoryItem {...args} />,
   args: {
     title: "Category Title",
@@ -74,11 +85,24 @@ export const Default: Story = {
     badgeLabel: "PRO",
     onClickLink: fn(),
   },
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const link = canvas.getByRole("link", { name: "Category Title" });
+    await expect(link).toHaveAttribute("href", "#");
+    // Keep the test page where it is: the handler still runs, but the
+    // browser does not follow the link.
+    canvasElement.addEventListener("click", (e) => e.preventDefault(), {
+      once: true,
+    });
+    await userEvent.click(link);
+    await expect(args.onClickLink).toHaveBeenCalledTimes(1);
+    // No badge unless asked for.
+    await expect(canvas.queryByText("PRO")).toBeNull();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "An entry as it sits in an index of destinations: the title link, the explanation under it and the arrow. Change any prop live in the Controls panel below.",
+          "An entry as it sits in an index of destinations: the title link, the explanation under it and the arrow.",
       },
       source: {
         code: `<CategoryItem
@@ -95,6 +119,7 @@ export const Default: Story = {
 };
 
 export const WithPaidBadge: Story = {
+  name: "With paid badge",
   render: (args) => <CategoryItem {...args} />,
   args: {
     title: "Premium Feature",
@@ -105,11 +130,14 @@ export const WithPaidBadge: Story = {
     badgeLabel: "PRO",
     onClickLink: fn(),
   },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("PRO")).toBeVisible();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Marks a destination that needs a paid plan: the badge beside the title carries its own text (`withPaidBadge`, `badgeLabel`). The badge is not shown on a page whose path contains `management`.",
+          "A paid badge beside the title (`withPaidBadge`, `badgeLabel`), for a destination that needs a paid plan. A page whose path contains `management` hides it.",
       },
       source: {
         code: `<CategoryItem
@@ -126,6 +154,7 @@ export const WithPaidBadge: Story = {
 };
 
 export const DisabledState: Story = {
+  name: "Disabled",
   render: (args) => <CategoryItem {...args} />,
   args: {
     title: "Disabled Category",
@@ -136,11 +165,28 @@ export const DisabledState: Story = {
     badgeLabel: "PRO",
     onClickLink: fn(),
   },
+  play: async ({ args, canvas, userEvent }) => {
+    // The title is still a link, focusable and announced as unavailable,
+    // but it has no href and no handler.
+    const link = canvas.getByRole("link", { name: "Disabled Category" });
+    await expect(link).toHaveAttribute("aria-disabled", "true");
+    await expect(link).not.toHaveAttribute("href");
+    await userEvent.tab();
+    await expect(link).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(link);
+    await expect(args.onClickLink).not.toHaveBeenCalled();
+    // It is dimmed: the title takes the same colour as the disabled subtitle.
+    const subtitle = canvas.getByText("This category is currently unavailable");
+    await expect(getComputedStyle(link).color).toBe(
+      getComputedStyle(subtitle).color,
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "For a destination the reader cannot open right now: the title is no longer a working link (`isDisabled`). Nothing else marks it in the light theme, where the disabled subtitle colour matches the normal one; in the dark theme the subtitle dims. Say in the subtitle why the entry is unavailable.",
+          "An unavailable entry with its title, subtitle and arrow dimmed (`isDisabled`). The title stays focusable, is announced as an unavailable link and does nothing.",
       },
       source: {
         code: `<CategoryItem
@@ -178,7 +224,7 @@ const AllVariantsTemplate = () => (
       url="#"
       withPaidBadge={false}
       badgeLabel=""
-      onClickLink={() => {}}
+      onClickLink={fn()}
     />
     <CategoryItem
       title="Security"
@@ -186,7 +232,7 @@ const AllVariantsTemplate = () => (
       url="#"
       withPaidBadge
       badgeLabel="PRO"
-      onClickLink={() => {}}
+      onClickLink={fn()}
     />
     <CategoryItem
       title="Backup"
@@ -195,18 +241,28 @@ const AllVariantsTemplate = () => (
       isDisabled
       withPaidBadge={false}
       badgeLabel=""
-      onClickLink={() => {}}
+      onClickLink={fn()}
     />
   </Wrapper>
 );
 
 export const AllVariants: Story = {
+  name: "All variants",
   render: () => <AllVariantsTemplate />,
+  play: async ({ canvas }) => {
+    const links = canvas.getAllByRole("link").map((link) => link.textContent);
+    await expect(links).toEqual(["General Settings", "Security", "Backup"]);
+    // Backup is still listed as a link, but an unavailable one.
+    await expect(canvas.getByRole("link", { name: "Backup" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "The three looks side by side, as they appear together in one index:\n\n- **General Settings** — a plain entry\n- **Security** — the same entry with the paid badge (`withPaidBadge`)\n- **Backup** — an unavailable entry whose title is no longer a link (`isDisabled`)",
+          "The three looks side by side, as they appear together in one index:\n\n- **General Settings** — a plain entry\n- **Security** — the same entry with the paid badge (`withPaidBadge`)\n- **Backup** — an unavailable entry, dimmed, whose title is announced as a disabled link (`isDisabled`)",
       },
       source: {
         code: `<CategoryItem title="General Settings" subtitle="Manage general application settings" url="/settings/general" onClickLink={handleClick} withPaidBadge={false} badgeLabel="" />
@@ -219,6 +275,7 @@ export const AllVariants: Story = {
 
 // Framed on Docs: the theme provider stamps the direction on the page, which would flip the whole Docs page.
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: (args) => (
     <div dir="rtl">
       <CategoryItem {...args} />
@@ -237,13 +294,21 @@ export const RightToLeft: Story = {
     badgeLabel: "PRO",
     onClickLink: fn(),
   },
+  play: async ({ canvas }) => {
+    // Under RTL the badge follows the title leftwards.
+    const title = canvas.getByRole("link");
+    const badge = canvas.getByText("PRO");
+    await expect(badge.getBoundingClientRect().right).toBeLessThanOrEqual(
+      title.getBoundingClientRect().left,
+    );
+  },
   parameters: {
     noPadding: true,
     docs: {
       story: { inline: false, height: "80px" },
       description: {
         story:
-          'The same entry under a right-to-left interface: the title and subtitle align to the right, the badge follows the title leftwards and the arrow sits at the left end, mirrored to point left. The direction comes from the theme\'s `interfaceDirection` (the Direction toolbar); the wrapper also carries `dir="rtl"` for the rules that read the DOM direction.',
+          'The entry in a right-to-left interface. The text aligns right, the badge follows the title leftwards, and the arrow sits at the left end, pointing left. The direction comes from the theme\'s `interfaceDirection`; the wrapper adds `dir="rtl"` for rules that read the DOM.',
       },
       source: {
         code: `<div dir="rtl">
@@ -262,6 +327,7 @@ export const RightToLeft: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS customization",
   render: () => (
     <div
       style={
@@ -278,7 +344,7 @@ export const CssCustomization: Story = {
         title="Files"
         subtitle="Manage files and storage settings"
         url="/settings/files"
-        onClickLink={() => {}}
+        onClickLink={fn()}
         withPaidBadge={false}
         badgeLabel=""
       />
@@ -286,17 +352,27 @@ export const CssCustomization: Story = {
         title="Security"
         subtitle="Configure passwords and two-factor authentication"
         url="/settings/security"
-        onClickLink={() => {}}
+        onClickLink={fn()}
         isDisabled
         withPaidBadge={false}
         badgeLabel=""
       />
     </div>
   ),
+  play: async ({ canvas }) => {
+    await expect(
+      getComputedStyle(canvas.getByRole("link", { name: "Files" })).color,
+    ).toBe("rgb(0, 130, 201)");
+    await expect(
+      getComputedStyle(
+        canvas.getByText("Configure passwords and two-factor authentication"),
+      ).color,
+    ).toBe("rgb(196, 196, 196)");
+  },
   parameters: {
     docs: {
       description: {
-        story: `The variables set on one wrapper -- they are listed under CSS variables on this page. **Files** shows the title, subtitle and arrow colours and the margin below it; **Security** is disabled (\`isDisabled\`) to show \`--category-item-disabled-color\` on its subtitle.`,
+        story: `The variables set on one wrapper, shown on two entries:\n\n- **Files** — the title, subtitle and arrow colours and the margin below it\n- **Security** — \`--category-item-disabled-color\` on a disabled entry (\`isDisabled\`)`,
       },
     },
   },

@@ -9,19 +9,17 @@ import styles from "./InputBlock.module.scss";
 
 const InputBlock = React.memo(
   ({
-    // Input props
     id,
     name,
     type,
     value = "",
     placeholder,
-    tabIndex = -1,
+    tabIndex,
     maxLength = 255,
     autoComplete = "off",
     mask,
     keepCharPositions = false,
 
-    // State props
     hasError = false,
     hasWarning = false,
     isDisabled = false,
@@ -29,7 +27,6 @@ const InputBlock = React.memo(
     isAutoFocussed,
     scale = false,
 
-    // Icon props
     iconName = "",
     iconNode,
     iconSize,
@@ -39,24 +36,23 @@ const InputBlock = React.memo(
     isIconFill = false,
     noIcon = false,
 
-    // Event handlers
     onChange,
     onIconClick,
+    iconAriaLabel,
     onBlur,
     onFocus,
     onKeyDown,
     onClick,
 
-    // Style props
     size,
     className,
     style,
 
-    // Other props
     children,
     forwardedRef,
     testId,
     dataTestId,
+    ...rest
   }: InputBlockProps) => {
     const [isFocus, setIsFocus] = useState(isAutoFocussed);
 
@@ -69,6 +65,17 @@ const InputBlock = React.memo(
       (e: React.MouseEvent) => onIconClick?.(e),
       [onIconClick],
     );
+
+    // The icon's own click makes it a keyboard button; the box around it,
+    // which takes the pointer's click, must not run it a second time.
+    const handleIconButtonClick = useCallback(
+      (e: React.MouseEvent) => {
+        e.stopPropagation();
+        onIconClick?.(e);
+      },
+      [onIconClick],
+    );
+    const isIconKeyboardButton = !!onIconClick && !!iconAriaLabel;
 
     const handleFocus = useCallback(
       (e: React.FocusEvent<HTMLInputElement>) => {
@@ -87,6 +94,7 @@ const InputBlock = React.memo(
     );
 
     const inputProps = {
+      ...rest,
       id,
       type,
       name,
@@ -157,6 +165,12 @@ const InputBlock = React.memo(
                 color={iconColor}
                 isDisabled={typeof onIconClick !== "function"}
                 hoverColor={hoverColor}
+                // A name only for a button: on an icon with no role it is a
+                // name nothing announces, which ARIA does not allow.
+                ariaLabel={isIconKeyboardButton ? iconAriaLabel : undefined}
+                onClick={
+                  isIconKeyboardButton ? handleIconButtonClick : undefined
+                }
               />
             </div>
           </div>

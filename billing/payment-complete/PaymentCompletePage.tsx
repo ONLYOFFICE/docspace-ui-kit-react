@@ -12,11 +12,19 @@ import { Loader, LoaderTypes } from "../../components/loader";
 import { useApi } from "../../providers/api";
 
 import {
+  ADMIN_WALLET,
+  ADMIN_WALLET_YEAR,
   AI_PAYWALL_START_AMOUNT,
   DOCS_CONNECT_PRODUCT,
   DOCS_CONNECT_DEVPACK_PRODUCT,
 } from "../constants";
 import { formatCurrencyValue } from "../utils/common";
+import {
+  isDeclinedTopUp,
+  isUnconfirmedTopUp,
+  localizeTopUpError,
+  topUpWallet,
+} from "../utils/topUpWallet";
 import type { TCustomerInfo } from "../types";
 
 import styles from "./PaymentCompletePage.module.scss";
@@ -76,6 +84,8 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
   const [status, setStatus] = React.useState<Status>("loading");
   const [stepIndex, setStepIndex] = React.useState(1);
   const [isActivationError, setIsActivationError] = React.useState(false);
+  const [isTopUpUnconfirmed, setIsTopUpUnconfirmed] = React.useState(false);
+  const [isTopUpDeclined, setIsTopUpDeclined] = React.useState(false);
   const [isDelayed, setIsDelayed] = React.useState(false);
 
   const {
@@ -85,7 +95,10 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
     language,
     service,
     admins,
+    product,
     storage,
+    storageQuantity,
+    storageType,
     plan,
     price,
     users,
@@ -102,7 +115,10 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
         language: "en",
         service: "",
         admins: "",
+        product: "",
         storage: "",
+        storageQuantity: "",
+        storageType: "",
         plan: "",
         price: "",
         users: "",
@@ -125,7 +141,10 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
       language: urlParams.get("language") || "en",
       service: urlParams.get("service") || "",
       admins: urlParams.get("admins") || "",
+      product: urlParams.get("product") || "",
       storage: urlParams.get("storage") || "",
+      storageQuantity: urlParams.get("storageQuantity") || "",
+      storageType: urlParams.get("storageType") || "",
       plan: urlParams.get("plan") || "",
       price: urlParams.get("price") || "",
       users: urlParams.get("users") || "",
@@ -183,12 +202,13 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
         setIsDelayed(isDelayedPaymentMethod);
         setStatus("processing");
 
-        await paymentApi.topUpDeposit({
-          topUpDepositRequestDto: { amount, currency },
-        });
+        await topUpWallet(paymentApi, amount, currency);
       } catch (e) {
         console.error("[paywall callback] top-up failed", e);
-        toastr.error(e as Error);
+        // The card itself says that the payment is unconfirmed or declined.
+        if (isUnconfirmedTopUp(e)) setIsTopUpUnconfirmed(true);
+        else if (isDeclinedTopUp(e)) setIsTopUpDeclined(true);
+        else toastr.error(localizeTopUpError(e, t));
         setStatus("error");
         return;
       }
@@ -222,18 +242,38 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
         if (walletServicesToActivate.length > 0) setStepIndex(3);
 
         if (admins) {
-          await paymentApi.updateWalletPayment({
+          const adminsRes = await paymentApi.updateWalletPayment({
             walletQuantityRequestDto: {
-              quantity: { adminwallet: Number(admins) },
+              quantity: { [product || ADMIN_WALLET]: Number(admins) },
               productQuantityType: ProductQuantityType.Add,
             },
           });
+
+          if (adminsRes?.data?.response === false)
+            throw new Error(t("UnexpectedError"));
+
+          setStepIndex(3);
+        }
+
+        if (Number(storageQuantity) > 0) {
+          const storageRes = await paymentApi.updateWalletPayment({
+            walletQuantityRequestDto: {
+              quantity: { storage: Number(storageQuantity) },
+              productQuantityType:
+                Number(storageType) === ProductQuantityType.Add
+                  ? ProductQuantityType.Add
+                  : ProductQuantityType.Set,
+            },
+          });
+
+          if (storageRes?.data?.response === false)
+            throw new Error(t("UnexpectedError"));
 
           setStepIndex(3);
         }
 
         if (isDocsConnect && docsConnectAddUsers > 0) {
-          await paymentApi.updateWalletPayment({
+          const docsConnectRes = await paymentApi.updateWalletPayment({
             walletQuantityRequestDto: {
               quantity: {
                 [withDevPack
@@ -243,6 +283,9 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
               productQuantityType: ProductQuantityType.Add,
             },
           });
+
+          if (docsConnectRes?.data?.response === false)
+            throw new Error(t("UnexpectedError"));
 
           setStepIndex(3);
         }
@@ -276,8 +319,17 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [isBusy, hasPaymentParams]);
 
-  const onGoToBillingClick = () => {
+  const onSuccessRedirectClick = () => {
     window.location.href = pageContent.redirectUrl;
+  };
+
+  const onErrorRedirectClick = () => {
+    window.location.href =
+      pageContent.errorRedirectUrl ?? pageContent.redirectUrl;
+  };
+
+  const onCheckWalletClick = () => {
+    window.location.href = WALLET_REDIRECT_URL;
   };
 
   const onBackToBillingClick = () => {
@@ -325,13 +377,14 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
             title={pageContent.successTitle}
             hint={pageContent.successHint}
             buttonLabel={pageContent.successButtonLabel}
-            onGoToServiceClick={onGoToBillingClick}
+            onGoToServiceClick={onSuccessRedirectClick}
             amount={amount}
             currency={currency}
             language={language}
             admins={admins}
             storage={storage}
             price={price}
+            isYearTariff={product === ADMIN_WALLET_YEAR}
             docsConnectUsers={docsConnectUsers}
             formattedMonthlyPrice={formattedMonthlyPrice}
             docsConnectUrl={docsConnectUrl}
@@ -344,16 +397,28 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
               title={t("AddonActivationFailed")}
               hint={t("AddonActivationFailedHint")}
               buttonLabel={t("TryAgainInAddon")}
-              onGoToServiceClick={onGoToBillingClick}
+              onGoToServiceClick={onErrorRedirectClick}
+            />
+          ) : isTopUpUnconfirmed ? (
+            <ErrorCard
+              title={t("Warning")}
+              hint={t("TopUpUnconfirmed")}
+              buttonLabel={t("WalletTopUpGoToWallet")}
+              onGoToServiceClick={onCheckWalletClick}
             />
           ) : (
             <ErrorCard
               title={pageContent.errorTitle ?? t("WalletTopUpErrorTitle")}
-              hint={pageContent.errorHint ?? t("WalletTopUpCallbackErrorHint")}
-              buttonLabel={
-                pageContent.errorButtonLabel ?? t("WalletTopUpErrorRetry")
+              lead={
+                isTopUpDeclined ? t("WalletTopUpPaymentMethodSaved") : undefined
               }
-              onGoToServiceClick={onGoToBillingClick}
+              hint={
+                isTopUpDeclined
+                  ? t("TopUpDeclinedTopUpAgain")
+                  : (pageContent.errorHint ?? t("WalletTopUpCallbackErrorHint"))
+              }
+              buttonLabel={t("WalletTopUpErrorRetry")}
+              onGoToServiceClick={onErrorRedirectClick}
             />
           )
         ) : null}

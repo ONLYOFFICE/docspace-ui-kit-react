@@ -81,7 +81,7 @@ audiences that will never see this diff:
 
 - The DocSpace client, which imports by subpath and rebuilds against a packed tarball.
 - Plugin authors, whose documentation of these exact traps lives in
-  `agent-skills/skills/plugin-sdk/references/ui-kit.md` and is hand-written prose.
+  `agent-skills/skills/apps-plugin-sdk/references/ui-kit.md` and is hand-written prose.
 
 Check that file for the component you touched. The traps it records today —
 `FieldContainer.labelVisible` defaulting to `false` and its own bottom margin, `ToggleButton`'s
@@ -94,7 +94,7 @@ still true, and all still unenforced.
 
 - Every component needs a story, and every folder has one — `theme-provider` was the last to
   get it. The file may sit in
-  a subdirectory (`table`, `rows`, `tiles` do), so search recursively before concluding one is
+  a subdirectory (`rows`, `tiles`, `table-group-menu` do), so search recursively before concluding one is
   missing.
 - **`STORY_TEMPLATE.md` governs stories, and it is the only file that does.** It no longer
   asks for a component description: the Docs page is the component's `README.md`, rendered by
@@ -109,30 +109,51 @@ still true, and all still unenforced.
   Of the two story descriptions restored on that revert, one claimed `ModalDialog` traps
   focus, which it has never done — the story half was the stale one, which is why the README
   is the half that stayed.
-- The exception is a story file whose own folder has no README (the table's parts, the
+- The exception is a story file whose own folder has no README (`GroupMenuItem`, the
   skeletons, `ArticleItem`): its Docs page falls back to the default template, so it keeps a
   one-sentence description naming the parent page, and the facts live in the parent README.
 - What stays in the story is what cannot be written down: the scenarios, the controls and
   their `argTypes`, each story's `description.story`, the visual-regression surface. A fact a
   story would state goes into the README — which is what `package.json` publishes and what the
-  `ui-kit` agent skill syncs; stories are in neither.
-- Tests are Vitest + React Testing Library. **`vitest.config.ts` lists the directories it
-  runs** — `components`, `selectors`, `ai-agent`, `errors`, `ui`, `utils`, `context`,
-  `providers`, `hooks`, `scripts`, and `docs`, for the logic the samples carry (PKCE, role
-  mapping). A test placed under `billing/`, `uploader/`, `document-editor/` or `api/` is
+  `apps-ui-kit` agent skill syncs; stories are in neither.
+- **`vitest.config.mts` holds two projects.** `unit` is Vitest + React Testing Library in
+  jsdom, and it **lists the directories it runs** — `components`, `selectors`, `ai-agent`,
+  `errors`, `ui`, `utils`, `uploader`, `media-viewer`, `context`, `providers`, `hooks`,
+  `billing`, `scripts` (which also collects `*.test.mjs`), and `docs`, for the logic the
+  samples carry (PKCE, role mapping). A test placed under `document-editor/` or `api/` is
   collected by nothing and passes by never running.
-- Seven components have no test; that is tolerated, an untested _change_ to interactive logic is
-  not. `node .claude/scripts/component-docs/gaps.mjs` lists them and the one missing story; no
-  README is missing any more, and the gates keep it that way.
-- `__tests__/` holds 94 Playwright visual-regression specs that run against a built Storybook
-  and are **not in CI**. Nothing you push will run them.
+  `storybook` renders every story in Chromium through `@storybook/addon-vitest` — a smoke test
+  that it renders, plus its `play` function — with the demo portal's service worker served and
+  `VITE_PROVIDER_*` blanked, so no story reaches a live portal.
+- `pnpm test` runs `unit` only, and CI runs it in full. Pre-push runs `pnpm test:changed`: the
+  `unit` tests whose imports reach a file the branch changed, or all of them when the setup,
+  the mocks, `locales/en`, the lockfile or the configuration changed (`forceRerunTriggers`, a root-level
+  option -- inside a project it is silently ignored). `pnpm test:stories` runs `storybook`, and
+  CI's "Story tests" job runs it on every pull request.
+- `unit` runs on threads and pre-bundles `@onlyoffice/docspace-api-sdk` and jest-dom
+  (`deps.optimizer`). Every test file gets a fresh worker, so an unbundled package is read
+  module by module once per file: the SDK's 882 modules cost about 7 s in each of the 99 files
+  that load it, and the suite went from 124 s to 48 s without them. A new dependency that
+  shows up high in `experimental.importDurations` belongs in that list too.
+- A click on an `<a href>` that the component leaves to the browser makes jsdom log "Not
+  implemented: navigation to another Document" -- it cannot navigate. Cancel it from a
+  `document` listener after reading `defaultPrevented`, as `EmptyViewOption.test.tsx` does,
+  or give a mocked router link the `preventDefault` a real one has. A `play` function that clicks or types
+  is a test like any other: give the story `fn()` spies for the handlers it checks, and look for
+  a portalled list or tooltip through `screen`, not the story's `canvas`.
+- One component, `action-button`, has no test; that is tolerated, an untested _change_ to
+  interactive logic is not. `node .claude/scripts/component-docs/gaps.mjs` lists it; no README
+  or story is missing any more, and the gates keep it that way.
+- `__tests__/` holds 108 Playwright specs that run against a built Storybook and are **not in
+  CI**. Nothing you push will run them. Most are visual regression; `data-table`'s also assert
+  geometry, storage and loading.
 
 ## Missing documentation, as of today
 
 None. All 112 READMEs — 98 component folders, 11 nested sub-components and the three public
 providers — are on the template, and `check:readme` fails a folder that has none, so this cannot
 regress quietly. `node .claude/scripts/component-docs/gaps.mjs` is the live count and today
-reports only a missing story (`theme-provider`) and seven components without tests.
+reports only `action-button` without a test.
 
 A provider block is the same schema with two fields dropped: no `category`, because a provider
 appears in no section of the catalogue, and no `state`, because it renders no element a prop

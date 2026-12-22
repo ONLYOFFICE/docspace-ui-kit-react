@@ -4,6 +4,7 @@ import { ReactSVG } from "react-svg";
 import { motion } from "framer-motion";
 import { isMobile } from "react-device-detect";
 import ArrowReactUrl from "../../assets/arrow.left.react.svg";
+import { omitAriaProps, pickAriaProps } from "../../utils/aria-props";
 import type { TTabItem, TabsProps } from "./Tabs.types";
 import { Scrollbar, type ScrollbarType } from "../scrollbar";
 import { Text } from "../text";
@@ -16,6 +17,7 @@ import {
 } from "./Tabs.constants";
 import styles from "./Tabs.module.scss";
 import useTabsHotkeys from "./hooks/use-tabs-hotkeys/useTabsHotkeys";
+import useTabPanel from "./hooks/use-tab-panel/useTabPanel";
 import { useViewTab } from "./hooks/use-view-tab/useViewTab";
 import { useInterfaceDirection } from "../../context/InterfaceDirectionContext";
 
@@ -29,17 +31,24 @@ const SecondaryTabs = (props: TabsProps) => {
     layoutId,
     isLoading,
     scaled,
+    withoutArrows = false,
     hotkeysId,
     className,
     ...rest
   } = props;
 
+  // A mobile device never shows the arrows: tabs that do not fit scroll.
+  const scrollOnly = isMobile || withoutArrows;
+
   const selectedItemIndex = !selectedItemId
     ? 0
     : items.findIndex((item) => item.id === selectedItemId);
 
-  const [focusedTabIndex, setFocusedTabIndex] = useState(selectedItemIndex);
-  const [hotkeysIsActive, setHotkeysIsActive] = useState(false);
+  // The roving tab stop: the one tab Tab lands on, and the one the arrow
+  // keys move from. It follows the selection until the keyboard moves it.
+  const [focusedTabIndex, setFocusedTabIndex] = useState(
+    Math.max(selectedItemIndex, 0),
+  );
   const [tabsCountInContainer, setTabsCountInContainer] = useState(0);
 
   const { interfaceDirection } = useInterfaceDirection();
@@ -51,8 +60,6 @@ const SecondaryTabs = (props: TabsProps) => {
   const scrollRef = useRef<ScrollbarType>(null);
   const tabItemsRef = useRef<(HTMLDivElement | null)[]>([]);
   const tabsContainerRef = useRef<HTMLDivElement>(null);
-
-  const [activeElement, setActiveElement] = useState<HTMLElement | null>(null);
 
   const isViewFirstTab = useViewTab(scrollRef, tabsRef, 0);
   const isViewLastTab = useViewTab(scrollRef, tabsRef, items.length - 1);
@@ -69,7 +76,7 @@ const SecondaryTabs = (props: TabsProps) => {
       const containerWidth = containerElement.offsetWidth;
       const tabWidth = tabElement?.offsetWidth;
       const tabOffsetLeft = tabElement?.offsetLeft;
-      const arrowsWidth = isMobile ? 0 : ARROW_WIDTH;
+      const arrowsWidth = scrollOnly ? 0 : ARROW_WIDTH;
 
       if (tabOffsetLeft - TABS_GAP < containerElement.scrollLeft) {
         scrollRef.current.scrollTo(tabOffsetLeft - TABS_GAP - arrowsWidth);
@@ -83,33 +90,48 @@ const SecondaryTabs = (props: TabsProps) => {
         );
       }
     },
-    [tabsCountInContainer],
+    [tabsCountInContainer, scrollOnly],
   );
 
-  useTabsHotkeys({
-    enabledHotkeys: hotkeysIsActive,
-    setHotkeysIsActive,
-    items,
-    focusedTabIndex,
-    setFocusedTabIndex,
-    scrollToTab,
-    onSelect,
-    hotkeysId,
-  });
+  useEffect(() => {
+    setFocusedTabIndex(Math.max(selectedItemIndex, 0));
+  }, [selectedItemIndex]);
 
-  const onMouseUp = (e: MouseEvent) => {
-    (e.target as HTMLElement)?.focus();
-    setActiveElement(e.target as HTMLElement);
-
-    setHotkeysIsActive(false);
-
-    return e;
-  };
+  // A shorter list must not leave the tab stop past its end, where no tab
+  // would carry tabIndex 0 and Tab would skip the whole bar.
+  const lastTabIndex = Math.max(items.length - 1, 0);
+  const rovingTabIndex = Math.min(focusedTabIndex, lastTabIndex);
 
   useEffect(() => {
-    document.addEventListener("mouseup", onMouseUp);
-    return () => document.removeEventListener("mouseup", onMouseUp);
-  }, [selectedItemIndex, items, scrollToTab]);
+    setFocusedTabIndex((index) => Math.min(index, lastTabIndex));
+  }, [lastTabIndex]);
+
+  const setSelectedItem = (selectedTabItem: TTabItem, index: number): void => {
+    onSelect?.(selectedTabItem);
+    setFocusedTabIndex(index);
+
+    scrollToTab(index);
+  };
+
+  const selectTab = (index: number) => {
+    const item = items[index];
+    if (!item || item.isDisabled || index === selectedItemIndex) return;
+    item.onClick?.();
+    setSelectedItem(item, index);
+  };
+
+  const focusTab = (index: number) => {
+    setFocusedTabIndex(index);
+    tabItemsRef.current[index]?.focus();
+    scrollToTab(index);
+  };
+
+  const { onKeyDown } = useTabsHotkeys({
+    items,
+    focusedTabIndex: rovingTabIndex,
+    focusTab,
+    selectTab,
+  });
 
   useEffect(() => {
     if (isLoading) return;
@@ -153,7 +175,7 @@ const SecondaryTabs = (props: TabsProps) => {
       if (maxTabsCount < items.length) {
         setTabsIsOverflowing(true);
 
-        if (isMobile) return;
+        if (scrollOnly) return;
 
         const arrowsWidth = ARROW_WIDTH * 2;
 
@@ -161,6 +183,11 @@ const SecondaryTabs = (props: TabsProps) => {
           (tabsContainerWidth - arrowsWidth) /
             (referenceTabSize + TABS_GAP + TAB_PADDING),
         );
+
+        // A row narrower than the two arrows and one tab fits none between
+        // them, and dividing by that zero made every tab `Infinity` wide -- a
+        // value the browser drops. The tabs keep their measured width instead.
+        if (maxTabsCount < 1) return;
 
         const size =
           Math.round(tabsContainerWidth - arrowsWidth) / maxTabsCount -
@@ -171,43 +198,38 @@ const SecondaryTabs = (props: TabsProps) => {
         setTabsCountInContainer(maxTabsCount);
       }
     }
-  }, [referenceTabSize, items.length, tabsIsOverflowing]);
+  }, [referenceTabSize, items.length, tabsIsOverflowing, scrollOnly]);
 
   useEffect(() => {
     scrollToTab(selectedItemIndex);
   }, [selectedItemIndex, items, scrollToTab]);
 
-  useEffect(() => {
-    const tabsIsActive = !!document.activeElement?.classList.contains(
-      `secondary-tabs-scroll-${hotkeysId}`,
-    );
-
-    setHotkeysIsActive(tabsIsActive);
-  }, [activeElement]);
-
-  const setSelectedItem = (selectedTabItem: TTabItem, index: number): void => {
-    onSelect?.(selectedTabItem);
-    setFocusedTabIndex(index);
-
-    scrollToTab(index);
-  };
-
   const classes = classNames({
     [styles.secondary]: true,
   });
 
-  const onSelectPrev = () => {
-    if (selectedItemIndex === 0) return;
+  // The nearest tab in a direction that can be selected, skipping disabled
+  // ones; -1 when there is none.
+  const findEnabled = (from: number, step: 1 | -1) => {
+    for (let i = from + step; i >= 0 && i < items.length; i += step) {
+      if (!items[i].isDisabled) return i;
+    }
+    return -1;
+  };
 
-    const prevItem = items[selectedItemIndex - 1];
-    onSelect?.(prevItem);
+  const prevIndex = findEnabled(selectedItemIndex, -1);
+  const nextIndex = findEnabled(selectedItemIndex, 1);
+
+  // The arrows select as a click on the tab does: its own onClick first,
+  // then onSelect, and the tab is scrolled into view.
+  const onSelectPrev = () => {
+    if (prevIndex < 0) return;
+    selectTab(prevIndex);
   };
 
   const onSelectNext = () => {
-    if (selectedItemIndex === items.length - 1) return;
-
-    const nextItem = items[selectedItemIndex + 1];
-    onSelect?.(nextItem);
+    if (nextIndex < 0) return;
+    selectTab(nextIndex);
   };
 
   const containerW =
@@ -218,7 +240,13 @@ const SecondaryTabs = (props: TabsProps) => {
         items.length * TABS_GAP
       : null;
 
-  const withArrows = tabsIsOverflowing && !isMobile;
+  const withArrows = tabsIsOverflowing && !scrollOnly;
+
+  const selectedContent = items[selectedItemIndex]?.content;
+  const { getTabProps, panelProps } = useTabPanel(
+    selectedItemIndex,
+    !!selectedContent,
+  );
 
   const renderContent = (
     <div
@@ -237,10 +265,12 @@ const SecondaryTabs = (props: TabsProps) => {
         classes,
       )}
       ref={tabsRef}
+      {...pickAriaProps(rest)}
+      role="tablist"
+      onKeyDown={onKeyDown}
     >
       {items.map((item, index) => {
         const isSelected = index === selectedItemIndex;
-        const isFocused = hotkeysIsActive ? index === focusedTabIndex : false;
 
         return (
           <div
@@ -252,17 +282,20 @@ const SecondaryTabs = (props: TabsProps) => {
               styles.tab,
               {
                 [styles.selected]: isSelected,
-                [styles.focused]: isFocused,
                 [styles.disabled]: item.isDisabled,
               },
               classes,
               "tab",
             )}
-            onClick={() => {
-              if (index === selectedItemIndex) return;
-              item.onClick?.();
-              setSelectedItem(item, index);
-            }}
+            role="tab"
+            {...getTabProps(index)}
+            aria-selected={isSelected}
+            aria-disabled={item.isDisabled || undefined}
+            tabIndex={index === rovingTabIndex ? 0 : -1}
+            // Whatever put focus here -- a click on the tab already selected,
+            // a script -- the arrows have to start from this tab.
+            onFocus={() => setFocusedTabIndex(index)}
+            onClick={() => selectTab(index)}
             style={
               scaled
                 ? {}
@@ -303,7 +336,7 @@ const SecondaryTabs = (props: TabsProps) => {
     <div
       ref={tabsContainerRef}
       className={classNames(styles.tabs, classes, className)}
-      {...rest}
+      {...omitAriaProps(rest)}
     >
       <div
         data-sticky
@@ -313,10 +346,14 @@ const SecondaryTabs = (props: TabsProps) => {
         {withArrows ? (
           <IconButton
             className={classNames(styles.arrowIcon, styles.arrowLeft, {
-              [styles.disabled]: selectedItemIndex === 0,
+              [styles.disabled]: prevIndex < 0,
             })}
             isFill
             onClick={onSelectPrev}
+            // The arrow keys already move along the bar: out of the Tab
+            // order, so Tab goes from the bar straight into the panel.
+            tabIndex={-1}
+            aria-hidden
             iconNode={<ArrowReactUrl />}
           />
         ) : null}
@@ -334,7 +371,9 @@ const SecondaryTabs = (props: TabsProps) => {
           autoHide={false}
           noScrollY
           paddingInlineEnd="0"
-          scrollBodyClassName={`secondary-tabs-scroll-${hotkeysId}`}
+          scrollBodyClassName={
+            hotkeysId ? `secondary-tabs-scroll-${hotkeysId}` : undefined
+          }
           className={classNames(styles.scroll, classes)}
         >
           {renderContent}
@@ -351,10 +390,12 @@ const SecondaryTabs = (props: TabsProps) => {
         {withArrows ? (
           <IconButton
             className={classNames(styles.arrowIcon, styles.arrowRight, {
-              [styles.disabled]: selectedItemIndex === items.length - 1,
+              [styles.disabled]: nextIndex < 0,
             })}
             isFill
             onClick={onSelectNext}
+            tabIndex={-1}
+            aria-hidden
             iconNode={<ArrowReactUrl />}
           />
         ) : null}
@@ -363,12 +404,9 @@ const SecondaryTabs = (props: TabsProps) => {
       {withoutStickyIntend ? null : (
         <div className={classNames(styles.stickyIndent, "sticky-indent")} />
       )}
-      {items[selectedItemIndex]?.content ? (
-        <div
-          // style={{ overflow: "hidden" }}
-          className={`${styles.tabsBody} tabs-body`}
-        >
-          {items[selectedItemIndex].content}
+      {selectedContent ? (
+        <div className={`${styles.tabsBody} tabs-body`} {...panelProps}>
+          {selectedContent}
         </div>
       ) : null}
     </div>

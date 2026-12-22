@@ -1,7 +1,13 @@
 import type { ComponentProps, CSSProperties } from "react";
+import { useState } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
+
+import { ModalDialog, ModalDialogType } from "../modal-dialog";
+import { ProgressBar } from "../progress-bar";
+import { Text } from "../text";
+import { globalColors } from "../../providers/theme";
 
 import OperationsProgressButton from ".";
 import type { Operation } from "./OperationsProgressButton.types";
@@ -17,7 +23,7 @@ const meta = {
     operations: {
       control: "object",
       description:
-        "Secondary operations: copy, move, delete and the rest. In the list each row shows a spinner instead of a progress ring",
+        "Secondary operations: copy, move, delete and the rest. Listed without a ring.",
       table: {
         defaultValue: { summary: "[]" },
       },
@@ -25,7 +31,7 @@ const meta = {
     panelOperations: {
       control: "object",
       description:
-        "Operations that own a panel, such as an upload. In the list each row shows a progress ring with a cancel cross",
+        "Operations that own a panel — the upload. Their progress is the one the ring shows.",
       table: {
         defaultValue: { summary: "[]" },
       },
@@ -33,15 +39,14 @@ const meta = {
     operationsAlert: {
       control: "boolean",
       description:
-        "Whether any operation failed: the button gets a warning badge and the tooltip names the error",
+        "Whether any operation failed: the badge becomes a warning triangle.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     operationsCanceled: {
       control: "boolean",
-      description:
-        "Whether an upload was cancelled: the button gets the stop sign and the tooltip shows the operation's label",
+      description: "Whether an upload was cancelled. Treated as stopped.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -49,7 +54,7 @@ const meta = {
     operationsCompleted: {
       control: "boolean",
       description:
-        "Whether everything is finished: the button shows a tick, slides out of view 4 seconds later (8 with a panel operation) and then calls the clear callbacks",
+        "Whether everything is finished: the button plays its hide animation and then clears.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -57,7 +62,7 @@ const meta = {
     operationsStopped: {
       control: "boolean",
       description:
-        "Whether an operation was aborted: the button gets the stop sign, which wins over alert and completed, and the tooltip says the operation was stopped",
+        "Whether an operation was aborted. Treated as stopped, which wins over alert and completed.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -65,7 +70,7 @@ const meta = {
     mainButtonVisible: {
       control: "boolean",
       description:
-        "Whether the mobile main button is on screen: on tablet widths the button sits 88px from the bottom (80px on phones) instead of 16px, clear of it",
+        "Whether the mobile main button is on screen, which lifts this one clear of it.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -73,7 +78,7 @@ const meta = {
     needErrorChecking: {
       control: "boolean",
       description:
-        "Whether a completed run may still hold errors: the button then stays on screen instead of hiding itself",
+        "Whether a completed run may still hold errors, which stops the button from auto-hiding.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -81,7 +86,7 @@ const meta = {
     showCancelButton: {
       control: "boolean",
       description:
-        "Whether a cancel cross appears beside the button on hover. Only while there is exactly one operation",
+        "Whether the cancel cross is offered. Only while there is exactly one operation.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -89,15 +94,20 @@ const meta = {
     isInfoPanelVisible: {
       control: "boolean",
       description:
-        "Whether the info panel is open: the button moves 424px in from the trailing edge, clear of it",
+        "Whether the info panel, or the AI chat in its place, is open. The button then moves 24px clear of its edge.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
+    infoPanelWidth: {
+      control: "number",
+      description:
+        "Width in px of that open panel, for a resizable one, so the button stays clear of the width chosen. Without it the button assumes 400px.",
+    },
     isDragging: {
       control: "boolean",
       description:
-        "Whether files are being dragged: a preview button rises in the middle of the screen while a drop folder is named",
+        "Whether a drag is in progress, which raises the drag preview button.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -105,48 +115,39 @@ const meta = {
     dropTargetFolderName: {
       control: "text",
       description:
-        "Name of the folder under the pointer, shown in the drag preview button's tooltip",
-    },
-    percent: {
-      control: false,
-      description:
-        "Ignored. Nothing reads this prop; the ring shows the first operation's `percent`",
+        "Name of the folder under the pointer, shown by the drag preview button.",
     },
     clearOperationsData: {
       action: "clearOperationsData",
       description:
-        "Called once the hide animation ends, and when a finished row's clear icon is clicked in the list, to drop the secondary operations",
+        "Called once the hide animation ends, to drop the secondary operations.",
     },
     clearPanelOperationsData: {
       action: "clearPanelOperationsData",
       description:
-        "Called once the hide animation ends, and when a finished panel row's clear icon is clicked in the list, to drop the panel operations",
+        "Called once the hide animation ends, to drop the panel operations.",
     },
     clearDropPreviewLocation: {
       action: "clearDropPreviewLocation",
       description:
-        "Called when the drag preview button goes away, to forget the drop folder",
+        "Called when the drag preview button is done with, to forget the drop target.",
     },
     cancelUpload: {
       action: "cancelUpload",
       description:
-        "Called with the translation function when the cancel cross beside the button, or on a panel row's ring, is clicked",
+        "Called with the translation function when the cancel cross is clicked.",
     },
     cancelSecondaryOperationById: {
       action: "cancelSecondaryOperationById",
       description:
-        "Meant to be called with the operation and the id of its first item from a secondary row's cancel; those rows show a spinner with no cancel, so nothing calls it",
+        "Called with the operation and the id of its first item, from a row's own cancel.",
     },
-    onOpenPanel: {
-      control: false,
-      description:
-        "Ignored. Nothing reads this prop; the panel is opened through `Operation.showPanel`",
-    },
-    onCancelOperation: {
-      control: false,
-      description:
-        "Ignored. Nothing reads this prop; the cancel cross calls `cancelUpload`",
-    },
+  },
+  args: {
+    clearOperationsData: fn(),
+    clearPanelOperationsData: fn(),
+    clearDropPreviewLocation: fn(),
+    cancelUpload: fn(),
   },
   decorators: [
     (Story) => (
@@ -174,6 +175,107 @@ const Template = (args: ComponentProps<typeof OperationsProgressButton>) => (
   <OperationsProgressButton {...args} />
 );
 
+const uploadNames = [
+  "Annual Report 2025.docx",
+  "Q4 Budget.xlsx",
+  "Team Presentation.pptx",
+  "Contract Draft.pdf",
+  "Meeting Notes.docx",
+  "Sales Forecast.xlsx",
+];
+
+const uploads = Array.from({ length: 30 }, (_, index) => {
+  const base = uploadNames[index % uploadNames.length];
+  const copy = Math.floor(index / uploadNames.length);
+  const name = copy ? base.replace(/(\.\w+)$/, ` (${copy})$1`) : base;
+  const percent = index < 12 ? 100 : index === 12 ? 40 : 0;
+  return { name, percent };
+});
+
+const uploadStatus = (percent: number) => {
+  if (percent === 100) return "Done";
+  if (percent === 0) return "Waiting";
+  return `${percent}%`;
+};
+
+const HostPanelTemplate = (
+  args: ComponentProps<typeof OperationsProgressButton>,
+) => {
+  const [open, setOpen] = useState(false);
+  const [operation] = args.panelOperations ?? [];
+
+  const panelOperations = (args.panelOperations ?? []).map((item) => ({
+    ...item,
+    showPanel: (visible: boolean) => {
+      item.showPanel?.(visible);
+      setOpen(visible);
+    },
+  }));
+
+  return (
+    <>
+      <OperationsProgressButton {...args} panelOperations={panelOperations} />
+      <ModalDialog
+        visible={open && !!operation}
+        displayType={ModalDialogType.aside}
+        onClose={() => setOpen(false)}
+      >
+        <ModalDialog.Header>{operation?.label}</ModalDialog.Header>
+        <ModalDialog.Body>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "16px",
+              paddingBlock: "8px",
+            }}
+          >
+            {uploads.map((file) => (
+              <div
+                key={file.name}
+                style={{ display: "flex", flexDirection: "column", gap: "6px" }}
+              >
+                <div
+                  style={{ display: "flex", justifyContent: "space-between" }}
+                >
+                  <Text fontWeight={600}>{file.name}</Text>
+                  <Text color={globalColors.gray}>
+                    {uploadStatus(file.percent)}
+                  </Text>
+                </div>
+                <ProgressBar percent={file.percent} />
+              </div>
+            ))}
+          </div>
+        </ModalDialog.Body>
+      </ModalDialog>
+    </>
+  );
+};
+
+type PlayContext = Parameters<NonNullable<Story["play"]>>[0];
+
+// Hovering the button shows what is running, in a portalled tooltip.
+const hoverTooltip = async ({ canvasElement, userEvent }: PlayContext) => {
+  await userEvent.hover(
+    canvasElement.querySelector(".layout-progress-bar") as HTMLElement,
+  );
+  const tooltip = await screen.findByRole("tooltip");
+  await waitFor(() => expect(tooltip).toBeVisible());
+  return tooltip;
+};
+
+// The list of operations opens in a drop-down above the button.
+const openList = async ({ canvas, userEvent }: PlayContext) => {
+  await userEvent.click(canvas.getByTestId("floating-button"));
+  const list = await waitFor(() => {
+    const element = document.querySelector<HTMLElement>(".progress-container");
+    expect(element).not.toBeNull();
+    return element as HTMLElement;
+  });
+  return list;
+};
+
 const singleUploadOperation: Operation[] = [
   {
     id: "op-1",
@@ -192,11 +294,27 @@ export const Default: Story = {
     operationsAlert: false,
     operationsCompleted: false,
   },
+  play: async (context) => {
+    const { canvas } = context;
+    const button = canvas.getByTestId("floating-button");
+    await expect(within(button).getByTestId("icon-upload")).toBeVisible();
+    // The ring shows the first operation's percent.
+    const loader = within(button)
+      .getByTestId("floating-button-progress")
+      .querySelector('[class*="loader"]') as HTMLElement;
+    await expect(loader.style.getPropertyValue("--percent-percentage")).toBe(
+      "45%",
+    );
+    await expect(canvas.queryByTestId("floating-button-close-icon")).toBeNull();
+    await expect(await hoverTooltip(context)).toHaveTextContent(
+      "Uploading files",
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "One running operation: the ring shows how far it has got and the tooltip names it. Change any other prop live in the Controls panel below.",
+          "One running operation: the ring shows how far it has got and the tooltip names it.",
       },
       source: {
         code: `<OperationsProgressButton
@@ -208,6 +326,7 @@ export const Default: Story = {
 };
 
 export const UploadInProgress: Story = {
+  name: "With cancel cross",
   render: Template,
   args: {
     operations: [
@@ -224,11 +343,23 @@ export const UploadInProgress: Story = {
     operationsCompleted: false,
     showCancelButton: true,
   },
+  play: async ({ args, canvas, userEvent }) => {
+    // The cross is a named button. It takes the pointer only once a real
+    // hover reveals it, which a play function cannot produce, so it is
+    // pressed from the keyboard here: Tab past the circle, then Enter.
+    const cancel = canvas.getByRole("button", { name: "Cancel" });
+    canvas.getByRole("button", { name: "Uploading files" }).focus();
+    await userEvent.tab();
+    await expect(cancel).toHaveFocus();
+    await expect(getComputedStyle(cancel).pointerEvents).toBe("auto");
+    await userEvent.keyboard("{Enter}");
+    await expect(args.cancelUpload).toHaveBeenCalledTimes(1);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Lets the user stop a running operation: hover the button to reveal the cancel cross beside it (`showCancelButton`); clicking it calls `cancelUpload`.",
+          "A cancel cross beside the button, revealed on hover or keyboard focus (`showCancelButton`). Clicking or pressing it calls `cancelUpload`.",
       },
       source: {
         code: `<OperationsProgressButton
@@ -242,6 +373,7 @@ export const UploadInProgress: Story = {
 };
 
 export const WithAlert: Story = {
+  name: "Failed",
   render: Template,
   args: {
     operations: [
@@ -259,11 +391,19 @@ export const WithAlert: Story = {
     operationsCompleted: false,
     needErrorChecking: true,
   },
+  play: async (context) => {
+    await expect(
+      context.canvas.getByTestId("floating-button-alert-icon"),
+    ).toBeVisible();
+    const tooltip = await hoverTooltip(context);
+    await expect(tooltip).toHaveTextContent("Uploading files");
+    await expect(tooltip).toHaveTextContent("3");
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Tells the user something went wrong without opening anything: the button gets a warning badge (`operationsAlert`); hover it to read the operation's label and how many files failed (`errorCount`).",
+          "A warning badge that says something went wrong without opening anything (`operationsAlert`). The tooltip gives the operation's label and how many files failed (`errorCount`).",
       },
       source: {
         code: `<OperationsProgressButton
@@ -277,6 +417,7 @@ export const WithAlert: Story = {
 };
 
 export const CompletedOperation: Story = {
+  name: "Completed",
   render: Template,
   args: {
     operations: [
@@ -292,11 +433,20 @@ export const CompletedOperation: Story = {
     operationsAlert: false,
     operationsCompleted: true,
   },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByTestId("floating-button-tick-icon")).toBeVisible();
+    // Marked to slide out on its own.
+    const container = (
+      canvasElement.querySelector(".layout-progress-bar") as HTMLElement
+    ).closest('[class*="progressBarContainer"]') as HTMLElement;
+    await expect(container.className).toMatch(/autoHide/);
+  },
   parameters: {
     docs: {
+      story: { inline: false, height: "200px" },
       description: {
         story:
-          "The button clears itself away once the work is done: it shows a tick (`operationsCompleted`) and slides out of view 4 seconds later, then calls `clearOperationsData`. Keep the pointer over it to hold it on screen.",
+          "A tick once the work is done (`operationsCompleted`). The button slides out of view 4 seconds later and calls `clearOperationsData`; the pointer over it holds it on screen.",
       },
       source: {
         code: `<OperationsProgressButton
@@ -310,6 +460,7 @@ export const CompletedOperation: Story = {
 };
 
 export const MultipleOperations: Story = {
+  name: "Several operations",
   render: Template,
   args: {
     operations: [
@@ -344,13 +495,39 @@ export const MultipleOperations: Story = {
     operationsAlert: false,
     operationsCompleted: false,
   },
+  play: async (context) => {
+    const { args, userEvent } = context;
+    const showPanel = (args.panelOperations as Operation[])[0]
+      .showPanel as ReturnType<typeof fn>;
+    showPanel.mockClear();
+
+    const list = await openList(context);
+    await expect(within(list).getByText("Uploading files")).toBeVisible();
+    await expect(within(list).getByText("Copying documents")).toBeVisible();
+    // The panel operation's row opens its panel and closes the list. A click
+    // on the row's icon opens it once, not once for the icon and again for
+    // the row it bubbles to.
+    const row = within(list)
+      .getByText("Moving folder")
+      .closest("[class*='progressMainContainer']") as HTMLElement;
+    await userEvent.click(within(row).getByTestId("icon-button"));
+    await expect(showPanel).toHaveBeenCalledTimes(1);
+    await expect(showPanel).toHaveBeenCalledWith(true);
+    // The label carries its header class, with the pointer of a clickable row.
+    await expect(within(row).getByText("Moving folder").className).toMatch(
+      /progressHeader/,
+    );
+    await waitFor(() =>
+      expect(document.querySelector(".progress-container")).toBeNull(),
+    );
+  },
   parameters: {
     docs: {
       description: {
-        story: `Keeps several operations behind one button: it shows three dots and the tooltip counts them. Click it to open the list:
+        story: `Several operations behind one button with three dots; the tooltip counts them. A click opens the list:
 
 - **Uploading files**, **Copying documents** — secondary operations, each with a spinner (\`operations\`)
-- **Moving folder** — an operation with its own panel, with a progress ring and a cancel cross; click the row to open its panel (\`panelOperations\`, \`showPanel\`)`,
+- **Moving folder** — a progress ring and a cancel cross; the row opens its panel (\`panelOperations\`, \`showPanel\`)`,
       },
       source: {
         code: `<OperationsProgressButton
@@ -368,6 +545,7 @@ export const MultipleOperations: Story = {
 };
 
 export const StoppedOperation: Story = {
+  name: "Stopped",
   render: Template,
   args: {
     operations: [
@@ -384,11 +562,21 @@ export const StoppedOperation: Story = {
     operationsCompleted: false,
     operationsStopped: true,
   },
+  play: async (context) => {
+    // The stop sign wins over the alert.
+    await expect(
+      context.canvas.getByTestId("floating-button-stopped-icon"),
+    ).toBeVisible();
+    await expect(
+      context.canvas.queryByTestId("floating-button-alert-icon"),
+    ).toBeNull();
+    await expect(await hoverTooltip(context)).toHaveTextContent("Moving files");
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Shows that the user aborted an operation rather than that it failed: the button gets a stop sign even though the operation is also marked as failed (`operationsStopped`), and the tooltip says it was stopped.",
+          "A stop sign for an operation the user aborted (`operationsStopped`). It wins even though the operation is also marked as failed, and the tooltip says it was stopped.",
       },
       source: {
         code: `<OperationsProgressButton
@@ -402,7 +590,8 @@ export const StoppedOperation: Story = {
 };
 
 export const OpensPanelOnClick: Story = {
-  render: Template,
+  name: "Opens a panel",
+  render: HostPanelTemplate,
   args: {
     panelOperations: [
       {
@@ -419,11 +608,25 @@ export const OpensPanelOnClick: Story = {
     operationsAlert: false,
     operationsCompleted: false,
   },
+  play: async (context) => {
+    const { args, canvas, userEvent } = context;
+    const showPanel = (args.panelOperations as Operation[])[0]
+      .showPanel as ReturnType<typeof fn>;
+    showPanel.mockClear();
+    const tooltip = await hoverTooltip(context);
+    await expect(tooltip).toHaveTextContent("Uploading files");
+    await expect(tooltip).toHaveTextContent("12 of 30 files");
+    await userEvent.click(canvas.getByTestId("floating-button"));
+    await expect(showPanel).toHaveBeenCalledWith(true);
+    await waitFor(() =>
+      expect(screen.getByText("Team Presentation.pptx")).toBeVisible(),
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Leads the user to the details of a single operation: click the button to open the operation's own panel (`showPanel`), and hover it to read a second line under the label (`description`).",
+          "A button that opens the operation's own panel on click (`showPanel`), with a second tooltip line under the label (`description`). The panel is the page's; the story draws a stand-in on the right.",
       },
       source: {
         code: `<OperationsProgressButton
@@ -443,11 +646,16 @@ export const OpensPanelOnClick: Story = {
 };
 
 export const DragPreview: Story = {
+  name: "Drag preview",
   render: Template,
   args: {
     operations: [],
     isDragging: true,
     dropTargetFolderName: "Reports",
+  },
+  play: async () => {
+    // The preview's tooltip names the folder under the pointer.
+    await waitFor(() => expect(screen.getByText(/Reports/)).toBeVisible());
   },
   parameters: {
     docs: {
@@ -455,7 +663,7 @@ export const DragPreview: Story = {
       story: { inline: false, height: "200px" },
       description: {
         story:
-          "Tells the user where dragged files will land: while a drag is in progress (`isDragging`) a preview button rises in the middle, and its tooltip names the folder under the pointer (`dropTargetFolderName`).",
+          "A preview button that rises in the middle during a drag (`isDragging`). Its tooltip names the folder under the pointer, where the files will land (`dropTargetFolderName`).",
       },
       source: {
         code: `<OperationsProgressButton
@@ -469,6 +677,7 @@ export const DragPreview: Story = {
 };
 
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: (args) => (
     <div dir="rtl">
       <OperationsProgressButton {...args} />
@@ -489,6 +698,13 @@ export const RightToLeft: Story = {
     operationsCompleted: false,
   },
   globals: { direction: "rtl" },
+  play: async ({ canvas }) => {
+    // In the bottom-left corner.
+    const button = canvas
+      .getByTestId("floating-button")
+      .getBoundingClientRect();
+    await expect(button.left).toBeLessThan(window.innerWidth / 2);
+  },
   parameters: {
     noPadding: true,
     docs: {
@@ -510,12 +726,13 @@ export const RightToLeft: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS customization",
   render: () => (
     <div
       style={
         {
-          "--ops-progress-dropdown-bg": "#e6f3fb",
-          "--ops-progress-dropdown-hover": "#cce5f6",
+          "--ops-progress-dropdown-bg": "#0d3a52",
+          "--ops-progress-dropdown-hover": "#16506f",
           "--ops-progress-dropdown-margin": "16px",
           "--ops-progress-list-padding": "0px 12px",
           "--ops-progress-bar-padding": "10px 16px",
@@ -523,7 +740,7 @@ export const CssCustomization: Story = {
           "--ops-progress-items-gap": "12px",
           "--ops-progress-label-gap": "4px",
           "--ops-progress-icon-color": "#0082c9",
-          "--ops-progress-icon-hover": "#006ba6",
+          "--ops-progress-icon-hover": "#4fb0e6",
           "--ops-progress-error-icon": "#0082c9",
           "--ops-progress-stopped-icon": "#f03032",
           "--floating-circle-button-background": "#0082c9",
@@ -549,7 +766,7 @@ export const CssCustomization: Story = {
             alert: false,
             completed: false,
             percent: 30,
-            showPanel: () => {},
+            showPanel: fn(),
           },
           {
             id: "op-3",
@@ -574,10 +791,22 @@ export const CssCustomization: Story = {
       />
     </div>
   ),
+  play: async (context) => {
+    const button = context.canvas.getByTestId("floating-button");
+    await expect(getComputedStyle(button).backgroundColor).toBe(
+      "rgb(0, 130, 201)",
+    );
+    const list = await openList(context);
+    await expect(within(list).getByText("Moving to trash")).toBeVisible();
+    const dropDown = list.closest('[data-testid="dropdown"]') as HTMLElement;
+    await expect(getComputedStyle(dropDown).backgroundColor).toBe(
+      "rgb(13, 58, 82)",
+    );
+  },
   parameters: {
     docs: {
       description: {
-        story: `Every overridable variable set on one wrapper -- the variables are listed under CSS variables on this page. The button shows the three \`--floating-*\` variables; click it to open the list, which shows the rest: **Moving files** is finished and failed, **Moving to trash** was aborted. Hover **Moving files**' clear icon for \`--ops-progress-icon-hover\`.`,
+        story: `Every overridable variable, set on one wrapper. The button shows the three \`--floating-*\` variables, and its list shows the rest. **Moving files** is finished and failed; **Moving to trash** was aborted.`,
       },
     },
   },

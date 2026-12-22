@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import type { ComponentProps } from "react";
 
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fireEvent, fn, screen, waitFor, within } from "storybook/test";
 
 import DefaultUserPhotoUrl from "../../assets/default_user_photo_size_82-82.png";
 import CatalogFolderIcon from "../../assets/icons/16/catalog.folder.react.svg";
@@ -17,6 +18,7 @@ import type {
   ContextMenuRefType,
   HeaderType,
 } from "./ContextMenu.types";
+import { LATIN_NUMBERING_SYSTEM } from "../../utils/latin-digits";
 
 const meta = {
   title: "UI/Overlays/ContextMenu",
@@ -34,20 +36,21 @@ const meta = {
       // The icons are data URIs too long to edit, and they stretch the table.
       control: false,
       description:
-        "The items — actions, separators and submenus — read each time the menu opens; `getContextModel` replaces them when it is given",
+        "The items. The desktop list reads them on every render; `getContextModel`, when given, replaces them.",
     },
     getContextModel: {
       control: false,
-      description: "Builds the items on every open instead of the static model",
+      description:
+        "Builds the items each time the menu opens, replacing `model`. This is the one to use for a menu whose entries depend on the current selection.",
     },
     className: {
       control: "text",
-      description: "Additional CSS class on the menu element",
+      description: "Applied to the menu element.",
     },
     withBackdrop: {
       control: "boolean",
       description:
-        "Dims the page behind the open menu while it is a bottom sheet (viewports up to 600px), or on any viewport together with ignoreChangeView",
+        "Whether a backdrop is rendered behind the menu. It is only visible when the menu is in its mobile sheet form, so on a desktop it shows nothing.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -55,83 +58,82 @@ const meta = {
     header: {
       control: false,
       description:
-        "Mobile-only header above the items: a title with an optional visual — the title's initials on a color, an icon, an avatar, a logo or a cover image",
+        "Title, icon and badge of the bar above the items, on the mobile sheet.",
     },
     headerOnlyMobile: {
       control: "boolean",
-      description:
-        "Mobile header only: shows the header for an opened submenu (its label and a back button) even when no header is passed",
+      description: "Renders the header only in the mobile sheet form.",
     },
     withoutBackHeaderButton: {
       control: "boolean",
       description:
-        "Mobile header only: removes the back button of an opened submenu and the icon block of the root header",
+        "Removes the back arrow from a submenu's header on the mobile sheet.",
     },
     isRoom: {
       control: "boolean",
       description:
-        "Mobile header only: a 32px icon block instead of the default size",
+        "Renders the header in its room form, with a logo and a cover.",
     },
     isArchive: {
       control: "boolean",
-      description:
-        "Mobile header only: draws the header icon in its archived state",
+      description: "Renders that header in its archived form.",
     },
     badgeUrl: {
       control: false,
-      description: "Mobile header only: badge icon on the header's icon block",
+      description: "URL of the badge image in the header.",
     },
     badgeIconColor: {
       control: false,
-      description: "Mobile header only: color of that badge icon",
+      description:
+        "Colour of the header badge's icon, as a CSS colour. A header with a logo or a cover ignores it.",
     },
     ignoreChangeView: {
       control: "boolean",
       description:
-        "Opens the menu as a bottom sheet on a narrow viewport whatever its height, and shows the backdrop on any viewport",
+        "Forces that mobile sheet form, and with it the backdrop, at any width.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     showDisabledItems: {
       control: "boolean",
-      description: "Keeps disabled items in the list instead of dropping them",
+      description: "Keeps disabled items in the menu instead of dropping them.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     withHotkeys: {
       control: "boolean",
-      description: "Keyboard navigation with the arrows, Enter and Escape",
+      description:
+        "Whether the arrow keys, Enter and Escape work while the menu is open. This is the one menu in the kit that can be used from the keyboard.",
       table: {
         defaultValue: { summary: "true" },
       },
     },
     fillIcon: {
       control: "boolean",
-      description: "Fills item icons with the theme text color",
+      description: "Recolours the items' icons to the text colour.",
       table: {
         defaultValue: { summary: "true" },
       },
     },
     maxHeight: {
       control: "number",
-      description: "Maximum height of the root list in px; the rest scrolls",
+      description:
+        "Height cap of the item list, in pixels; past it the list scrolls.",
     },
     maxHeightLowerSubmenu: {
       control: "number",
-      description:
-        "Maximum height of a submenu in px; the rest of its items scroll",
+      description: "Height cap of a second-level submenu, in pixels.",
     },
     containerRef: {
       control: false,
       description:
-        "Element the menu opens under, at its left edge and 4px below it, instead of at the pointer",
+        "Element to position the menu against instead of the pointer. The menu opens 4px under it, at its left edge, at least 210px wide.",
     },
     scaled: {
       control: "boolean",
-      description:
-        "Meant to make the menu as wide as the element in `containerRef`; today the menu keeps the width of its longest item",
+      description: "Matches the menu's width to that container's.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -139,22 +141,21 @@ const meta = {
     leftOffset: {
       control: "number",
       description:
-        "Moves a menu opened under `containerRef` this many pixels to the left",
+        "Shifts the menu left by this many pixels, when positioned against a container.",
     },
     rightOffset: {
       control: "number",
-      description:
-        "Moves that menu further to the left by this many pixels; both offsets add up",
+      description: "Shifts it further left again; both offsets are subtracted.",
     },
     appendTo: {
       control: false,
       description:
-        "Element the menu is rendered into, instead of the end of the page body",
+        "Element the menu is rendered into, instead of `document.body`.",
     },
     autoZIndex: {
       control: "boolean",
       description:
-        "Puts each opened menu above everything opened before it, so it is never hidden behind another overlay",
+        "Sets the menu's stacking order on each open: `baseZIndex` plus a counter the kit shares, from 1001.",
       table: {
         defaultValue: { summary: "true" },
       },
@@ -162,18 +163,18 @@ const meta = {
     baseZIndex: {
       control: "number",
       description:
-        "Stacking level the menu and its backdrop start from, for a page whose own overlays sit higher",
+        "Stacking order of the backdrop, and the base of the menu's under `autoZIndex`.",
       table: {
         defaultValue: { summary: "0" },
       },
     },
     style: {
       control: "object",
-      description: "Inline styles of the menu element",
+      description: "Applied to the menu element.",
     },
     dataTestId: {
       control: "text",
-      description: "Value of `data-testid` on the menu wrapper",
+      description: "Value of `data-testid` on the menu.",
       table: {
         defaultValue: { summary: "context-menu" },
       },
@@ -181,27 +182,29 @@ const meta = {
     ref: {
       control: false,
       description:
-        "Handle the menu is opened through: `show(event)`, `hide(event)` and `toggle(event)`; there is no visibility prop",
+        "Handle the menu is opened through: `show(event)`, `hide(event)` and `toggle(event)`. There is no visibility prop — this is the only way.",
     },
     global: {
       control: "boolean",
       description:
-        "Opens on right-click anywhere in the document instead of through the ref",
+        "Opens the menu on a right-click anywhere in the document, with no `show` call of yours.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     id: {
       control: "text",
-      description: "ID attribute for the component",
+      description: "Applied to the menu element.",
     },
     onHide: {
       action: "onHide",
-      description: "Callback when menu is hidden",
+      description:
+        "Called when the menu closes, with the event that closed it.",
     },
     onShow: {
       action: "onShow",
-      description: "Callback when the menu opens",
+      description:
+        "Called when a closed menu opens, with the event passed to `show`.",
     },
   },
 } satisfies Meta<typeof ContextMenu>;
@@ -209,6 +212,29 @@ const meta = {
 type Story = StoryObj<ComponentProps<typeof ContextMenu>>;
 
 export default meta;
+
+// The menu is portalled, fades in, and unmounts when it closes.
+const menuItem = async (name: string | RegExp) => {
+  const item = await screen.findByRole("menuitem", { name });
+  await waitFor(() => expect(item).toBeVisible());
+  return item;
+};
+
+const menuPanel = () =>
+  document.querySelector<HTMLElement>(".p-contextmenu") as HTMLElement;
+
+const menuClosed = () =>
+  waitFor(() => expect(document.querySelector(".p-contextmenu")).toBeNull());
+
+const rightClick = (target: HTMLElement) => {
+  const box = target.getBoundingClientRect();
+  fireEvent.contextMenu(target, {
+    clientX: box.left + box.width / 2,
+    clientY: box.top + box.height / 2,
+  });
+};
+
+const onSimpleItemClick = fn();
 
 const fullMenuItems: ContextMenuModel[] = [
   { key: 0, label: "Edit", icon: CatalogFolderReactSvgUrl },
@@ -288,12 +314,31 @@ export const Default: Story = {
   args: {
     model: fullMenuItems,
     showDisabledItems: true,
+    onShow: fn(),
+    onHide: fn(),
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    rightClick(canvas.getByTestId("trigger"));
+    await menuItem("Edit");
+    await expect(args.onShow).toHaveBeenCalled();
+    await expect(screen.getAllByRole("separator").length).toBeGreaterThan(0);
+    // The disabled item stays, greyed out.
+    const rename = await menuItem("Rename");
+    await expect(rename.className).toMatch(/p-disabled/);
+
+    // A submenu opens on hover.
+    await userEvent.hover(await menuItem("Move or copy"));
+    await expect(await menuItem("Duplicate")).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await menuClosed();
+    await expect(args.onHide).toHaveBeenCalled();
   },
   parameters: {
     docs: {
       description: {
         story:
-          "Full-featured context menu with icons, separators, nested submenus and a disabled item. Disabled items are dropped from the list by default; `showDisabledItems` keeps them greyed out. Right-click the colored area to open.",
+          "Full-featured context menu with icons, separators, nested submenus and a disabled item. Disabled items are dropped by default; `showDisabledItems` keeps them greyed out. The coloured area opens it on a right-click.",
       },
       source: {
         code: `const cm = useRef<ContextMenuRefType>(null);
@@ -310,11 +355,31 @@ export const Default: Story = {
 const SimpleMenuTemplate = () => {
   const cm = useRef<ContextMenuRefType>(null);
   const simpleItems: ContextMenuModel[] = [
-    { key: 0, label: "Cut", icon: CatalogFolderReactSvgUrl },
-    { key: 1, label: "Copy", icon: CatalogFolderReactSvgUrl },
-    { key: 2, label: "Paste", icon: CatalogFolderReactSvgUrl },
+    {
+      key: 0,
+      label: "Cut",
+      icon: CatalogFolderReactSvgUrl,
+      onClick: onSimpleItemClick,
+    },
+    {
+      key: 1,
+      label: "Copy",
+      icon: CatalogFolderReactSvgUrl,
+      onClick: onSimpleItemClick,
+    },
+    {
+      key: 2,
+      label: "Paste",
+      icon: CatalogFolderReactSvgUrl,
+      onClick: onSimpleItemClick,
+    },
     { key: 3, isSeparator: true, disabled: false },
-    { key: 4, label: "Delete", icon: CatalogFolderReactSvgUrl },
+    {
+      key: 4,
+      label: "Delete",
+      icon: CatalogFolderReactSvgUrl,
+      onClick: onSimpleItemClick,
+    },
   ];
 
   return (
@@ -345,12 +410,25 @@ const SimpleMenuTemplate = () => {
 };
 
 export const SimpleMenu: Story = {
+  name: "Simple menu",
   render: () => <SimpleMenuTemplate />,
+  beforeEach: () => {
+    onSimpleItemClick.mockClear();
+  },
+  play: async ({ canvas, userEvent }) => {
+    rightClick(canvas.getByRole("button", { name: "Right click on me" }));
+    await expect(screen.getAllByRole("menuitem")).toHaveLength(4);
+    // Picking an item calls its onClick with the item and closes the menu.
+    await userEvent.click(await menuItem("Copy"));
+    await expect(onSimpleItemClick).toHaveBeenCalledTimes(1);
+    await expect(onSimpleItemClick.mock.calls[0][0].item.key).toBe(1);
+    await menuClosed();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "A flat list of actions with one separator and no submenus — the shape most row and card menus need, with nothing but `ref` and `model` set. Right-click the colored area to open.",
+          "A flat list of actions with one separator and no submenus, with only `ref` and `model` set. Most row and card menus need this shape.",
       },
       source: {
         code: `<ContextMenu
@@ -404,12 +482,23 @@ const WithBackdropTemplate = () => {
 };
 
 export const WithBackdrop: Story = {
+  name: "With a backdrop",
   render: () => <WithBackdropTemplate />,
+  play: async ({ canvas, userEvent }) => {
+    rightClick(canvas.getByRole("button", { name: "Right click on me" }));
+    await menuItem("Option 1");
+    const backdrop = screen
+      .getAllByTestId("backdrop")
+      .find((element) => element.checkVisibility()) as HTMLElement;
+    await expect(backdrop).toBeDefined();
+    await userEvent.click(backdrop);
+    await menuClosed();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Context menu with a backdrop overlay. `withBackdrop` shows the backdrop only while the menu is a bottom sheet (viewports up to 600px), so on a desktop viewport it also needs `ignoreChangeView`, which this story passes. The mobile stories below set both props too, so the sheet and its backdrop appear however short the menu is.",
+          "A context menu with a backdrop. `withBackdrop` shows it only while the menu is a bottom sheet, up to 600px, so a desktop also needs `ignoreChangeView`. This story and the mobile ones below pass both.",
       },
       source: {
         code: `<ContextMenu ref={cm} model={items} withBackdrop ignoreChangeView />`,
@@ -441,9 +530,23 @@ const accessItems: ContextMenuModel[] = [
 ];
 
 export const WithItemDescriptions: Story = {
+  name: "Items with descriptions",
   render: (args) => <MenuTemplate {...args} />,
   args: {
     model: accessItems,
+  },
+  play: async ({ canvas }) => {
+    rightClick(canvas.getByTestId("trigger"));
+    const item = await menuItem(/^Invited people only/);
+    // The description sits under the label, always visible.
+    const label = within(item).getByText("Invited people only");
+    const description = within(item).getByText(
+      "Only the people you invite by e-mail get access.",
+    );
+    await expect(description).toBeVisible();
+    await expect(
+      description.getBoundingClientRect().top,
+    ).toBeGreaterThanOrEqual(label.getBoundingClientRect().bottom - 1);
   },
   parameters: {
     docs: {
@@ -544,20 +647,48 @@ const ItemVariantsTemplate = () => {
 };
 
 export const ItemVariants: Story = {
+  name: "Item kinds",
   render: () => <ItemVariantsTemplate />,
+  play: async ({ canvas, userEvent }) => {
+    rightClick(canvas.getByTestId("trigger"));
+    const notifications = (await menuItem("Notifications")).closest(
+      "li",
+    ) as HTMLElement;
+    const toggle = within(notifications).getByRole("checkbox");
+    await expect(toggle).toBeChecked();
+    // A switch flips and keeps the menu open.
+    await userEvent.click(within(notifications).getByText("Notifications"));
+    await waitFor(() =>
+      expect(
+        within(
+          screen.getByText("Notifications").closest("li") as HTMLElement,
+        ).getByRole("checkbox"),
+      ).not.toBeChecked(),
+    );
+    await expect(menuPanel()).toBeVisible();
+
+    const autoSave = screen.getByText("Auto-save").closest("li") as HTMLElement;
+    await expect(within(autoSave).getByRole("checkbox")).toBeDisabled();
+    await expect(screen.getByText("New")).toBeVisible();
+    await expect(screen.getByText("Paid")).toBeVisible();
+    const help = await menuItem("Help Center");
+    await expect(help).toHaveAttribute("href", "https://example.com/help");
+    await expect(help).toHaveAttribute("target", "_blank");
+    await expect((await menuItem("Delete")).className).toMatch(/p-disabled/);
+  },
   parameters: {
     docs: {
       description: {
-        story: `Every kind of item the model supports, in one menu. From top to bottom:
+        story: `Every item kind:
 
-- **Notifications** — a switch inside the item (\`withToggle\`, \`checked\`). Clicking it flips the switch and keeps the menu open.
-- **Auto-save** — the same switch, disabled. The label keeps its color and only the switch is greyed (\`disabledStylesType: "toggle"\`); hover the switch to read why it is off (\`getTooltipContent\` anchored with \`tooltipTarget: "toggle"\`).
-- **Share with people** — the icon is a React element (\`iconNode\`) instead of an image URL.
-- **Ask the MCP server** — the MCP server icon (\`withMCPIcon\`): the server logo when \`icon\` is given, the first letter of the label otherwise.
-- **Export to PDF** — a text badge after the label (\`badgeLabel\`).
-- **Version history** — the same badge in the paid-feature color (\`badgeLabel\` + \`isPaidBadge\`).
-- **Help Center** — an external link that opens in a new tab (\`url\`, \`target\`); \`isOutsideLink\` adds the arrow.
-- **Delete** — a disabled item. It stays in the list only because of \`showDisabledItems\`; hover it to read the reason (\`getTooltipContent\`).`,
+- **Notifications** — a switch (\`withToggle\`, \`checked\`).
+- **Auto-save** — that switch, disabled (\`disabledStylesType\`).
+- **Share with people** — a JSX icon (\`iconNode\`).
+- **Ask the MCP server** — \`withMCPIcon\`.
+- **Export to PDF** — a text badge (\`badgeLabel\`).
+- **Version history** — a paid badge (\`isPaidBadge\`).
+- **Help Center** — an outside link (\`url\`, \`isOutsideLink\`).
+- **Delete** — disabled (\`showDisabledItems\`).`,
       },
       source: {
         code: `<ContextMenu
@@ -593,7 +724,7 @@ const DynamicModelTemplate = () => {
   const getContextModel = (): ContextMenuModel[] => [
     {
       key: "built",
-      label: `Model built at ${new Date().toLocaleTimeString()}`,
+      label: `Model built at ${new Date().toLocaleTimeString("en-US", { numberingSystem: LATIN_NUMBERING_SYSTEM })}`,
       icon: CatalogFolderReactSvgUrl,
     },
     { key: "sep", isSeparator: true },
@@ -609,12 +740,22 @@ const DynamicModelTemplate = () => {
 };
 
 export const DynamicModel: Story = {
+  name: "Items built on open",
   render: () => <DynamicModelTemplate />,
+  play: async ({ canvas, userEvent }) => {
+    // The model is built on every open.
+    rightClick(canvas.getByTestId("trigger"));
+    await expect(await menuItem(/^Model built at /)).toBeVisible();
+    await userEvent.click(await menuItem("Add to favorites"));
+    await menuClosed();
+    rightClick(canvas.getByTestId("trigger"));
+    await expect(await menuItem("Remove from favorites")).toBeVisible();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "`getContextModel` replaces a static `model`: the getter runs each time the menu opens, so the first item shows the time of that open and the favorite item reads the state changed by its own click. Leading and trailing separators in the result are trimmed.",
+          "`getContextModel` replaces a static `model` and runs on each open. The first item shows the time of that open, and the favourite item reads the state its own click changed. Leading and trailing separators are trimmed.",
       },
       source: {
         code: `<ContextMenu
@@ -677,10 +818,16 @@ const GlobalTemplate = (props: ContextMenuProps) => (
 );
 
 export const AttachedToDocument: Story = {
+  name: "Whole-page menu",
   render: (args) => <GlobalTemplate {...args} />,
   args: {
     model: globalItems,
     global: true,
+  },
+  play: async ({ canvas }) => {
+    // The whole document listens, not only the square.
+    rightClick(canvas.getByText("…or anywhere around: the whole page listens"));
+    await expect(await menuItem("Paste")).toBeVisible();
   },
   parameters: {
     docs: {
@@ -688,7 +835,7 @@ export const AttachedToDocument: Story = {
       story: { inline: false, iframeHeight: 340 },
       description: {
         story:
-          "The blue square has no handler of its own and nothing calls `show`: with `global` the menu attaches itself to the whole document, so a right-click on the square and one on the empty space around it open the same menu. Use it for a page-level menu that is not tied to one element.",
+          "The blue square has no handler, and nothing calls `show`. With `global` the menu listens to the whole document, so a right-click anywhere opens it. It suits a page-level menu.",
       },
       source: {
         code: `<ContextMenu model={items} global />`,
@@ -720,17 +867,37 @@ const manyItems: ContextMenuModel[] = [
 ];
 
 export const MaxHeight: Story = {
+  name: "Capped height",
   render: (args) => <MenuTemplate {...args} />,
   args: {
     model: manyItems,
     maxHeight: 240,
     maxHeightLowerSubmenu: 160,
   },
+  play: async ({ canvas, userEvent }) => {
+    rightClick(canvas.getByTestId("trigger"));
+    await menuItem("Option 1");
+    // Sixteen items in a 240px list.
+    const scroller = within(menuPanel()).getAllByTestId("scroller")[0];
+    await expect(scroller.clientHeight).toBeLessThanOrEqual(240);
+    await expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+
+    await userEvent.hover(await menuItem("Move to"));
+    // The submenu's own list scrolls within 160px.
+    let subList = (await menuItem("Folder 1")).parentElement;
+    while (subList && subList.scrollHeight <= subList.clientHeight) {
+      subList = subList.parentElement;
+    }
+    await expect(subList).not.toBeNull();
+    await expect((subList as HTMLElement).clientHeight).toBeLessThanOrEqual(
+      160,
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "The model has sixteen items, but the menu is only 240px tall — about six and a half rows — and the rest scrolls inside it (`maxHeight`). Hover **Move to**: its submenu has twelve folders and is limited the same way, to 160px (`maxHeightLowerSubmenu`).",
+          "Sixteen items in a menu 240px tall, about six and a half rows; the rest scroll (`maxHeight`). The **Move to** submenu holds twelve folders, capped the same way at 160px (`maxHeightLowerSubmenu`).",
       },
       source: {
         code: `<ContextMenu
@@ -826,6 +993,7 @@ const roomItems: ContextMenuModel[] = [
 ];
 
 export const MobileWithHeader: Story = {
+  name: "Phone sheet with a header",
   globals: mobileViewport,
   decorators: [withPhoneFrame],
   render: (args) => <MobileMenuTemplate {...args} />,
@@ -836,11 +1004,23 @@ export const MobileWithHeader: Story = {
     withBackdrop: true,
     ignoreChangeView: true,
   },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId("trigger"));
+    await menuItem("Edit room");
+    // The sheet carries the header above the list.
+    const header = menuPanel().querySelector(
+      ".contextmenu-header",
+    ) as HTMLElement;
+    await expect(within(header).getByText("Contracts 2026")).toBeVisible();
+    await expect(
+      screen.getAllByTestId("backdrop").some((b) => b.checkVisibility()),
+    ).toBe(true);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Shown at 320px, where the menu is a bottom sheet with the `header` on top: the title and, in the 32px block that `isRoom` gives it, the title's initials on the header `color` (the block renders only when `icon` is set; `color` then replaces the icon). Tap **Move or copy**: the submenu replaces the list in place and the header turns into a back button. `ignoreChangeView` forces the sheet layout regardless of the menu height.",
+          "At 320px the menu is a bottom sheet with the `header` on top (`ignoreChangeView`). With `isRoom` the title gets a 32px block of its initials on the header `color`; it needs `icon`. **Move or copy** opens its submenu in place, and the header becomes a back button.",
       },
       source: {
         code: `<ContextMenu
@@ -873,6 +1053,7 @@ const userItems: ContextMenuModel[] = [
 ];
 
 export const MobileWithAvatarHeader: Story = {
+  name: "Phone sheet with an avatar",
   globals: mobileViewport,
   decorators: [withPhoneFrame],
   render: (args) => <MobileMenuTemplate {...args} />,
@@ -881,6 +1062,15 @@ export const MobileWithAvatarHeader: Story = {
     header: userHeader,
     withBackdrop: true,
     ignoreChangeView: true,
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId("trigger"));
+    await menuItem("Open profile");
+    const header = menuPanel().querySelector(
+      ".contextmenu-header",
+    ) as HTMLElement;
+    await expect(within(header).getByText("Team member")).toBeVisible();
+    await expect(within(header).getByTestId("avatar")).toBeVisible();
   },
   parameters: {
     docs: {
@@ -931,6 +1121,7 @@ const AnchoredToElementTemplate = (props: ContextMenuProps) => {
 };
 
 export const AnchoredToElement: Story = {
+  name: "Anchored to a button",
   render: (args) => <AnchoredToElementTemplate {...args} />,
   args: {
     model: [
@@ -941,11 +1132,21 @@ export const AnchoredToElement: Story = {
       { key: 4, label: "Delete", icon: CatalogFolderReactSvgUrl },
     ],
   },
+  play: async ({ canvas, userEvent }) => {
+    const button = canvas.getByTestId("trigger");
+    await userEvent.click(button);
+    await menuItem("Rename");
+    // Under the button, at its left edge, wherever the pointer was.
+    const menu = menuPanel().getBoundingClientRect();
+    const anchor = button.getBoundingClientRect();
+    await expect(menu.top).toBeGreaterThanOrEqual(anchor.bottom - 1);
+    await expect(Math.abs(menu.left - anchor.left)).toBeLessThanOrEqual(2);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Click **Actions**: the menu opens under the button, at its left edge, wherever the pointer was (`containerRef`). Use it for a menu that belongs to a toolbar button or a row's action button rather than to a right-click. `leftOffset` and `rightOffset` move it left from that edge; change them live in the Controls panel below.",
+          "The menu under **Actions**, at the button's left edge wherever the pointer was (`containerRef`). It suits a toolbar or row action button rather than a right-click. `leftOffset` and `rightOffset` move it left from that edge.",
       },
       source: {
         code: `const anchorRef = useRef<HTMLDivElement>(null);
@@ -990,8 +1191,26 @@ const RightToLeftTemplate = (props: ContextMenuProps) => {
 };
 
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: (args) => <RightToLeftTemplate {...args} />,
   globals: { direction: "rtl" },
+  play: async ({ canvas }) => {
+    const trigger = canvas.getByTestId("trigger");
+    rightClick(trigger);
+    const item = await menuItem("نسخ");
+    // Opened to the left of the pointer.
+    const box = trigger.getBoundingClientRect();
+    const pointerX = box.left + box.width / 2;
+    await expect(menuPanel().getBoundingClientRect().right).toBeLessThanOrEqual(
+      pointerX + 1,
+    );
+    // The icon sits on the right of the label.
+    const icon = (
+      item.querySelector("svg, img") as Element
+    ).getBoundingClientRect();
+    const label = within(item).getByText("نسخ").getBoundingClientRect();
+    await expect(icon.left).toBeGreaterThanOrEqual(label.right - 1);
+  },
   args: {
     model: [
       { key: 0, label: "تحرير", icon: CatalogFolderReactSvgUrl },
@@ -1016,7 +1235,7 @@ export const RightToLeft: Story = {
       story: { inline: false, height: "326px" },
       description: {
         story:
-          "The menu in a right-to-left interface: it opens to the left of the pointer, the icons sit on the right of the labels, and the third item's submenu opens to the left with its arrow pointing left. The menu renders into the right-to-left container (`appendTo`), because on its own it goes to the end of the page body, outside any `dir` wrapper.",
+          "The menu in a right-to-left interface opens left of the pointer, with icons right of the labels. The third item's submenu opens to the left. It renders into the right-to-left container (`appendTo`), since the page body is outside any `dir` wrapper.",
       },
       source: {
         code: `<div dir="rtl" ref={setContainer}>
@@ -1101,11 +1320,24 @@ const CssCustomizationTemplate = () => {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: () => <CssCustomizationTemplate />,
+  play: async ({ canvas }) => {
+    rightClick(canvas.getByTestId("trigger"));
+    await menuItem("Cut");
+    const panel = getComputedStyle(menuPanel());
+    await expect(panel.backgroundColor).toBe("rgb(30, 27, 75)");
+    await expect(panel.borderTopLeftRadius).toBe("12px");
+    await expect(panel.borderTopColor).toBe("rgb(67, 56, 202)");
+    await expect(
+      getComputedStyle(screen.getByText("Moves the selection to the trash"))
+        .color,
+    ).toBe("rgb(165, 180, 252)");
+  },
   parameters: {
     docs: {
       description: {
-        story: `Every variable a desktop menu can show, passed through the menu's own \`style\` prop, since the menu is portalled out of any wrapper -- the variables are listed under CSS variables on this page. Hover **Delete** for the hover background, hover **Rename** for the disabled one, and press Arrow Down for the keyboard highlight. The mobile header rows only apply to the bottom sheet.`,
+        story: `Every variable a desktop menu can show, passed through the menu's own \`style\`, since the menu is portalled out of any wrapper. **Rename** is disabled; the hover and keyboard-highlight colours show on interaction. The mobile header rows apply only to the bottom sheet.`,
       },
       source: {
         code: `<ContextMenu

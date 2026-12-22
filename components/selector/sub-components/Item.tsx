@@ -13,6 +13,7 @@ import { Text } from "../../text";
 import { Checkbox } from "../../checkbox";
 import { RoomIcon } from "../../room-icon";
 import { Tooltip } from "../../tooltip";
+import { Badge } from "../../badge";
 import { MCPIcon, MCPIconSize } from "../../mcp-icon";
 
 import type { Data, ItemProps, TSelectorItem } from "../Selector.types";
@@ -21,6 +22,7 @@ import InputItem from "./InputItem";
 import styles from "../Selector.module.scss";
 import { useTheme } from "../../../context/ThemeContext";
 import { globalColors } from "../../../providers/theme";
+import { isCreateNewItemShown } from "../Selector.utils";
 
 const compareFunction = (prevProps: ItemProps, nextProps: ItemProps) => {
   const prevData = prevProps.data;
@@ -37,10 +39,14 @@ const compareFunction = (prevProps: ItemProps, nextProps: ItemProps) => {
   return (
     prevItem?.id === nextItem?.id &&
     prevItem?.label === nextItem?.label &&
+    prevItem?.mark === nextItem?.mark &&
     prevItem?.isSelected === nextItem?.isSelected &&
     nextData?.inputItemVisible === prevData?.inputItemVisible &&
     nextData?.listHeight === prevData?.listHeight &&
-    nextData?.isLimitReached === prevData?.isLimitReached
+    nextData?.isLimitReached === prevData?.isLimitReached &&
+    nextData?.listboxId === prevData?.listboxId &&
+    (nextData?.activeIndex === nextIndex) ===
+      (prevData?.activeIndex === prevIndex)
   );
 };
 
@@ -60,9 +66,15 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
     isLimitReached,
     displayFileExtension,
     forceIsMultiSelect,
+    listboxId,
+    activeIndex,
   }: Data = data;
 
+  const optionId = listboxId ? `${listboxId}-option-${index}` : undefined;
+  const isActive = activeIndex === index;
+
   const { isBase } = useTheme();
+  const [isMarkHovered, setIsMarkHovered] = React.useState(false);
 
   const isLoaded = isItemLoaded(index);
 
@@ -71,7 +83,7 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
 
     if (!item || (item && !item.id))
       return (
-        <div key="row-loader" style={style}>
+        <div key="row-loader" style={style} role="presentation">
           {rowLoader}
         </div>
       );
@@ -110,12 +122,14 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
       isSystem,
       isMCP,
       isFolder,
+      selectByCheckboxOnly,
       id,
+      mark,
     } = item;
 
     if (isSeparator) {
       return (
-        <div style={style}>
+        <div style={style} role="presentation">
           <div
             style={{
               backgroundColor: isBase
@@ -152,10 +166,7 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
       );
     }
 
-    if (
-      isCreateNewItem &&
-      (items.length > 2 || (items.length === 2 && !items[1].isInputItem))
-    ) {
+    if (isCreateNewItem && isCreateNewItemShown(items)) {
       return (
         <NewItem
           label={label}
@@ -165,6 +176,8 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
           style={style}
           hotkey={hotkey}
           inputItemVisible={inputItemVisible}
+          optionId={optionId}
+          isActive={isActive}
         />
       );
     }
@@ -197,7 +210,7 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
     );
 
     const onChangeAction = () => {
-      onSelect?.(item, false);
+      onSelect?.(item, false, true);
     };
 
     const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -221,6 +234,41 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
       </Text>
     );
 
+    const markId = `${optionId ?? `selector-item-${index}`}-mark`;
+
+    const markNode = mark ? (
+      <>
+        <span
+          className={styles.itemMark}
+          data-tooltip-id={markId}
+          data-testid={`selector-item-${index}-mark`}
+        >
+          <Badge
+            label={mark.label}
+            backgroundColor={globalColors.mainOrange}
+            color={globalColors.black}
+            maxWidth="none"
+            noHover
+          />
+        </span>
+        <span id={`${markId}-description`} hidden>
+          {mark.description}
+        </span>
+        <Tooltip
+          id={markId}
+          place="bottom"
+          maxWidth="300px"
+          // The active row of the keyboard shows it as a hover does.
+          isOpen={isActive || isMarkHovered}
+          setIsOpen={setIsMarkHovered}
+        >
+          <Text fontSize="12px" fontWeight={400} noSelect>
+            {mark.description}
+          </Text>
+        </Tooltip>
+      </>
+    ) : null;
+
     const itemAvatar =
       avatar ?? (isGroup && isSystem ? <EveryoneIconUrl /> : "");
 
@@ -233,7 +281,13 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
         key={`${label}-${avatar}-${role}`}
         style={style}
         onClick={onClick}
+        id={optionId}
+        role={optionId ? "option" : undefined}
+        aria-selected={optionId ? !!isSelected : undefined}
+        aria-disabled={optionId && isItemDisabled ? true : undefined}
+        aria-describedby={mark ? `${markId}-description` : undefined}
         className={classNames(styles.selectorItem, {
+          [styles.keyboardActive]: isActive,
           [styles.disabled]: isItemDisabled,
           [styles.selectedSingle]: isSelected && !isMultiSelect,
           [styles.hoverable]: !isItemDisabled,
@@ -299,7 +353,15 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
           )
         ) : null}
         {renderCustomItem ? (
-          renderCustomItem(label, typeLabel, email, isGroup, status, id)
+          renderCustomItem(
+            label,
+            typeLabel,
+            email,
+            isGroup,
+            status,
+            id,
+            markNode,
+          )
         ) : (
           <div
             className={
@@ -338,6 +400,7 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
                 />
               </>
             ) : null}
+            {markNode}
           </div>
         )}
 
@@ -358,15 +421,29 @@ const Item = React.memo(({ index, style, data }: ItemProps) => {
           <Checkbox
             className={classNames(styles.checkbox, "checkbox")}
             isChecked={isSelected}
-            isDisabled={isItemDisabled}
+            // A folder's row stays live at the limit (it still opens); its
+            // box, which would tick one more, does not.
+            isDisabled={
+              isItemDisabled ||
+              (!!selectByCheckboxOnly && isLimitReached && !isSelected)
+            }
             onChange={onChangeAction}
+            // The row is the option the list's arrows and Space act on; its box
+            // is no Tab stop of its own inside the listbox.
+            tabIndex={-1}
           />
         ) : null}
       </div>
     );
   };
 
-  return isLoaded ? renderItem() : <div style={style}>{rowLoader}</div>;
+  return isLoaded ? (
+    renderItem()
+  ) : (
+    <div style={style} role="presentation">
+      {rowLoader}
+    </div>
+  );
 }, compareFunction);
 
 Item.displayName = "Item";

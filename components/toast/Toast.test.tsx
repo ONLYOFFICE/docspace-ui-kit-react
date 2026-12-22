@@ -1,8 +1,10 @@
 import React from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { screen, act, render } from "@testing-library/react";
+import { screen, act, render, fireEvent } from "@testing-library/react";
+import { InterfaceDirectionProvider } from "../../context/InterfaceDirectionContext";
 import { Toast } from ".";
 import { toastr } from "./sub-components/Toastr";
+import styles from "./Toast.module.scss";
 
 vi.useFakeTimers();
 
@@ -211,5 +213,141 @@ describe("<Toast />", () => {
       }),
     ).not.toThrow();
     expect(screen.getAllByText("After a remount")).toHaveLength(1);
+  });
+
+  it("gives every toast a named close button, also without withCross", () => {
+    render(<Toast />);
+
+    act(() => {
+      toastr.success("No cross", "Title", 0);
+    });
+
+    // The button is there for the keyboard even when the toast closes on click.
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(close).toHaveAttribute("type", "button");
+
+    const toast = close.closest(".Toastify__toast");
+    expect(toast).toHaveAttribute("data-in", "true");
+
+    act(() => {
+      fireEvent.click(close);
+    });
+
+    // The toast starts its exit transition.
+    expect(toast).toHaveAttribute("data-in", "false");
+  });
+
+  it("takes the close button's name from closeButtonLabel", () => {
+    render(<Toast closeButtonLabel="Dismiss" />);
+
+    act(() => {
+      toastr.info("Named", "Title", 0, true);
+    });
+
+    expect(screen.getByRole("button", { name: "Dismiss" })).toBeInTheDocument();
+  });
+
+  it("follows the interface direction instead of always being rtl", () => {
+    const { unmount } = render(<Toast />);
+
+    act(() => {
+      toastr.info("Direction", "Title", 0);
+    });
+
+    expect(
+      document.querySelector(".Toastify__toast-container--rtl"),
+    ).toBeNull();
+    act(() => {
+      toastr.clear();
+      vi.runAllTimers();
+    });
+    unmount();
+
+    render(
+      <InterfaceDirectionProvider interfaceDirection="rtl">
+        <Toast />
+      </InterfaceDirectionProvider>,
+    );
+
+    act(() => {
+      toastr.info("Direction", "Title", 0);
+    });
+
+    expect(
+      document.querySelector(".Toastify__toast-container--rtl"),
+    ).not.toBeNull();
+  });
+
+  it("shows a number as text", () => {
+    render(<Toast />);
+
+    act(() => {
+      toastr.error(404 as unknown as string);
+    });
+
+    expect(screen.getByText("404")).toBeInTheDocument();
+  });
+
+  it("shows an object without a prototype instead of throwing", () => {
+    render(<Toast />);
+
+    expect(() =>
+      act(() => {
+        toastr.error(Object.create(null) as unknown as string, "Failed");
+      }),
+    ).not.toThrow();
+
+    expect(screen.getByText("Failed")).toBeInTheDocument();
+  });
+
+  it("expands only its own deck on a click, until the deck empties", () => {
+    const foreign = document.createElement("div");
+    foreign.className = "Toastify__toast";
+    document.body.appendChild(foreign);
+
+    render(<Toast />);
+
+    act(() => {
+      toastr.info("Expand me", "Title", 0);
+    });
+
+    fireEvent.click(screen.getByText("Expand me"));
+
+    const deck = (text: string) =>
+      screen.getByText(text).closest(`.${styles.toast}`);
+
+    expect(deck("Expand me")).toHaveClass(styles.expanded);
+    expect(foreign.style.position).toBe("");
+
+    const expanded = screen.getByText("Expand me").closest(".Toastify__toast");
+
+    act(() => {
+      toastr.clear();
+      vi.runAllTimers();
+    });
+    // jsdom runs no animations: end the exit by hand so the toast is removed.
+    fireEvent.animationEnd(expanded as Element);
+    act(() => {
+      vi.runAllTimers();
+    });
+    act(() => {
+      toastr.info("Next one", "Title", 0);
+    });
+
+    expect(deck("Next one")).not.toHaveClass(styles.expanded);
+
+    foreign.remove();
+  });
+
+  it("falls back to the English default title without translations", () => {
+    render(<Toast />);
+
+    act(() => {
+      toastr.success("Saved");
+      toastr.warning("Careful");
+    });
+
+    expect(screen.getByText("Done")).toBeInTheDocument();
+    expect(screen.getByText("Alert")).toBeInTheDocument();
   });
 });

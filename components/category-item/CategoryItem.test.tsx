@@ -27,6 +27,29 @@ describe("CategoryItem", () => {
     vi.clearAllMocks();
   });
 
+  it("puts a passed aria-* on the title link", () => {
+    render(<CategoryItem {...defaultProps} aria-describedby="sso-hint" />);
+
+    expect(
+      screen.getByRole("link", { name: defaultProps.title }),
+    ).toHaveAttribute("aria-describedby", "sso-hint");
+  });
+
+  it("puts className and style on the outer element", () => {
+    render(
+      <CategoryItem
+        {...defaultProps}
+        dataTestId="sso"
+        className="sso-row"
+        style={{ marginTop: "8px" }}
+      />,
+    );
+
+    const row = screen.getByTestId("sso");
+    expect(row).toHaveClass("sso-row");
+    expect(row).toHaveStyle({ marginTop: "8px" });
+  });
+
   it("renders with default props", () => {
     render(<CategoryItem {...defaultProps} />);
 
@@ -57,5 +80,22 @@ describe("CategoryItem", () => {
     fireEvent.click(link);
 
     expect(defaultProps.onClickLink).not.toHaveBeenCalled();
+  });
+
+  it("keeps a disabled title focusable and marks it aria-disabled", () => {
+    render(<CategoryItem {...defaultProps} isDisabled />);
+
+    const link = screen.getByRole("link", { name: defaultProps.title });
+    expect(link).toHaveAttribute("aria-disabled", "true");
+    expect(link).toHaveAttribute("tabindex", "0");
+    expect(link).not.toHaveAttribute("href");
+  });
+
+  it("leaves an enabled title a plain link", () => {
+    render(<CategoryItem {...defaultProps} />);
+
+    const link = screen.getByRole("link", { name: defaultProps.title });
+    expect(link).not.toHaveAttribute("aria-disabled");
+    expect(link).toHaveAttribute("href", defaultProps.url);
   });
 });

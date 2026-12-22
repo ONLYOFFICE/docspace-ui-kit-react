@@ -11,7 +11,6 @@
     --tabs-text-color-primary: #{$dark-gray-dark};
     --tabs-active-text-color-primary: #{$white};
     --tabs-hover-text-color-primary: #{$white};
-    --tabs-pressed-text-color-primary: #{$gray-dark-text};
     --tabs-background-color-primary: #{$black};
 
     /* Secondary tabs */
@@ -19,7 +18,6 @@
     --tabs-active-text-color-secondary: #{$white};
     --tabs-background-color-secondary: #{$dark-gray-light};
     --tabs-hover-background-color-secondary: #{$gray-dark-mid};
-    --tabs-pressed-background-color-secondary: #{$dark-gray-light};
     --tabs-active-background-color-secondary: #{$black};
     --tabs-hover-background-icon-color-secondary: #{$white};
   }
@@ -35,7 +33,6 @@
   --tabs-text-color-primary: #{$light-gray-dark};
   --tabs-active-text-color-primary: var(--accent-main, #{$black});
   --tabs-hover-text-color-primary: #{$gray};
-  --tabs-pressed-text-color-primary: #{$gray-text};
   --tabs-background-color-primary: #{$white};
 
   /* Secondary tabs */
@@ -43,7 +40,6 @@
   --tabs-active-text-color-secondary: #{$black};
   --tabs-background-color-secondary: #{$light-gray-hover};
   --tabs-hover-background-color-secondary: #{$gray-light-mid};
-  --tabs-pressed-background-color-secondary: #{$gray-light-mid};
   --tabs-active-background-color-secondary: #{$white};
   --tabs-hover-background-icon-color-secondary: #{$black};
 
@@ -162,6 +158,13 @@
     padding: 0;
   }
 
+  // The horizontal track is 16px tall and covers the lower half of the bar,
+  // so a click under a label landed on the track and scrolled the row
+  // instead of selecting the tab. Its 1px thumb cannot be grabbed anyway.
+  :global(.track-horizontal) {
+    pointer-events: none;
+  }
+
   :global(.track > .thumb-horizontal) {
     height: 1px !important;
   }
@@ -267,12 +270,34 @@
       }
     }
 
+    &:focus-visible:not(.selected),
     &:hover:not(.selected) {
       .tabText {
         color: var(
           --tabs-primary-hover-text,
           var(--tabs-hover-text-color-primary)
         );
+      }
+    }
+
+    // The keyboard ring is a frame of its own: an outline inside the tab
+    // crosses the letters, and one outside is clipped at the top and the
+    // bottom by the scroller around the bar. The frame stays within the
+    // tab's height, above the underline, and reaches a little past the label
+    // on either side. Positioned only while focused: a positioned tab is
+    // painted in a layer of its own and its label loses the subpixel
+    // smoothing the client's screenshots were taken with.
+    &:focus-visible {
+      position: relative;
+      outline: none;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0 -4px var(--tabs-indicator-height, 4px);
+        border: 2px solid var(--accent-main);
+        border-radius: 3px;
+        pointer-events: none;
       }
     }
   }
@@ -318,7 +343,7 @@
       }
     }
 
-    &.focused,
+    &:focus-visible,
     &:hover:not(.selected) {
       background-color: var(
         --tabs-secondary-hover-bg,
@@ -451,6 +476,13 @@
   width: 100%;
   display: flex;
   align-items: center;
+
+  // A panel with nothing in it to tab to is a Tab stop of its own; inside,
+  // where the page's scroller cannot clip it.
+  &:focus-visible {
+    outline: 2px solid var(--accent-main, #{$light-blue-main});
+    outline-offset: -2px;
+  }
 }
 
 .motionBackground {

@@ -1,6 +1,7 @@
-import type { CSSProperties, ComponentProps } from "react";
+import type { CSSProperties } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, screen, waitFor, within } from "storybook/test";
 
 import { Toast, ToastType, toastr } from ".";
 import { Button, ButtonSize } from "../button";
@@ -18,67 +19,68 @@ const meta = {
       url: "https://www.figma.com/file/ZiW5KSwb4t7Tj6Nz5TducC/UI-Kit-DocSpace-1.0.0?node-id=648%3A4421&mode=dev",
     },
   },
+  // Toasts live in one shared container and outlive the story that opened
+  // them; start every story with none on screen.
+  beforeEach: () => {
+    toastr.clear();
+  },
   argTypes: {
-    type: {
-      control: "select",
-      options: Object.values(ToastType),
-      description:
-        "Which `toastr` method the story calls, and so the colour and icon of the toast: `success`, `error`, `warning` or `info`. The `Toast` container itself ignores this prop",
-    },
-    title: {
-      control: "text",
-      description:
-        "Bold first line of the toast, the second argument of `toastr`. Left out, a translated default for the type is shown; `null` shows no title",
-    },
-    data: {
-      control: "text",
-      description:
-        "Message under the title, the first argument of `toastr`: a string or any React node",
-    },
-    withCross: {
-      control: "boolean",
-      description:
-        "Fourth argument of `toastr`: shows a cross that closes the toast, and stops a click on the toast from closing it",
-      table: {
-        defaultValue: { summary: "false" },
-      },
-    },
-    timeout: {
-      control: "number",
-      description:
-        "Third argument of `toastr`: milliseconds before the toast closes, or 0 to keep it open until it is closed by hand. A value under 750 falls back to 5000",
-      table: {
-        defaultValue: { summary: "5000" },
-      },
-    },
-    id: {
-      control: "text",
-      description:
-        "Ignored: nothing reads it, and the container carries no `id`",
-    },
     className: {
       control: "text",
-      description: "Class added to the container the toasts are stacked in",
+      description: "Applied to the container the toasts are stacked in.",
     },
     style: {
       control: "object",
-      description:
-        "Inline style of the container the toasts are stacked in; the place to set the CSS variables, since the container is not rendered inside your markup",
+      description: "Applied to that container as inline style.",
     },
     isSSR: {
       control: "boolean",
       description:
-        "Renders nothing until the page has mounted in the browser, so a server-rendered tree and its first client render match",
+        "Whether the container renders nothing until the first client-side effect, for a server-rendered tree.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
   },
-} satisfies Meta<typeof Toast>;
+} satisfies Meta<ToastTemplateProps>;
 
-type Story = StoryObj<ComponentProps<typeof Toast>>;
+// The story's own controls: the container's props, and the arguments of the
+// `toastr` call its button makes.
+type Story = StoryObj<ToastTemplateProps>;
 
 export default meta;
+
+type PlayContext = Parameters<NonNullable<Story["play"]>>[0];
+
+// Opens the story's toast and returns its content element.
+const openToast = async (
+  { canvas, userEvent }: PlayContext,
+  message: string,
+  button = "Show Toast",
+) => {
+  await userEvent.click(canvas.getByRole("button", { name: button }));
+  const text = await screen.findByText(message);
+  return text.closest("[data-testid='toast-content']") as HTMLElement;
+};
+
+// Plays for the four single-type stories: the toast opens with its type
+// and title, and a click on it closes it.
+const playType =
+  (type: ToastType, message: string, title: string) =>
+  async (context: PlayContext) => {
+    const toast = await openToast(context, message);
+    await expect(toast).toHaveAttribute("data-type", type);
+    await expect(toast).toHaveTextContent(title);
+
+    // Without withCross the close button is there for the keyboard only:
+    // named, but visually hidden until it is focused.
+    const card = toast.closest(".Toastify__toast") as HTMLElement;
+    const close = within(card).getByRole("button", { name: "Close" });
+    await expect(close.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+
+    await context.userEvent.click(toast);
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  };
 
 interface ToastTemplateProps {
   type?: ToastType;
@@ -169,11 +171,13 @@ export const Default: Story = {
     timeout: 5000,
     type: ToastType.success,
   },
+  // No title given, so the type's translated default is shown.
+  play: playType(ToastType.success, "Your changes were saved", "Done"),
   parameters: {
     docs: {
       description: {
         story:
-          "The call most screens make: a short message after an action, with the title left to the type. Click **Show Toast** to open it, and pick another type or change the message, title or timeout live in the Controls panel below.",
+          "The call most screens make: a short message after an action, with the title left to the type. **Show Toast** opens it.",
       },
       source: {
         code: `toastr.success("Your changes were saved");`,
@@ -201,11 +205,16 @@ export const Success: Story = {
     timeout: 5000,
     type: ToastType.success,
   },
+  play: playType(
+    ToastType.success,
+    "Operation completed successfully",
+    "Success",
+  ),
   parameters: {
     docs: {
       description: {
         story:
-          "Confirms that an action the user started has finished, such as a save or a move. Click **Show Toast** to open it, and change the message, title or timeout live in the Controls panel below.",
+          "A success toast: an action the user started has finished, such as a save or a move. **Show Toast** opens it.",
       },
       source: {
         code: `toastr.success("Operation completed successfully", "Success", 5000);`,
@@ -215,6 +224,7 @@ export const Success: Story = {
 };
 
 export const ErrorToast: Story = {
+  name: "Error",
   render: (args) => (
     <ToastTemplate
       type={args.type ?? ToastType.error}
@@ -233,11 +243,16 @@ export const ErrorToast: Story = {
     timeout: 5000,
     type: ToastType.error,
   },
+  play: playType(
+    ToastType.error,
+    "An error occurred while processing your request",
+    "Error",
+  ),
   parameters: {
     docs: {
       description: {
         story:
-          "Tells the user that an action failed. Click **Show Toast** to open it; in code, pass the caught error itself and the message is read from it.",
+          "An error toast: an action failed. **Show Toast** opens it. In code, pass the caught error itself, and the message is read from it.",
       },
       source: {
         code: `toastr.error("An error occurred while processing your request", "Error", 5000);`,
@@ -265,11 +280,16 @@ export const Warning: Story = {
     timeout: 5000,
     type: ToastType.warning,
   },
+  play: playType(
+    ToastType.warning,
+    "Please review the changes before proceeding",
+    "Warning",
+  ),
   parameters: {
     docs: {
       description: {
         story:
-          "Asks the user to look at something before going on, without reporting a failure. Click **Show Toast** to open it.",
+          "A warning toast: something to look at before going on, without a failure. **Show Toast** opens it.",
       },
       source: {
         code: `toastr.warning("Please review the changes before proceeding", "Warning", 5000);`,
@@ -297,11 +317,12 @@ export const Info: Story = {
     timeout: 5000,
     type: ToastType.info,
   },
+  play: playType(ToastType.info, "New updates are available", "Information"),
   parameters: {
     docs: {
       description: {
         story:
-          "Reports something neutral the user may want to know, such as a finished background task. Click **Show Toast** to open it.",
+          "An info toast: something neutral, such as a finished background task. **Show Toast** opens it.",
       },
       source: {
         code: `toastr.info("New updates are available", "Information", 5000);`,
@@ -311,6 +332,7 @@ export const Info: Story = {
 };
 
 export const WithCloseButton: Story = {
+  name: "With a cross",
   render: (args) => (
     <ToastTemplate
       type={args.type ?? ToastType.success}
@@ -330,11 +352,29 @@ export const WithCloseButton: Story = {
     timeout: 0,
     type: ToastType.success,
   },
+  play: async (context) => {
+    const message = "Click the close button to dismiss";
+    const toast = await openToast(context, message);
+
+    // With the cross, a click on the toast itself no longer closes it.
+    await context.userEvent.click(toast);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(screen.getByText(message)).toBeVisible();
+
+    // The cross is a named button, closed here from the keyboard.
+    const cross = within(
+      toast.closest(".Toastify__toast") as HTMLElement,
+    ).getByRole("button", { name: "Close" });
+    await expect(cross).toBeVisible();
+    cross.focus();
+    await context.userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "For a message the user must read before it goes: the toast stays until its cross is clicked (`timeout` 0, `withCross`), and a click on the toast itself no longer closes it.",
+          "A toast that stays until its cross is used (`timeout` 0, `withCross`), for a message the user must read. A click on the toast itself does not close it.",
       },
       source: {
         code: `toastr.success("Click the close button to dismiss", "Dismissible Toast", 0, true);`,
@@ -343,8 +383,59 @@ export const WithCloseButton: Story = {
   },
 };
 
+export const KeyboardDismiss: Story = {
+  name: "Closed from the keyboard",
+  render: () => (
+    <TriggerTemplate
+      label="Show Toast"
+      onClick={() => toastr.info("Closes from the keyboard too", "Info", 0)}
+    />
+  ),
+  play: async (context) => {
+    const message = "Closes from the keyboard too";
+    const toast = await openToast(context, message);
+    const close = within(
+      toast.closest(".Toastify__toast") as HTMLElement,
+    ).getByRole("button", { name: "Close" });
+
+    // Hidden from sight until it has keyboard focus, then drawn as the cross.
+    await expect(close.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    await context.userEvent.tab();
+    await expect(close).toHaveFocus();
+    await expect(close.getBoundingClientRect().width).toBeGreaterThan(1);
+
+    await context.userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A toast with no cross and no timeout (`timeout` 0) still closes from the keyboard. Tab reaches its close button, shown as the cross while focused, and Enter closes it.",
+      },
+      source: {
+        code: `toastr.info("Closes from the keyboard too", "Info", 0);`,
+      },
+    },
+  },
+};
+
 export const AllTypes: Story = {
+  name: "All types",
   render: () => <AllTypesTemplate />,
+  play: async (context) => {
+    await openToast(context, "Info message", "Show All Toast Types");
+    // Newest on top: info first, success last.
+    const types = screen
+      .getAllByTestId("toast-content")
+      .map((toast) => toast.dataset.type);
+    await expect(types).toEqual([
+      ToastType.info,
+      ToastType.warning,
+      ToastType.error,
+      ToastType.success,
+    ]);
+  },
   parameters: {
     docs: {
       description: {
@@ -375,6 +466,7 @@ const TriggerTemplate = ({
 );
 
 export const CustomContent: Story = {
+  name: "Custom content",
   render: () => (
     <TriggerTemplate
       label="Show Toast"
@@ -393,11 +485,17 @@ export const CustomContent: Story = {
       }
     />
   ),
+  play: async (context) => {
+    // Any React node is rendered as it is, under the title.
+    const toast = await openToast(context, "Report.docx was moved to Archive.");
+    await expect(toast).toHaveTextContent("File moved");
+    await expect(toast).toHaveTextContent("Open folder");
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "A message that needs more than a line of text, such as a link to what the action produced: any React node passed as the first argument is rendered as it is, under the title.",
+          "A message with more than a line of text, such as a link to what the action produced. Any React node passed first is rendered as it is, under the title.",
       },
       source: {
         code: `toastr.success(
@@ -417,6 +515,7 @@ export const CustomContent: Story = {
 };
 
 export const DefaultTitles: Story = {
+  name: "Default titles",
   render: () => (
     <TriggerTemplate
       label="Show Toasts"
@@ -431,6 +530,19 @@ export const DefaultTitles: Story = {
       }}
     />
   ),
+  play: async (context) => {
+    const info = await openToast(context, "No title at all", "Show Toasts");
+    // null leaves the title out altogether.
+    await expect(info.querySelector(".toast-title")).toBeNull();
+
+    // undefined fills in the type's translated default.
+    const success = screen
+      .getByText("The title is filled in for the type")
+      .closest("[data-testid='toast-content']") as HTMLElement;
+    await expect(success.querySelector(".toast-title")).toHaveTextContent(
+      "Done",
+    );
+  },
   parameters: {
     docs: {
       description: {
@@ -446,6 +558,7 @@ toastr.info("No title at all", null, 0, true);`,
 };
 
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: (args) => (
     <ToastTemplate
       type={args.type ?? ToastType.success}
@@ -456,6 +569,16 @@ export const RightToLeft: Story = {
     />
   ),
   globals: { direction: "rtl" },
+  play: async (context) => {
+    // The toast reads right to left: the cross moves to the left end.
+    const toast = await openToast(context, "The file was saved");
+    const card = toast.closest(".Toastify__toast") as HTMLElement;
+    await expect(getComputedStyle(card).direction).toBe("rtl");
+    const cross = card.querySelector(".closeButton") as HTMLElement;
+    await expect(cross.getBoundingClientRect().left).toBeLessThan(
+      screen.getByText("The file was saved").getBoundingClientRect().left,
+    );
+  },
   args: {
     data: "The file was saved",
     title: "Saved",
@@ -470,7 +593,7 @@ export const RightToLeft: Story = {
       story: { inline: false, height: "112px" },
       description: {
         story:
-          "Toasts in a right-to-left layout: they open in the top-left corner and slide in from the left, the icon moves to the right of the text and the cross to the left. The toasts are portalled outside the story, so the direction comes from the document, set here by the Direction toolbar, and a `dir` on a wrapper of yours would not reach them.",
+          "Toasts in a right-to-left layout open in the top-left corner and slide in from the left. The icon sits right of the text, the cross on the left. The direction comes from the theme; a `dir` on your wrapper does not reach them.",
       },
       source: {
         code: `// The page runs right to left, e.g. <ThemeProvider locale="ar">
@@ -508,11 +631,26 @@ const CssCustomizationTemplate = () => {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: () => <CssCustomizationTemplate />,
+  play: async (context) => {
+    const toast = await openToast(
+      context,
+      "Custom success notification",
+      "Show Custom Toasts",
+    );
+    const card = toast.closest(".Toastify__toast") as HTMLElement;
+    await expect(card).toHaveStyle({ borderRadius: "12px", padding: "16px" });
+    const container = card.closest(".Toastify__toast-container") as HTMLElement;
+    await expect(Math.round(container.getBoundingClientRect().width)).toBe(360);
+    await expect(
+      Math.round(window.innerWidth - container.getBoundingClientRect().right),
+    ).toBe(32);
+  },
   parameters: {
     docs: {
       description: {
-        story: `The variables are listed under CSS variables on this page; here they are set through the \`style\` prop of \`Toast\`, because the toasts are portalled outside any wrapper of yours. The example sets every one a string toast can show, all but \`--toast-text-size\`: open a toast to see the rounder corners, the wider padding and the wider container further from the edge.`,
+        story: `Rounder corners, wider padding and a wider container further from the edge. The variables go on \`Toast\`'s \`style\`, since the toasts are portalled outside any wrapper. All but \`--toast-text-size\` are set.`,
       },
       source: {
         code: `<Toast

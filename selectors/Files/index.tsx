@@ -23,7 +23,6 @@ import { toastr } from "../../components/toast";
 
 import useRoomsHelper from "../utils/hooks/useRoomsHelper";
 import useSocketHelper from "../utils/hooks/useSocketHelper";
-import useAgentsHelper from "../utils/hooks/useAgentsHelper";
 
 import useFilesHelper from "./hooks/useFilesHelper";
 import useRootHelper from "./hooks/useRootHelper";
@@ -41,7 +40,14 @@ import {
   LoadersContextProvider,
 } from "../utils/contexts/Loaders";
 import { getDefaultBreadCrumb } from "../utils";
-import { FORMS_ROOT_FOLDER_TYPE, FORMS_SECTION_ID } from "../utils/constants";
+import { applyResolvedTitles } from "./FilesSelector.utils";
+import {
+  AI_HUB_ROOT_FOLDER_TYPE,
+  AI_ROOMS_SECTION_TYPES,
+  FORMS_ROOT_FOLDER_TYPE,
+  FORMS_SECTION_ID,
+  PRIVATE_ROOMS_ROOT_FOLDER_TYPE,
+} from "../utils/constants";
 
 const FilesSelectorComponent = (props: FilesSelectorProps) => {
   const {
@@ -55,11 +61,14 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     treeFolders,
     withRecentTreeFolder,
     withFavoritesTreeFolder,
-    withAIAgentsTreeFolder,
+    withAIRoomsTreeFolder = true,
+    withRoomsTreeFolder = true,
     withFormsTreeFolder = true,
+    withPrivateTreeFolder = false,
 
     onSetBaseFolderPath,
     roomType,
+    roomsSectionTypes,
     isUserOnly,
     isRoomsOnly,
     openRoot,
@@ -103,11 +112,16 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     applyFilterOption,
     isMultiSelect,
     onSelectItem,
+    withFolderSelection,
+    onFolderToggle,
     isPortalView,
 
     renderInPortal,
     disableBySecurity,
     withSubFolders,
+    resolveItemTitle,
+    itemTitlesVersion,
+    onFilesLoaded,
   } = props;
 
   const t = useCommonTranslation();
@@ -172,7 +186,6 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     setIsDisabledFolder,
     isInit,
     setIsInit,
-    withCreateState,
     setIsInsideKnowledge,
     setIsInsideResultStorage,
     isInsideKnowledge,
@@ -198,6 +211,40 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
       createDefineRoomType === RoomType.FillingFormsRoom,
   );
 
+  // The "AI rooms" section lists the Instructions and Knowledge rooms, or only
+  // those of them the host names in `roomsSectionTypes` (the copy and move
+  // targets), and is left out when it names neither. With the section shown,
+  // those rooms leave the Rooms section.
+  const aiRoomsSectionTypes = React.useMemo(
+    () =>
+      roomsSectionTypes
+        ? AI_ROOMS_SECTION_TYPES.filter((type) =>
+            roomsSectionTypes.includes(type),
+          )
+        : AI_ROOMS_SECTION_TYPES,
+    [roomsSectionTypes],
+  );
+  const withAIRooms = withAIRoomsTreeFolder && aiRoomsSectionTypes.length > 0;
+  const ordinaryRoomsSectionTypes = React.useMemo(
+    () =>
+      withAIRooms && roomsSectionTypes
+        ? roomsSectionTypes.filter(
+            (type) => !AI_ROOMS_SECTION_TYPES.some((ai) => ai === type),
+          )
+        : roomsSectionTypes,
+    [withAIRooms, roomsSectionTypes],
+  );
+
+  const [isAiRoomsSection, setIsAiRoomsSection] = React.useState(
+    () => Number(rootFolderType) === AI_HUB_ROOT_FOLDER_TYPE,
+  );
+
+  // The "Private" section, as the Forms one, is entered by a click on its
+  // root entry or seeded from the caller's root.
+  const [isPrivateSection, setIsPrivateSection] = React.useState(
+    () => Number(rootFolderType) === PRIVATE_ROOMS_ROOT_FOLDER_TYPE,
+  );
+
   const [recentFolder, setRecentFolder] = React.useState<FolderDto | undefined>(
     undefined,
   );
@@ -211,7 +258,6 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     disabledItems,
     disabledFolderType,
     filterParam,
-    withCreate: withCreateState,
     disableBySecurity,
     isRoomDisabled,
     setItems,
@@ -228,8 +274,10 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     setItems,
     setHasNextPage,
     setIsInit,
-    withAIAgentsTreeFolder,
+    withAIRoomsTreeFolder: withAIRooms,
+    withRoomsTreeFolder,
     withFormsTreeFolder,
+    withPrivateTreeFolder,
     setRecentFolder,
     setFavoritesFolder,
   });
@@ -244,31 +292,6 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
   if ((rootFolderType ?? rootFolderTypeItem) === FolderType.RoomTemplates) {
     searchArea = "Templates";
   }
-
-  const { getAgentList } = useAgentsHelper({
-    isInit,
-    setIsInit,
-    setBreadCrumbs,
-    setHasNextPage,
-    setTotal,
-    setItems,
-    setIsRoot,
-    onSetBaseFolderPath,
-    setSelectedItemType,
-    subscribe,
-    setSelectedItemSecurity,
-    setSelectedTreeNode,
-    searchValue,
-    withCreate: withCreateState,
-    disableBySecurity,
-
-    recentFolder,
-    favoritesFolder,
-    withRecentTreeFolder,
-    withFavoritesTreeFolder,
-
-    withInit,
-  });
 
   const { getRoomList } = useRoomsHelper({
     setBreadCrumbs,
@@ -286,10 +309,14 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
 
     searchValue,
     roomType,
+    roomsSectionTypes: ordinaryRoomsSectionTypes,
+    aiRoomsSectionTypes:
+      withAIRooms && isAiRoomsSection ? aiRoomsSectionTypes : undefined,
     formsSection: withFormsTreeFolder ? isFormsSection : undefined,
+    privateSection: withPrivateTreeFolder && isPrivateSection,
     isRoomsOnly,
     isInit,
-    withCreate: withCreateState,
+    withCreate,
     createDefineRoomLabel,
     createDefineRoomType,
     disabledCreatePublicRoom,
@@ -337,13 +364,14 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     rootThirdPartyId,
     roomsFolderId,
     isInit,
-    withCreate: withCreateState,
+    withCreate,
     shareKey,
 
     withInit,
     applyFilterOption,
     disableBySecurity,
     withSubFolders,
+    onFilesLoaded,
 
     recentFolder,
     favoritesFolder,
@@ -351,6 +379,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     withFavoritesTreeFolder,
     activeSpecialScope,
     formsSection: withFormsTreeFolder ? isFormsSection : undefined,
+    withPrivateTreeFolder,
   });
 
   const onClickBreadCrumb = React.useCallback(
@@ -412,12 +441,18 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
           setActiveSpecialScope(specialScope ?? null);
           if (specialScope) {
             setIsFormsSection(false);
+            setIsAiRoomsSection(false);
+            setIsPrivateSection(false);
             setSelectedItemType("files");
-          } else if (item.isAgent) {
-            setSelectedItemType("agents");
           } else if (item.isRoom) {
             setIsFormsSection(
               Number(item.rootFolderType) === FORMS_ROOT_FOLDER_TYPE,
+            );
+            setIsAiRoomsSection(
+              Number(item.rootFolderType) === AI_HUB_ROOT_FOLDER_TYPE,
+            );
+            setIsPrivateSection(
+              Number(item.rootFolderType) === PRIVATE_ROOMS_ROOT_FOLDER_TYPE,
             );
             setSelectedItemType("rooms");
           } else {
@@ -449,7 +484,13 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
       item: TSelectorItem,
       isDoubleClick: boolean,
       doubleClickCallback: () => Promise<void>,
+      fromCheckbox?: boolean,
     ) => {
+      // A folder's checkbox picks it; only a click on its row opens it.
+      if (item.isFolder && fromCheckbox) {
+        onFolderToggle?.(item, breadCrumbs);
+        return;
+      }
       onSelectItem?.(item);
       if (item.isFolder) {
         if (isDoubleClick) return;
@@ -478,6 +519,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
           setSelectedFileInfo(null);
           setSelectedItemType("files");
           setIsFormsSection(false);
+          setIsAiRoomsSection(false);
           return;
         }
 
@@ -485,9 +527,6 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
 
         if (isFormRoom && formProps?.isRoomFormAccessible === false)
           return toastr.warning(formProps.message);
-
-        const isAgent =
-          item.parentId === 0 && item.rootFolderType === FolderType.AiAgents;
 
         navigatingRef.current = true;
 
@@ -500,11 +539,11 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
             label: item.label,
             id: item.id,
             isRoom:
-              !isAgent &&
               item.parentId === 0 &&
               (item.rootFolderType === FolderType.VirtualRooms ||
-                Number(item.rootFolderType) === FORMS_ROOT_FOLDER_TYPE),
-            isAgent: isAgent,
+                Number(item.rootFolderType) === FORMS_ROOT_FOLDER_TYPE ||
+                Number(item.rootFolderType) === AI_HUB_ROOT_FOLDER_TYPE ||
+                Number(item.rootFolderType) === PRIVATE_ROOMS_ROOT_FOLDER_TYPE),
             roomType: item.roomType,
             shared: item.shared,
             rootFolderType: item.rootFolderType,
@@ -519,14 +558,19 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
           item.parentId === 0 &&
           (item.rootFolderType === FolderType.VirtualRooms ||
             Number(item.rootFolderType) === FORMS_ROOT_FOLDER_TYPE ||
-            item.rootFolderType === FolderType.AiAgents)
+            Number(item.rootFolderType) === AI_HUB_ROOT_FOLDER_TYPE ||
+            Number(item.rootFolderType) === PRIVATE_ROOMS_ROOT_FOLDER_TYPE)
         ) {
           setIsFormsSection(
             Number(item.rootFolderType) === FORMS_ROOT_FOLDER_TYPE,
           );
-          setSelectedItemType(
-            item.rootFolderType === FolderType.AiAgents ? "agents" : "rooms",
+          setIsAiRoomsSection(
+            Number(item.rootFolderType) === AI_HUB_ROOT_FOLDER_TYPE,
           );
+          setIsPrivateSection(
+            Number(item.rootFolderType) === PRIVATE_ROOMS_ROOT_FOLDER_TYPE,
+          );
+          setSelectedItemType("rooms");
         } else {
           setSelectedItemType("files");
         }
@@ -605,6 +649,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
       setIsDisabledFolder,
       isMultiSelect,
       onSelectItem,
+      onFolderToggle,
       filesApi,
       t,
     ],
@@ -762,11 +807,6 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
       return;
     }
 
-    if (selectedItemType === "agents") {
-      getAgentList(0);
-      return;
-    }
-
     if (selectedItemType === "rooms") {
       getRoomList(0);
       return;
@@ -785,7 +825,6 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     if (selectedItemType === "files" && (selectedItemId || isUserOnly))
       getFileList(0);
   }, [
-    getAgentList,
     getFileList,
     getRoomList,
     selectedItemType,
@@ -819,6 +858,26 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
           : afterSearch.current || !!items.length
     : false;
 
+  // itemTitlesVersion stands for titles that changed outside the items.
+  // With folder selection every folder below the root gets a checkbox; the
+  // root's sections are places to open, not folders to pick.
+  const withFolderCheckboxes = !!withFolderSelection && !!isMultiSelect;
+  const displayItems = React.useMemo(() => {
+    const titled = applyResolvedTitles(items, resolveItemTitle);
+    if (!withFolderCheckboxes || isRoot) return titled;
+    return titled.map((item) =>
+      item.isFolder
+        ? { ...item, disableMultiSelect: false, selectByCheckboxOnly: true }
+        : item,
+    );
+  }, [
+    items,
+    resolveItemTitle,
+    itemTitlesVersion,
+    withFolderCheckboxes,
+    isRoot,
+  ]);
+
   const SelectorBody = useSelectorBody({
     ...props,
 
@@ -849,13 +908,11 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
 
     loadNextPage: isRoot
       ? async () => {}
-      : selectedItemType === "agents"
-        ? getAgentList
-        : selectedItemType === "rooms"
-          ? getRoomList
-          : getFileList,
+      : selectedItemType === "rooms"
+        ? getRoomList
+        : getFileList,
 
-    items,
+    items: displayItems,
     onSelect: onSelectAction,
 
     hasNextPage,

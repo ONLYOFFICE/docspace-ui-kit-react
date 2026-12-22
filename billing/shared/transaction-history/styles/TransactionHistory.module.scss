@@ -10,7 +10,7 @@
 }
 
 .transactionHistoryTitle {
-  margin-bottom: 10px;
+  margin: 0;
 }
 
 .transactionHistoryCombobox {
@@ -24,18 +24,23 @@
   }
 }
 
+// The old table pulled itself up into the space under the filters. This
+// collapses with their 8px bottom margin into 3px, which keeps the header
+// where it was.
 .transactionHistoryBody {
-  margin-top: 27px;
+  margin-top: -5px;
+}
 
-  :global(.table-container_header) {
-    position: absolute;
-  }
+// The 12px titles the page's tables had.
+.table {
+  --data-table-header-font-size: 12px;
 
-  :global(.table-container_cell) {
+  // A long description wraps, and its row grows to fit; the list is not
+  // virtualised, so rows of different heights are fine. Inside `.table`, to
+  // outrank the table's own cell height.
+  .cell {
     height: auto;
-    max-height: none;
-    min-height: 48px;
-    overflow: visible;
+    min-height: var(--data-table-row-height, 48px);
     white-space: normal;
   }
 }
@@ -115,9 +120,27 @@
 
 .transactionHistoryHeader {
   display: flex;
+  align-items: center;
   margin-top: 24px;
+  margin-bottom: 10px;
   #filterButton {
     margin-inline-start: auto;
+  }
+
+  &:empty {
+    margin-bottom: 0;
+  }
+
+  &.withoutTitle {
+    margin-top: 16px;
+
+    .filterIconWrapper {
+      margin-inline-start: 0;
+
+      > [role="button"] {
+        margin-inline-start: 0;
+      }
+    }
   }
 }
 

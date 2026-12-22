@@ -24,6 +24,7 @@ type SuccessCardProps = {
   admins: string;
   storage: string;
   price: string;
+  isYearTariff: boolean;
   docsConnectUsers: number;
   formattedMonthlyPrice: string;
   docsConnectUrl?: string;
@@ -41,6 +42,7 @@ const SuccessCard = ({
   admins,
   storage,
   price,
+  isYearTariff,
   docsConnectUsers,
   formattedMonthlyPrice,
   docsConnectUrl,
@@ -69,7 +71,9 @@ const SuccessCard = ({
               {t("AdminsAddedAmount", { admins })}
             </Text>
             <Text fontSize="14px" className={styles.tariffActivationDetails}>
-              {t("TariffSuccessDetails", { storage, price })}
+              {isYearTariff
+                ? t("TariffSuccessDetailsYear", { storage, price })
+                : t("TariffSuccessDetails", { storage, price })}
             </Text>
           </>
         ) : isDocsConnect ? (

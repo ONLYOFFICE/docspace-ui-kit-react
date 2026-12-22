@@ -66,6 +66,10 @@
     --filter-btn-open-fill,
     var(--filter-button-open-fill)
   );
+  --filter-btn-open-bg-v: var(
+    --filter-btn-open-bg,
+    var(--filter-button-open-background)
+  );
   --filter-btn-radius-v: var(--filter-btn-radius, 3px);
 
   width: 32px;
@@ -92,6 +96,12 @@
 
   border: var(--filter-btn-border-v);
 
+  &:focus-visible {
+    outline: 2px solid
+      var(--accent-main, var(--color-scheme-main-accent, #{$light-blue-main}));
+    outline-offset: 1px;
+  }
+
   &:hover {
     border: var(--filter-btn-hover-border-v);
     svg {
@@ -106,6 +116,7 @@
   }
 
   &.isOpen {
+    background: var(--filter-btn-open-bg-v);
     pointer-events: none;
     svg {
       path {
@@ -122,7 +133,7 @@
     }
   }
 
-  --webkit-tap-highlight-color: #{$tap-highlight};
+  -webkit-tap-highlight-color: #{$tap-highlight};
 }
 
 .indicator {
@@ -415,6 +426,15 @@
 
   cursor: pointer;
 
+  // A tag, or the label and the cross of a picked value's tag, is a keyboard
+  // button: ring it as the other controls are.
+  &:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid
+      var(--accent-main, var(--color-scheme-main-accent, #{$light-blue-main}));
+    outline-offset: 1px;
+  }
+
   &[data-selected="true"] {
     background: var(--filter-tag-selected-bg-v);
     border-color: var(--filter-tag-selected-bg-v);
@@ -425,7 +445,7 @@
     }
   }
 
-  --webkit-tap-highlight-color: #{$tap-highlight};
+  -webkit-tap-highlight-color: #{$tap-highlight};
 }
 
 .sortButton {
@@ -722,6 +742,14 @@
 
   border-color: var(--filter-view-border-v);
   background-color: var(--filter-view-fill-v);
+
+  // Above a checked neighbour, which is lifted to z-index 1 itself.
+  &:focus-visible {
+    z-index: 2;
+    outline: 2px solid
+      var(--accent-main, var(--color-scheme-main-accent, #{$light-blue-main}));
+    outline-offset: 1px;
+  }
 
   &.checked {
     z-index: 1;
@@ -1041,5 +1069,12 @@
 
   &:active {
     background: var(--selector-add-button-active-background);
+  }
+
+  // Inset: the row of group tabs around it clips anything outside.
+  &:focus-visible {
+    outline: 2px solid
+      var(--accent-main, var(--color-scheme-main-accent, #{$light-blue-main}));
+    outline-offset: -2px;
   }
 }

@@ -95,8 +95,34 @@ const Scrollbar = (props: ScrollbarProps) => {
 
   const autoHideContainerProps = autoHide ? { onScroll: showTracks } : {};
 
+  // Whether something inside takes the tracks' place: a nested scrollbar
+  // showing its own, an open backdrop, a thumb being dragged. Read as the
+  // pointer moves, not with a :has() on the whole scroll area, which re-ran
+  // on every hover change inside it.
+  const [innerActive, setInnerActive] = useState(false);
+
+  const onContentMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    showTracks();
+
+    const root = scrollRef.current?.holderElement;
+    if (!root) return;
+
+    const target = e.target as Element;
+    const nested = target.closest(`.${styles.autoHide}`);
+    const backdrop = target.closest(".backdrop-active");
+    const active =
+      (!!nested &&
+        nested !== root &&
+        (nested.classList.contains("trackYVisible") ||
+          nested.classList.contains("trackXVisible"))) ||
+      (!!backdrop && root.contains(backdrop)) ||
+      (e.buttons !== 0 && !!root.querySelector(`.${styles.thumb}.dragging`));
+
+    setInnerActive(active);
+  };
+
   const autoHideContentProps =
-    autoHide && !isTouchDevice ? { onMouseMove: showTracks } : {};
+    autoHide && !isTouchDevice ? { onMouseMove: onContentMouseMove } : {};
   const tabIndexProp = tabIndex !== null ? { tabIndex } : {};
 
   const renderScrollBody = (libProps: {
@@ -136,23 +162,15 @@ const Scrollbar = (props: ScrollbarProps) => {
   useLayoutEffect(() => {
     if (!scrollRef.current?.holderElement) return;
 
-    if (paddingAfterLastItem) {
-      scrollRef.current.holderElement.style.setProperty(
-        "--scrollbar-padding-after-last-item",
-        paddingAfterLastItem,
-      );
-    }
+    const { style } = scrollRef.current.holderElement;
 
-    if (paddingInlineEnd) {
-      scrollRef.current.holderElement.style.setProperty(
-        "--scrollbar-padding-inline-end",
-        paddingInlineEnd,
-      );
-      scrollRef.current.holderElement.style.setProperty(
-        "--scrollbar-padding-inline-end-mobile",
-        paddingInlineEnd,
-      );
-    }
+    // A cleared prop removes its value, so the stylesheet default returns.
+    const write = (name: string, value?: string) =>
+      value ? style.setProperty(name, value) : style.removeProperty(name);
+
+    write("--scrollbar-padding-after-last-item", paddingAfterLastItem);
+    write("--scrollbar-padding-inline-end", paddingInlineEnd);
+    write("--scrollbar-padding-inline-end-mobile", paddingInlineEnd);
   }, [paddingAfterLastItem, paddingInlineEnd]);
 
   return (
@@ -166,6 +184,7 @@ const Scrollbar = (props: ScrollbarProps) => {
         [styles.paddingAfterLastItem]: paddingAfterLastItem,
         [styles.autoHide]: autoHide,
         [styles.scrollVisible]: autoHide && scrollVisible,
+        [styles.innerActive]: autoHide && innerActive,
         [styles.noScrollY]: rest.noScrollY,
       })}
       wrapperProps={{ className: "scroll-wrapper" }}

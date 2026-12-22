@@ -1,4 +1,4 @@
-export interface SelectedItemProps {
+export interface SelectedItemProps extends React.AriaAttributes {
   /** Text of the chip. A falsy label renders nothing at all. */
   label: React.ReactNode;
   /** Whether the chip shrinks to its content. Without it the chip fills the width of its container. */
@@ -10,7 +10,7 @@ export interface SelectedItemProps {
     group?: string,
     e?: React.MouseEvent,
   ) => void;
-  /** Called when the chip is clicked, with `propKey`, `label`, `group` and the event. A click on the cross reaches it too, after `onClose`. */
+  /** Called when the chip is clicked, with `propKey`, `label`, `group` and the event. A click on the cross does not reach it. */
   onClick?: (
     propKey: string | number,
     label: React.ReactNode,
@@ -23,7 +23,7 @@ export interface SelectedItemProps {
   className?: string;
   /** Applied to the outermost element. */
   id?: string;
-  /** Ignored. Nothing reads this prop; style the chip through `className` or the custom properties. */
+  /** Inline style of the outermost element. */
   style?: React.CSSProperties;
   /** Identifier handed back to `onClose` and `onClick`. It is not used for anything else. */
   propKey: string | number;
@@ -41,7 +41,7 @@ export interface SelectedItemProps {
   dataTestId?: string;
   /** Glyph before the label: an SVG URL, or a component rendered with no props. */
   icon?: string | React.FC<React.SVGProps<SVGSVGElement>>;
-  /** Ignored. Nothing reads this prop; passing `onClick` is what makes the chip clickable. */
+  /** Makes the chip a button to the keyboard: focusable, `role="button"`, `aria-pressed` from `isActive`, and Enter / Space clicking it. The pointer needs only `onClick`. */
   clickable?: boolean;
   /** Whether the chip is drawn in its selected colours. */
   isActive?: boolean;

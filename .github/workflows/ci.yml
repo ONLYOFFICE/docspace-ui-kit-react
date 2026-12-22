@@ -4,7 +4,11 @@ name: CI
 # its pull request: with `feature/*` and `bugfix/*` under both triggers, every
 # push to a branch with an open PR ran each job twice on the same commit. The
 # pull_request run is the one worth keeping -- it checks the merge result, not
-# the branch alone. A task branch with no PR yet is covered by the pre-push gate.
+# the branch alone. A task branch with no PR yet has only the pre-push gate,
+# which is partial on purpose: format, lint, tsc and the README checks in full,
+# but only the unit tests a change reaches, and the build and the tarball only
+# when the build's own code changed. The full suite, the build, the package
+# checks and the story tests run here, once a pull request is open.
 "on":
   push:
     branches: [master, develop, release/v*, hotfix/v*]
@@ -12,7 +16,7 @@ name: CI
     branches: [master, develop, release/v*, hotfix/v*, feature/*, bugfix/*]
 
 env:
-  NODE_VERSION: 24.x
+  NODE_VERSION: 26.x
 
 jobs:
   lint-tsc-test:
@@ -20,7 +24,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # A hundred commits of this branch and, on a pull request, of its target,
+      # so "Check the READMEs" can find where the one left the other. A branch
+      # older than that loses only the style warnings' scope, never the step.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+
+      - name: Fetch the target branch
+        if: github.event_name == 'pull_request'
+        # The refspec is spelled out: a single-branch checkout would otherwise
+        # leave the target in FETCH_HEAD and never create origin/<target>.
+        run: git fetch --no-tags --depth=100 origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
 
       # No `version` input: action-setup reads it from the `packageManager`
       # field in package.json, which is the single source of truth.
@@ -47,17 +62,27 @@ jobs:
       - name: Run Lint
         run: pnpm lint
 
+      # Selectors on the class or style attribute, which restyle every element
+      # on each change below them (.claude/rules/css-selectors.md).
+      - name: Check CSS selectors
+        run: pnpm check:css-selectors
+
       - name: Run TypeScript
         run: pnpm tsc
 
+      # The whole suite. Pre-push runs `pnpm test:changed`, only the tests a
+      # change reaches, so this is the first run of the rest.
       - name: Run Tests
         run: pnpm test
 
       # The full pass: everything the pre-push gate checks, plus type-checking
       # every ```tsx block in every README. "Copy this and it works" is the one
       # promise these files make, and this is the only thing that keeps it.
+      # On a pull request `--base origin/<target>` scopes the style warnings to
+      # what the pull request changed since it left its target, whether the
+      # checkout is its head or a merge commit. They never fail the step.
       - name: Check the READMEs
-        run: pnpm check:readme:full
+        run: pnpm check:readme:full ${{ github.event_name == 'pull_request' && format('--base origin/{0}', github.base_ref) || '' }}
 
       - name: Check the generated README blocks
         run: pnpm readme:props:check && pnpm readme:catalogue:check
@@ -103,6 +128,53 @@ jobs:
       # package -- add a stub for it in .storybook/stubs/.
       - name: Build Storybook
         run: pnpm storybook-build
+
+  story-tests:
+    name: "Story tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Chromium and its system libraries come baked into Playwright's image.
+    # `playwright install --with-deps chromium` on the bare runner spent the
+    # whole 15-minute budget in apt and the 167 MiB download, and the job was
+    # killed before a single story ran. The tag MUST match the `playwright`
+    # version in package.json: bump both together, or the browser the image
+    # ships is not the one playwright looks for ("Executable doesn't exist").
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.1-noble
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install
+
+      # Every story rendered in Chromium, and its play function run. `pnpm
+      # test` pins the jsdom project, so this is the only place the play
+      # functions are checked for anyone who does not run them by hand.
+      - name: Run the stories as tests
+        run: pnpm test:stories
+
+      # Browser mode saves a screenshot of every failing story in a
+      # `__screenshots__` folder beside its story file. They are the only view
+      # of what the failure looked like, so keep them with the run.
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: story-test-screenshots
+          path: |
+            **/__screenshots__/**
+            !**/node_modules/**
+          if-no-files-found: ignore
+          retention-days: 7
 
   package:
     name: "Build & verify the package"

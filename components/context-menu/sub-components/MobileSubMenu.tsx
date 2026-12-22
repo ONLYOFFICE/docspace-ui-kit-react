@@ -10,6 +10,7 @@ import { useTheme } from "../../../context/ThemeContext";
 import { Scrollbar } from "../../scrollbar";
 import { Badge } from "../../badge";
 import { ToggleButton } from "../../toggle-button";
+import { isInlinedSvgUrl } from "../../drop-down-item/iconSource";
 
 import type {
   ContextMenuModel,
@@ -66,12 +67,16 @@ const MenuItem = ({
   });
 
   const renderIcon = () => {
+    if (item.iconNode) {
+      return <span className={iconClassName}>{item.iconNode}</span>;
+    }
+
     if (!item.icon) return null;
 
-    return !item.icon.includes("images/") ? (
-      <img src={item.icon} alt="plugin img" className={iconClassName} />
-    ) : (
+    return isInlinedSvgUrl(item.icon) ? (
       <ReactSVG wrapper="span" className={iconClassName} src={item.icon} />
+    ) : (
+      <img src={item.icon} alt="" className={iconClassName} />
     );
   };
 
@@ -120,7 +125,7 @@ const MenuItem = ({
         <span className="p-menuitem-text not-selectable">{item.label}</span>
       ) : null}
       {item.items ? <ArrowIcon className="p-submenu-icon" /> : null}
-      {item.isPaidBadge ? (
+      {item.badgeLabel || item.isPaidBadge ? (
         <Badge
           label={item.badgeLabel}
           className={`${subMenuIconClassName} p-submenu-badge`}

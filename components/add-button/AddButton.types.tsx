@@ -1,7 +1,7 @@
-export type AddButtonProps = {
+export type AddButtonProps = React.AriaAttributes & {
   /** Tooltip shown on hover, through the kit's own tooltip rather than the browser's. */
   title?: string;
-  /** Called with the event when the square or the label is clicked, and on Enter when the wrapper has focus. */
+  /** Called with the event when the square or the label is clicked, and on Enter or Space when the wrapper has focus. */
   onClick?: (e: React.MouseEvent) => void;
   /** Whether the button is inert: the icon greys out, the label dims and clicks are dropped. */
   isDisabled?: boolean;
@@ -39,6 +39,6 @@ export type AddButtonProps = {
   testId?: string;
   /** Whether a spinner replaces the icon and clicks are dropped. */
   isLoading?: boolean;
-  /** `tabIndex` of the wrapper. Without it the button cannot be focused, and the Enter handler never runs. */
+  /** `tabIndex` of the wrapper. Defaults to `0`, or `-1` while `isDisabled`; pass one only to take the button out of the Tab order or to place it. */
   tabIndex?: number;
 };

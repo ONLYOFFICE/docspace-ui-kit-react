@@ -121,7 +121,7 @@ const useSelectorState = ({
       : [],
   );
   const [selectedItemType, setSelectedItemType] = React.useState<
-    "rooms" | "files" | "agents" | undefined
+    "rooms" | "files" | undefined
   >(withInit ? initSelectedItemType : undefined);
   const [selectedItemId, setSelectedItemId] = React.useState<
     number | string | undefined
@@ -158,9 +158,6 @@ const useSelectorState = ({
   const [isInsidePrivateRoom, setIsInsidePrivateRoom] =
     React.useState<boolean>(false);
 
-  const [withCreateState, setWithCreateState] =
-    React.useState<boolean>(withCreate);
-
   React.useEffect(() => {
     const isInsideKnowledgeState = !!selectedTreeNode?.path?.find(
       (f) => f.folderType === FolderType.Knowledge,
@@ -168,12 +165,9 @@ const useSelectorState = ({
     const isInsideResultStorageState = !!selectedTreeNode?.path?.find(
       (f) => f.folderType === FolderType.ChatOutputs,
     );
-    setWithCreateState(
-      withCreate && !isInsideKnowledgeState && !isInsideResultStorageState,
-    );
     setIsInsideKnowledge(isInsideKnowledgeState);
     setIsInsideResultStorage(isInsideResultStorageState);
-  }, [selectedTreeNode, withCreate]);
+  }, [selectedTreeNode]);
 
   return {
     breadCrumbs,
@@ -208,7 +202,6 @@ const useSelectorState = ({
     setIsInsideResultStorage,
     isInsidePrivateRoom,
     setIsInsidePrivateRoom,
-    withCreateState,
   };
 };
 

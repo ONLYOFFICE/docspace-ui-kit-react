@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 
 import { SortByFieldName } from "../../../../enums";
 
@@ -9,6 +10,10 @@ const meta = {
   title: "UI/Table/TableSettings",
   component: TableSettings,
   parameters: {
+    deprecated: {
+      instead: "DataTable",
+      insteadTitle: "UI/Data display/DataTable",
+    },
     docs: {
       description: {
         component: `TableSettings is the cog at the end of a TableHeader that opens a list of the columns, each with a checkbox that shows or hides it.
@@ -21,11 +26,11 @@ The Table README describes it in full.`,
     columns: {
       control: false,
       description:
-        "The table's columns; only those with an `onChange` and without `isDisabled` get a checkbox",
+        "The table's columns. Only those with an `onChange` and without `isDisabled` get a checkbox.",
     },
     disableSettings: {
       control: "boolean",
-      description: "Greys the cog out and stops the list of columns opening",
+      description: "Greys the cog out and stops the list of columns opening.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -37,7 +42,16 @@ type Story = StoryObj<ComponentProps<typeof TableSettings>>;
 
 export default meta;
 
+const onColumnToggle = fn();
+
+// The list is portalled; a column's row carries its key in the test id.
+const columnRow = (key: string) =>
+  screen.queryByTestId(`table_settings_${key}`);
+
+const listOpen = () => waitFor(() => expect(columnRow("type")).toBeVisible());
+
 export const Default: Story = {
+  name: "Column list",
   render: (args) => <TableSettings {...args} />,
   args: {
     columns: [
@@ -46,37 +60,58 @@ export const Default: Story = {
         title: "Name",
         enable: true,
         sortBy: SortByFieldName.Name,
-        onChange: () => {},
+        onChange: onColumnToggle,
       },
       {
         key: "type",
         title: "Type",
         enable: true,
         sortBy: SortByFieldName.Type,
-        onChange: () => {},
+        onChange: onColumnToggle,
       },
       {
         key: "modified",
         title: "Modified",
         enable: false,
         sortBy: SortByFieldName.ModifiedDate,
-        onChange: () => {},
+        onChange: onColumnToggle,
       },
       {
         key: "owner",
         title: "Owner",
         enable: true,
         sortBy: SortByFieldName.Author,
-        onChange: () => {},
+        onChange: onColumnToggle,
       },
     ],
     disableSettings: false,
+  },
+  beforeEach: () => {
+    onColumnToggle.mockClear();
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId("table-settings-button"));
+    await listOpen();
+    const checkbox = (key: string) =>
+      within(columnRow(key) as HTMLElement).getByRole("checkbox");
+    await expect(checkbox("name")).toBeChecked();
+    // The hidden column is unticked.
+    await expect(checkbox("modified")).not.toBeChecked();
+
+    await userEvent.click(
+      within(columnRow("modified") as HTMLElement).getByText("Modified"),
+    );
+    await expect(onColumnToggle).toHaveBeenCalledWith("modified");
+
+    // A click elsewhere closes the list.
+    await userEvent.click(document.body);
+    await waitFor(() => expect(columnRow("type")).not.toBeVisible());
   },
   parameters: {
     docs: {
       description: {
         story:
-          "The cog that lets a user choose which columns to see; click it to open the list, where Modified is unticked because that column is hidden.",
+          "The cog that lets a user choose which columns to see. In its list, Modified is unticked because that column is hidden.",
       },
       source: {
         code: `<TableSettings
@@ -94,10 +129,16 @@ export const Default: Story = {
 };
 
 export const Disabled: Story = {
+  name: "Disabled",
   render: (args) => <TableSettings {...args} />,
   args: {
     ...Default.args,
     disableSettings: true,
+  },
+  play: async ({ canvas }) => {
+    const cog = canvas.getByTestId("table-settings-button");
+    await expect(cog).toHaveAttribute("aria-disabled", "true");
+    await expect(columnRow("type")).not.toBeVisible();
   },
   parameters: {
     docs: {
@@ -116,6 +157,7 @@ export const Disabled: Story = {
 };
 
 export const WithLockedColumns: Story = {
+  name: "Locked columns",
   render: (args) => <TableSettings {...args} />,
   args: {
     columns: [
@@ -125,14 +167,14 @@ export const WithLockedColumns: Story = {
         enable: true,
         sortBy: SortByFieldName.Name,
         isDisabled: true,
-        onChange: () => {},
+        onChange: onColumnToggle,
       },
       {
         key: "type",
         title: "Type",
         enable: true,
         sortBy: SortByFieldName.Type,
-        onChange: () => {},
+        onChange: onColumnToggle,
       },
       {
         key: "size",
@@ -145,16 +187,24 @@ export const WithLockedColumns: Story = {
         title: "Modified",
         enable: false,
         sortBy: SortByFieldName.ModifiedDate,
-        onChange: () => {},
+        onChange: onColumnToggle,
       },
     ],
     disableSettings: false,
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByTestId("table-settings-button"));
+    await listOpen();
+    await expect(columnRow("modified")).toBeVisible();
+    // A locked column and one without onChange are not listed.
+    await expect(columnRow("name")).toBeNull();
+    await expect(columnRow("size")).toBeNull();
   },
   parameters: {
     docs: {
       description: {
         story:
-          "Click the cog: only Type and Modified are listed. Name is marked `isDisabled` and Size has no `onChange`, so neither can be hidden, which keeps the column that identifies a row always on screen.",
+          "A cog whose list offers only Type and Modified. Name is marked `isDisabled` and Size has no `onChange`, so neither can be hidden. The column that identifies a row stays on screen.",
       },
       source: {
         code: `<TableSettings

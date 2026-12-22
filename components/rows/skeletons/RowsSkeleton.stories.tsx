@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
 
 import React from "react";
 
@@ -66,14 +67,16 @@ const meta = {
     },
     backgroundOpacity: {
       control: "number",
-      description: "Opacity of `backgroundColor`, from 0 to 1",
+      description:
+        "How strongly the shapes' resting colour shows, from 0 (invisible) to 1",
       table: {
         defaultValue: { summary: "0.1" },
       },
     },
     foregroundOpacity: {
       control: "number",
-      description: "Opacity of `foregroundColor`, from 0 to 1",
+      description:
+        "How strongly the sweeping band's colour shows, from 0 (invisible) to 1",
       table: {
         defaultValue: { summary: "0.15" },
       },
@@ -120,16 +123,29 @@ type Story = StoryObj<ComponentProps<typeof RowsSkeleton>>;
 
 export default meta;
 
+// The sweeping band of react-content-loader is an <animateTransform>.
+const isAnimated = (root: Element) =>
+  root.querySelector("animateTransform") !== null;
+
 export const Default: Story = {
+  name: "Five rows",
   render: (args) => <RowsSkeleton {...args} />,
   args: {
     count: 5,
+  },
+  play: async ({ canvas }) => {
+    const list = canvas.getByTestId("rows-skeleton");
+    const rows = canvas.getAllByTestId("row-skeleton");
+    await expect(rows).toHaveLength(5);
+    await expect(isAnimated(list)).toBe(true);
+    // A square start element, not a round one.
+    await expect(rows[0].querySelector("clipPath circle")).toBeNull();
   },
   parameters: {
     docs: {
       description: {
         story:
-          "Five placeholder rows (`count`) with the band sweeping across them, as a list shows them while its first page loads. Change any other prop live in the Controls panel below.",
+          "Five placeholder rows (`count`) with a light band sweeping across them, as a list shows them while its first page loads.",
       },
       source: {
         code: `<RowsSkeleton count={5} />`,
@@ -139,16 +155,21 @@ export const Default: Story = {
 };
 
 export const StaticPlaceholder: Story = {
+  name: "Still",
   render: (args) => <RowsSkeleton {...args} />,
   args: {
     count: 3,
     animate: false,
   },
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByTestId("row-skeleton")).toHaveLength(3);
+    await expect(isAnimated(canvas.getByTestId("rows-skeleton"))).toBe(false);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "A placeholder that does not move, for a reader who asked for less motion: the band no longer sweeps across the shapes (`animate`). The component does not check the system's reduced-motion setting itself.",
+          "Three still placeholder rows, for a reader who asked for less motion: no band sweeps across the shapes (`animate`). The component does not check the system's reduced-motion setting itself.",
       },
       source: {
         code: `<RowsSkeleton count={3} animate={false} />`,
@@ -166,12 +187,20 @@ const RoundStartElementTemplate = () => (
 );
 
 export const RoundStartElement: Story = {
+  name: "Round avatars",
   render: () => <RoundStartElementTemplate />,
+  play: async ({ canvas }) => {
+    const rows = canvas.getAllByTestId("row-skeleton");
+    await expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      await expect(row.querySelector("clipPath circle")).not.toBeNull();
+    }
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Rows for a list of people, whose start element is a round avatar: each `RowSkeleton` draws a circle in place of the square (`isRectangle={false}`). `RowsSkeleton` has no such prop, so a list of round rows is built from `RowSkeleton` directly.",
+          "Three rows for a list of people: each `RowSkeleton` draws a round avatar in place of the square (`isRectangle={false}`). `RowsSkeleton` has no such prop, so these rows are built from `RowSkeleton` directly.",
       },
       source: {
         code: `<RowSkeleton isRectangle={false} />

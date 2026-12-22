@@ -1,6 +1,6 @@
-import type { FolderDto, RoomType } from "@onlyoffice/docspace-api-sdk";
+import type { FolderDto } from "@onlyoffice/docspace-api-sdk";
 
-import type { WithFlag } from "../../types";
+import type { TRoomTypeValue as RoomType, WithFlag } from "../../types";
 import type {
   TSelectorCancelButton,
   TSelectorHeader,
@@ -35,6 +35,20 @@ export type RoomSelectorProps = TSelectorHeader &
     roomType?: RoomType | RoomType[];
     searchArea?: SearchArea | string;
     excludeItems?: (number | string | undefined)[];
+    /** Largest number of rooms that may be ticked at once (multi-select). */
+    maxSelectedItems?: number;
+    /** Called when a room is ticked past `maxSelectedItems`; see Selector. */
+    onSelectLimitReached?: () => void;
+    /** Lists a room but greys it out, with `getRoomDisabledText` as the hint on it. */
+    isRoomDisabled?: (room: FolderDto) => boolean;
+    getRoomDisabledText?: (room: FolderDto) => string | undefined;
+    /**
+     * The icon a room's row is drawn with in place of the room's own logo
+     * (picture, cover or coloured initials); `undefined` keeps the logo.
+     */
+    getRoomIcon?: (room: FolderDto) => React.ReactElement | undefined;
+    /** Receives a failed room-list request in place of the error toast, so the host can react to it (a sign-out, for one). */
+    onLoadError?: (error: unknown) => void;
     setIsDataReady?: (value: boolean) => void;
     submitButtonLabel?: string;
 

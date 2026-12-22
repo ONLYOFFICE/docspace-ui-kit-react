@@ -3,12 +3,13 @@ import type { PaymentApi } from "@onlyoffice/docspace-api-sdk";
 import { toastr } from "../../components/toast";
 import type { TBalance } from "../types";
 import type { TTranslation } from "../../utils/common";
-import { formatCurrencyValue } from "../utils/common";
+import { formatCurrencyValue, sumAmounts } from "../utils/common";
 import { parseAiPrices } from "../utils/parsers";
 import {
   AI_ENUM,
   AI_SEARCH,
   AI_TOOLS,
+  AI_TOOLS_BYOK,
   BACKUP_SERVICE,
   STORAGE_ENUM,
 } from "../constants";
@@ -31,6 +32,8 @@ class ServicesStore {
   private paymentApi: PaymentApi;
 
   #rawApiClient: TApiClient;
+
+  #usageAbortController: AbortController | null = null;
 
   private abortControllers: AbortController[] = [];
 
@@ -348,12 +351,17 @@ class ServicesStore {
   fetchServiceUsageMonthly = async ({
     from,
     to,
+    signal,
   }: {
     from?: DateTime;
     to?: DateTime;
+    signal?: AbortSignal;
   } = {}) => {
     const abortController = new AbortController();
     this.abortControllers.push(abortController);
+    signal?.addEventListener("abort", () => abortController.abort(), {
+      once: true,
+    });
 
     try {
       const { data } = await this.#rawApiClient.instance.get(
@@ -385,20 +393,32 @@ class ServicesStore {
   initUsageData = async (period: TUsagePeriodKey) => {
     const range = getUsageRange(period);
 
-    // The usage page overwrites the shared rows with a whole period. Only rows
-    // of the current month match what a service page requests for itself, so
-    // any other period invalidates them.
-    if (period !== "thisMonth") this.loadedServiceName = null;
+    this.loadedServiceName = null;
+
+    this.#usageAbortController?.abort();
+    const usageAbortController = new AbortController();
+    this.#usageAbortController = usageAbortController;
+    const { signal } = usageAbortController;
 
     await Promise.all([
       this.paymentStore.initWalletPayerAndBalance(false),
-      this.fetchServiceUsage(range),
-      this.fetchServiceUsageMonthly(range),
+      this.fetchServiceUsage({ ...range, signal, mergeByok: true }),
+      this.fetchServiceUsageMonthly({ ...range, signal }),
     ]);
   };
 
   get walletMonthToDateSpend(): number {
-    return this.serviceUsage.reduce((sum, item) => sum + item.totalAmount, 0);
+    return sumAmounts(this.serviceUsage.map((item) => item.totalAmount));
+  }
+
+  get walletMonthToDatePromoSpend(): number | null {
+    if (!this.serviceUsage.some((item) => item.sources)) return null;
+
+    return sumAmounts(
+      this.serviceUsage.map(
+        (item) => item.sources?.find((source) => source.isBonus)?.amount ?? 0,
+      ),
+    );
   }
 
   get backupUsage() {
@@ -474,6 +494,10 @@ class ServicesStore {
         requests.push(this.paymentStore.fetchServiceFeePercent(serviceName));
       }
 
+      if (serviceName === AI_TOOLS) {
+        requests.push(this.paymentStore.fetchServiceFeePercent(AI_TOOLS_BYOK));
+      }
+
       const monthStart = now().startOf("month");
       const monthEnd = now().endOf("month");
 
@@ -483,6 +507,7 @@ class ServicesStore {
             serviceName,
             from: monthStart,
             to: monthEnd,
+            mergeByok: serviceName === AI_TOOLS,
           }),
         );
       }
@@ -599,6 +624,7 @@ class ServicesStore {
         await fetchCardLinked();
       }
 
+      this.paymentStore.applyPromoCodeReturn();
       this.setIsInitServicesPage(true);
 
       if (!isRefresh) {

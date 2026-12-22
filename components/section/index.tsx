@@ -21,6 +21,7 @@ import SubSectionFooter from "./sub-components/SectionFooter";
 import SubSectionWarning from "./sub-components/SectionWarning";
 import SubSectionSubmenu from "./sub-components/SectionSubmenu";
 
+import { pickAriaProps } from "../../utils/aria-props";
 import { SectionProps } from "./Section.types";
 import {
   SECTION_BODY_NAME,
@@ -34,7 +35,7 @@ import {
   SECTION_SUBMENU_NAME,
   SECTION_BANNER_NAME,
 } from "./Section.constants";
-import { parseChildren } from "./Section.utils";
+import { getShownInfoPanelWidth, parseChildren } from "./Section.utils";
 
 export type { SectionProps };
 
@@ -71,15 +72,17 @@ SectionSubmenu.displayName = SECTION_SUBMENU_NAME;
 const Section = (props: SectionProps) => {
   const {
     onDrop,
-    uploadFiles,
     viewAs,
     withBodyScroll = true,
     children,
-    onOpenUploadPanel,
     isInfoPanelAvailable = true,
     settingsStudio = false,
     isInfoPanelScrollLocked,
     infoPanelWithoutScroll,
+    isInfoPanelResizable,
+    infoPanelWidth,
+    setInfoPanelWidth,
+    onShownInfoPanelWidthChange,
     currentDeviceType,
 
     isInfoPanelVisible,
@@ -118,8 +121,6 @@ const Section = (props: SectionProps) => {
     primaryOperationsCanceled,
     needErrorChecking,
 
-    withTabs,
-
     withoutFooter = false,
     onDragOverEmpty,
     onDragLeaveEmpty,
@@ -127,8 +128,8 @@ const Section = (props: SectionProps) => {
     clearDropPreviewLocation,
     dropTargetPreview,
     startDropPreview,
+    dropPreviewLabel,
     fullHeightBody,
-    asideInfoPanel,
 
     pluginOperations = [],
     pluginOperationsCompleted,
@@ -136,6 +137,7 @@ const Section = (props: SectionProps) => {
     pluginShowCancelButton,
     scrollableBanner,
     stickyTableHeader,
+    ref,
   } = props;
 
   const [sectionSize, setSectionSize] = React.useState<{
@@ -144,7 +146,47 @@ const Section = (props: SectionProps) => {
   }>({});
 
   const containerRef = React.useRef<null | HTMLDivElement>(null);
+  const setContainerRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      containerRef.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
   const timerRef = React.useRef<null | ReturnType<typeof setTimeout>>(null);
+
+  const [infoPanelShownWidth, setInfoPanelShownWidth] =
+    React.useState<number>();
+  const [chatPanelShownWidth, setChatPanelShownWidth] =
+    React.useState<number>();
+
+  const setProgressButtonOffset = React.useCallback((value?: number) => {
+    const style = containerRef.current?.style;
+    if (!style) return;
+
+    if (value)
+      style.setProperty("--operations-progress-info-panel-width", `${value}px`);
+    else style.removeProperty("--operations-progress-info-panel-width");
+  }, []);
+
+  const liveReportFrameRef = React.useRef(0);
+
+  React.useEffect(
+    () => () => cancelAnimationFrame(liveReportFrameRef.current),
+    [],
+  );
+
+  const onPanelLiveResize = React.useCallback(
+    (value: number) => {
+      setProgressButtonOffset(value);
+      cancelAnimationFrame(liveReportFrameRef.current);
+      liveReportFrameRef.current = requestAnimationFrame(() =>
+        onShownInfoPanelWidthChange?.(value),
+      );
+    },
+    [setProgressButtonOffset, onShownInfoPanelWidthChange],
+  );
 
   const [
     sectionHeaderContent,
@@ -224,19 +266,52 @@ const Section = (props: SectionProps) => {
     };
   }, [onResize]);
 
+  const tracksFileDrag = !!dropPreviewLabel && !!onDrop;
+  const [isFileDragOver, setIsFileDragOver] = React.useState(false);
+
+  const onBodyDragOver = React.useCallback(
+    (isDragActive: boolean) => {
+      if (tracksFileDrag) setIsFileDragOver(true);
+      onDragOverEmpty?.(isDragActive);
+    },
+    [tracksFileDrag, onDragOverEmpty],
+  );
+
+  const onBodyDragLeave = React.useCallback(
+    (e: React.DragEvent<HTMLElement>) => {
+      setIsFileDragOver(false);
+      onDragLeaveEmpty?.(e);
+    },
+    [onDragLeaveEmpty],
+  );
+
+  React.useEffect(() => {
+    if (!isFileDragOver) return;
+
+    const stop = () => setIsFileDragOver(false);
+
+    window.addEventListener("drop", stop, true);
+
+    return () => {
+      window.removeEventListener("drop", stop, true);
+    };
+  }, [isFileDragOver]);
+
   const providerValue = useMemo(
     () => ({
       sectionWidth: sectionSize.width,
       sectionHeight: sectionSize.height,
+      isFileDragOver,
     }),
-    [sectionSize.width, sectionSize.height],
+    [sectionSize.width, sectionSize.height, isFileDragOver],
   );
 
   const isShowOperationButton =
     secondaryActiveOperations?.length ||
     primaryOperationsArray?.length ||
     pluginOperations?.length ||
-    startDropPreview;
+    startDropPreview ||
+    tracksFileDrag;
 
   const isCompletedOperations = useMemo(() => {
     const hasMultipleOperations =
@@ -292,13 +367,43 @@ const Section = (props: SectionProps) => {
   const isInfoVisible =
     canDisplay && (isInfoPanelVisible || isChatPanelVisible);
 
+  const shownInfoPanelWidth = getShownInfoPanelWidth({
+    isDesktop: currentDeviceType === DeviceType.desktop,
+    isInfoPanelVisible:
+      isInfoPanelAvailable && !!canDisplay && !!isInfoPanelVisible,
+    infoPanelWidth:
+      infoPanelShownWidth ??
+      (isInfoPanelResizable ? infoPanelWidth : undefined),
+    isChatPanelVisible: isChatPanelAvailable && !!isChatPanelVisible,
+    isChatPanelFullscreen,
+    chatPanelWidth:
+      chatPanelShownWidth ??
+      (isChatPanelResizable ? chatPanelWidth : undefined),
+  });
+
+  React.useEffect(() => {
+    setProgressButtonOffset(shownInfoPanelWidth);
+  }, [shownInfoPanelWidth, setProgressButtonOffset]);
+
+  const hasPanels = isInfoPanelAvailable || isChatPanelAvailable;
+
+  React.useEffect(() => {
+    cancelAnimationFrame(liveReportFrameRef.current);
+    if (hasPanels) onShownInfoPanelWidthChange?.(shownInfoPanelWidth);
+  }, [hasPanels, shownInfoPanelWidth, onShownInfoPanelWidthChange]);
+
+  React.useEffect(
+    () => () => onShownInfoPanelWidthChange?.(0),
+    [onShownInfoPanelWidthChange],
+  );
+
   if (!isSectionAvailable) return null;
 
   return (
     <Provider value={providerValue}>
       <SectionContainer
         viewAs={viewAs}
-        ref={containerRef}
+        ref={setContainerRef}
         isSectionHeaderAvailable={isSectionHeaderAvailable}
         isInfoPanelVisible={isInfoPanelVisible}
         withBodyScroll={withBodyScroll}
@@ -307,6 +412,7 @@ const Section = (props: SectionProps) => {
         scrollableBanner={scrollableBanner}
         stickyTableHeader={stickyTableHeader}
         inert={inert}
+        aria={pickAriaProps(props)}
       >
         {currentDeviceType !== DeviceType.mobile ? (
           <div className="section-sticky-container">
@@ -333,9 +439,8 @@ const Section = (props: SectionProps) => {
         {isSectionBodyAvailable ? (
           <SubSectionBody
             onDrop={onDrop}
-            onDragOverEmpty={onDragOverEmpty}
-            onDragLeaveEmpty={onDragLeaveEmpty}
-            uploadFiles={uploadFiles}
+            onDragOverEmpty={onBodyDragOver}
+            onDragLeaveEmpty={onBodyDragLeave}
             withScroll={withBodyScroll}
             autoFocus={currentDeviceType === DeviceType.desktop}
             viewAs={viewAs}
@@ -372,10 +477,7 @@ const Section = (props: SectionProps) => {
             ) : null}
             {isSectionFilterAvailable &&
             currentDeviceType !== DeviceType.desktop ? (
-              <SubSectionFilter
-                withTabs={withTabs}
-                className="section-body_filter"
-              >
+              <SubSectionFilter className="section-body_filter">
                 {sectionFilterContent}
               </SubSectionFilter>
             ) : null}
@@ -407,12 +509,14 @@ const Section = (props: SectionProps) => {
             needErrorChecking={needErrorChecking}
             panelOperations={primaryOperationsArray}
             cancelUpload={cancelUpload}
-            onOpenPanel={onOpenUploadPanel}
             mainButtonVisible={mainButtonVisible}
             showCancelButton={showCancelButton}
             isInfoPanelVisible={isInfoVisible}
-            dropTargetFolderName={dropTargetPreview}
-            isDragging={dragging}
+            dropTargetFolderName={
+              dropTargetPreview ??
+              (isFileDragOver ? dropPreviewLabel : undefined)
+            }
+            isDragging={dragging || isFileDragOver}
           />
         ) : null}
       </SectionContainer>
@@ -426,8 +530,12 @@ const Section = (props: SectionProps) => {
           anotherDialogOpen={anotherDialogOpen}
           viewAs={viewAs}
           currentDeviceType={currentDeviceType}
-          asideInfoPanel={asideInfoPanel}
           withoutBodyScroll={infoPanelWithoutScroll}
+          isResizable={isInfoPanelResizable}
+          width={infoPanelWidth}
+          onResize={setInfoPanelWidth}
+          onLiveResize={onPanelLiveResize}
+          onShownWidthChange={setInfoPanelShownWidth}
         >
           <SubInfoPanelHeader>{infoPanelHeaderContent}</SubInfoPanelHeader>
           <SubInfoPanelBody
@@ -448,6 +556,8 @@ const Section = (props: SectionProps) => {
           isResizable={isChatPanelResizable}
           width={chatPanelWidth}
           onResize={setChatPanelWidth}
+          onLiveResize={onPanelLiveResize}
+          onShownWidthChange={setChatPanelShownWidth}
           isFullscreen={isChatPanelFullscreen}
           onRequestFullscreen={setChatPanelFullscreen}
           onExitFullscreen={unsetChatPanelFullscreen}

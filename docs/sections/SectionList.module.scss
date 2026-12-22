@@ -13,6 +13,9 @@
   --section-story-pill-bg: #{$gray-light};
   --section-story-pill-text: var(--text-secondary, #{$gray-text});
   --section-story-muted: var(--text-secondary, #{$gray-text});
+  // The line under a row's name and a file's extension, in the client's
+  // `filesSection.rowView.sideColor`.
+  --section-story-row-side: #{$gray};
 
   position: relative;
   display: flex;
@@ -32,7 +35,59 @@
     --section-story-pill-bg: #{$gray-dark-mid};
     --section-story-pill-text: var(--text-secondary, #{$dark-gray-dark});
     --section-story-muted: var(--text-secondary, #{$dark-gray-dark});
+    --section-story-row-side: #{$gray-dark};
   }
+}
+
+// The client's FilesRow: 56px high, the icon 12px from the name.
+.row {
+  height: 56px;
+
+  :global(.styled-element) {
+    height: 32px;
+    margin-inline-end: 12px;
+  }
+}
+
+.extension {
+  color: var(--section-story-row-side);
+}
+
+// The table fills the body. Its header sticks below what the section pins;
+// the rows' strips reach into the scroll body's 20px start gutter.
+.table {
+  --data-table-bleed-start: 20px;
+
+  width: 100%;
+}
+
+// The client's name cell: the 32px icon, 12px, then the name.
+.nameCell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding-inline-end: 8px;
+}
+
+.sideCell {
+  min-width: 0;
+  padding-inline-end: 8px;
+}
+
+.nameIcon {
+  display: flex;
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.tiles {
+  padding-block-start: 4px;
+}
+
+.tileHeading {
+  margin-block: 16px 12px;
 }
 
 // Title, then where the rows come from, then the one action on the right.

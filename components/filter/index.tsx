@@ -26,6 +26,8 @@ import SortButton from "./sub-components/SortButton";
 import { isDesktop, isMobile } from "../../utils";
 import useSearch from "./hooks/useSearch";
 import { useCommonTranslation } from "../../utils/i18n";
+import { activateOnButtonKey } from "../../utils/keyboard-activation";
+import { groupRoleWhenNamed, pickAriaProps } from "../../utils/aria-props";
 import styles from "./Filter.module.scss";
 import { FilterProps, TItem, TRoomGroup } from "./Filter.types";
 import {
@@ -100,6 +102,7 @@ const FilterInput = React.memo(
     initSelectedFilterData,
 
     renderSelector,
+    renderCustomItem,
     setEditRoomGroupsDialogVisible,
     getAllRoomGroups,
     roomGroups,
@@ -113,6 +116,8 @@ const FilterInput = React.memo(
     showMainButton,
     mainButtonProps,
     mainButtonIcon,
+    hideSearch,
+    ...rest
   }: FilterProps) => {
     const t = useCommonTranslation();
 
@@ -128,6 +133,7 @@ const FilterInput = React.memo(
       showMainButton,
       mainButtonProps,
       mainButtonIcon,
+      hideSearch,
     });
 
     const [viewSettings, setViewSettings] = React.useState<
@@ -210,7 +216,7 @@ const FilterInput = React.memo(
       ) => {
         const newItems = selectedItems
           .map((item) => ({ ...item }))
-          .filter((item) => item.key !== key);
+          .filter((item) => !(item.key === key && item.group === group));
 
         setSelectedItems(newItems);
 
@@ -236,6 +242,10 @@ const FilterInput = React.memo(
     const onCreateGroup = () => {
       setEditRoomGroupsDialogVisible?.(true);
     };
+
+    const groupManagementLabel = isFormsSection
+      ? t("ManageGroupSpaces")
+      : t("ManageGroupRooms");
 
     const showSortButton = !isIndexing && !isFlowsPage && !isRecentFolder;
 
@@ -593,6 +603,8 @@ const FilterInput = React.memo(
 
     return (
       <div
+        {...pickAriaProps(rest)}
+        role={groupRoleWhenNamed(rest)}
         className={classNames(styles.filterInput, {
           [styles.tileView]: viewAs === "tile",
         })}
@@ -618,6 +630,7 @@ const FilterInput = React.memo(
               userId={userId}
               disableThirdParty={disableThirdParty}
               renderSelector={renderSelector}
+              renderCustomItem={renderCustomItem}
             />
           ) : null}
 
@@ -762,7 +775,6 @@ const FilterInput = React.memo(
                           isDefaultMode={false}
                           advancedOptionsCount={overflowGroups.length}
                           onSelect={() => {}}
-                          withBlur={false}
                           withBackdrop={!isMobileView}
                           onBackdropClick={toggleOverflow}
                           type="onlyIcon"
@@ -793,7 +805,9 @@ const FilterInput = React.memo(
               )}
 
               {/* Hidden measurement container */}
-              <div className={styles.groupTagsMeasure} aria-hidden>
+              {/* Inert: the copies here are clickable chips, which must not
+                  join the Tab order. */}
+              <div className={styles.groupTagsMeasure} aria-hidden inert>
                 <SelectedItem
                   propKey="m-all"
                   label={isFormsSection ? t("AllSpaces") : t("AllRooms")}
@@ -829,12 +843,14 @@ const FilterInput = React.memo(
                 <TooltipContainer
                   as="div"
                   className={styles.groupManagementButton}
-                  title={
-                    isFormsSection
-                      ? t("ManageGroupSpaces")
-                      : t("ManageGroupRooms")
-                  }
+                  title={groupManagementLabel}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={groupManagementLabel}
                   onClick={onCreateGroup}
+                  onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) =>
+                    activateOnButtonKey(e, onCreateGroup)
+                  }
                 >
                   <IconButton
                     size={16}

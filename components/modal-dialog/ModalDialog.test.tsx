@@ -1,4 +1,5 @@
 import React from "react";
+import { flushSync } from "react-dom";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { screen, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -40,6 +41,24 @@ describe("ModalDialog", () => {
     expect(screen.getByText("Modal Footer")).toBeInTheDocument();
   });
 
+  it("renders where ResizeObserver does not exist", () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+
+    try {
+      render(
+        <ModalDialog {...defaultProps}>
+          <ModalDialog.Header>Modal Header</ModalDialog.Header>
+          <ModalDialog.Body>Modal Body Content</ModalDialog.Body>
+          <ModalDialog.Footer>Modal Footer</ModalDialog.Footer>
+        </ModalDialog>,
+      );
+
+      expect(screen.getByText("Modal Footer")).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("calls onClose when close button is clicked", async () => {
     render(
       <ModalDialog {...defaultProps}>
@@ -48,7 +67,7 @@ describe("ModalDialog", () => {
       </ModalDialog>,
     );
 
-    const closeButton = screen.getByLabelText("close");
+    const closeButton = screen.getByLabelText("Close");
     await userEvent.click(closeButton);
 
     expect(mockOnClose).toHaveBeenCalledTimes(1);
@@ -62,7 +81,7 @@ describe("ModalDialog", () => {
       </ModalDialog>,
     );
 
-    const closeButton = screen.queryByLabelText("close");
+    const closeButton = screen.queryByLabelText("Close");
     expect(closeButton).not.toBeInTheDocument();
   });
 
@@ -160,6 +179,123 @@ describe("ModalDialog", () => {
       await userEvent.keyboard("{Escape}");
 
       expect(mockOnClose).not.toHaveBeenCalled();
+    });
+
+    it("closes only the last opened dialog on Escape", async () => {
+      const onCloseFirst = vi.fn();
+      const onCloseSecond = vi.fn();
+
+      const renderDialogs = (firstVisible: boolean, secondVisible: boolean) => (
+        <>
+          <ModalDialog visible={firstVisible} onClose={onCloseFirst}>
+            <ModalDialog.Body>First</ModalDialog.Body>
+          </ModalDialog>
+          <ModalDialog visible={secondVisible} onClose={onCloseSecond}>
+            <ModalDialog.Body>Second</ModalDialog.Body>
+          </ModalDialog>
+        </>
+      );
+
+      const { rerender } = render(renderDialogs(true, true));
+
+      await userEvent.keyboard("{Escape}");
+
+      expect(onCloseSecond).toHaveBeenCalledTimes(1);
+      expect(onCloseFirst).not.toHaveBeenCalled();
+
+      rerender(renderDialogs(true, false));
+      await userEvent.keyboard("{Escape}");
+
+      expect(onCloseFirst).toHaveBeenCalledTimes(1);
+      expect(onCloseSecond).toHaveBeenCalledTimes(1);
+    });
+
+    it("treats a mounted dialog opened later as the top one", async () => {
+      const onCloseFirst = vi.fn();
+      const onCloseSecond = vi.fn();
+
+      const renderDialogs = (firstVisible: boolean) => (
+        <>
+          <ModalDialog visible={firstVisible} onClose={onCloseFirst}>
+            <ModalDialog.Body>First</ModalDialog.Body>
+          </ModalDialog>
+          <ModalDialog visible onClose={onCloseSecond}>
+            <ModalDialog.Body>Second</ModalDialog.Body>
+          </ModalDialog>
+        </>
+      );
+
+      const { rerender } = render(renderDialogs(false));
+      rerender(renderDialogs(true));
+
+      await userEvent.keyboard("{Escape}");
+
+      expect(onCloseFirst).toHaveBeenCalledTimes(1);
+      expect(onCloseSecond).not.toHaveBeenCalled();
+    });
+
+    it("closes only the top dialog when the one under it re-subscribed after it", async () => {
+      const onCloseFirst = vi.fn();
+      const onCloseSecond = vi.fn();
+
+      const First = ({ revision }: { revision: number }) => (
+        <ModalDialog visible onClose={() => onCloseFirst(revision)}>
+          <ModalDialog.Body>First</ModalDialog.Body>
+        </ModalDialog>
+      );
+
+      const Second = React.memo(() => {
+        const [visible, setVisible] = React.useState(true);
+        const close = React.useCallback(() => {
+          onCloseSecond();
+          flushSync(() => setVisible(false));
+        }, []);
+
+        return (
+          <ModalDialog visible={visible} onClose={close}>
+            <ModalDialog.Body>Second</ModalDialog.Body>
+          </ModalDialog>
+        );
+      });
+
+      const { rerender } = render(
+        <>
+          <First revision={0} />
+          <Second />
+        </>,
+      );
+      rerender(
+        <>
+          <First revision={1} />
+          <Second />
+        </>,
+      );
+
+      await userEvent.keyboard("{Escape}");
+
+      expect(onCloseSecond).toHaveBeenCalledTimes(1);
+      expect(onCloseFirst).not.toHaveBeenCalled();
+    });
+
+    it("calls onBackClick only on the last opened dialog", async () => {
+      const onBackFirst = vi.fn();
+      const onBackSecond = vi.fn();
+
+      render(
+        <>
+          <ModalDialog visible onClose={vi.fn()} onBackClick={onBackFirst}>
+            <ModalDialog.Body>First</ModalDialog.Body>
+          </ModalDialog>
+          <ModalDialog visible onClose={vi.fn()} onBackClick={onBackSecond}>
+            <ModalDialog.Body>Second</ModalDialog.Body>
+          </ModalDialog>
+        </>,
+      );
+
+      await userEvent.keyboard("{Backspace}");
+
+      expect(onBackSecond).toHaveBeenCalledTimes(1);
+      expect(onBackFirst).not.toHaveBeenCalled();
     });
 
     it("does not call onClose on Escape when visible is false", async () => {
@@ -377,6 +513,146 @@ describe("ModalDialog", () => {
       expect(dialog).toHaveAttribute("aria-modal", "true");
     });
 
+    // Closed, the dialog stays mounted; it used to stay a `role="dialog"`
+    // with `aria-modal="true"` as well, telling a screen reader that the
+    // whole page behind an invisible dialog was out of bounds.
+    it("takes a closed dialog out of the accessibility tree and the Tab order", () => {
+      const { rerender } = render(
+        <ModalDialog {...defaultProps} visible={false} aria-label="Delete room">
+          <ModalDialog.Body>
+            <button type="button">Inside</button>
+          </ModalDialog.Body>
+        </ModalDialog>,
+      );
+
+      expect(screen.queryByRole("dialog")).toBeNull();
+      const outer = screen.getByTestId("modal");
+      expect(outer).toHaveAttribute("aria-hidden", "true");
+      expect(outer).toHaveAttribute("inert");
+      expect(screen.getByTestId("modal-dialog")).not.toHaveAttribute(
+        "aria-modal",
+      );
+
+      rerender(
+        <ModalDialog {...defaultProps} visible aria-label="Delete room">
+          <ModalDialog.Body>
+            <button type="button">Inside</button>
+          </ModalDialog.Body>
+        </ModalDialog>,
+      );
+
+      expect(screen.getByRole("dialog")).toHaveAttribute("aria-modal", "true");
+      expect(outer).not.toHaveAttribute("aria-hidden");
+      expect(outer).not.toHaveAttribute("inert");
+    });
+
+    // Opened from the keyboard, the dialog used to leave the focus on the
+    // trigger behind it, so Tab walked the page before reaching the dialog.
+    it("takes the focus when it opens and hands it back when it closes", () => {
+      const Harness = ({ visible }: { visible: boolean }) => (
+        <>
+          <button type="button">Trigger</button>
+          <ModalDialog {...defaultProps} visible={visible} aria-label="Room">
+            <ModalDialog.Body>
+              <button type="button">Inside</button>
+            </ModalDialog.Body>
+          </ModalDialog>
+        </>
+      );
+      const { rerender } = render(<Harness visible={false} />);
+      const trigger = screen.getByRole("button", { name: "Trigger" });
+      trigger.focus();
+
+      rerender(<Harness visible />);
+      expect(screen.getByRole("dialog")).toHaveFocus();
+
+      rerender(<Harness visible={false} />);
+      expect(trigger).toHaveFocus();
+    });
+
+    // A dialog mounted only while it is open, with a field that takes the
+    // focus as it mounts (the passphrase dialogs of the client): the field had
+    // the focus before the dialog's own effect ran, which used to pass for
+    // "nothing to hand back".
+    it("hands the focus back after a field inside took it on open", () => {
+      const Harness = ({ visible }: { visible: boolean }) => (
+        <>
+          <button type="button">Trigger</button>
+          {visible ? (
+            <ModalDialog {...defaultProps} visible aria-label="Room">
+              <ModalDialog.Body>
+                <input autoFocus aria-label="Name" />
+              </ModalDialog.Body>
+            </ModalDialog>
+          ) : null}
+        </>
+      );
+      const { rerender } = render(<Harness visible={false} />);
+      const trigger = screen.getByRole("button", { name: "Trigger" });
+      trigger.focus();
+
+      rerender(<Harness visible />);
+      expect(screen.getByLabelText("Name")).toHaveFocus();
+
+      rerender(<Harness visible={false} />);
+      expect(trigger).toHaveFocus();
+    });
+
+    // `hideContent` swaps the content node while the dialog is open (a nested
+    // picker in CreateRoomDialog); closing afterwards must still find the
+    // focus inside the dialog and hand it back.
+    it("hands the focus back after hideContent recreated the content", () => {
+      const Harness = ({
+        visible,
+        hideContent = false,
+      }: {
+        visible: boolean;
+        hideContent?: boolean;
+      }) => (
+        <>
+          <button type="button">Trigger</button>
+          <ModalDialog
+            {...defaultProps}
+            visible={visible}
+            hideContent={hideContent}
+            aria-label="Room"
+          >
+            <ModalDialog.Body>
+              <input aria-label="Name" />
+            </ModalDialog.Body>
+          </ModalDialog>
+        </>
+      );
+      const { rerender } = render(<Harness visible={false} />);
+      const trigger = screen.getByRole("button", { name: "Trigger" });
+      trigger.focus();
+
+      rerender(<Harness visible />);
+      rerender(<Harness visible hideContent />);
+      rerender(<Harness visible />);
+      screen.getByLabelText("Name").focus();
+
+      rerender(<Harness visible={false} />);
+      expect(trigger).toHaveFocus();
+    });
+
+    it("leaves the focus on a field the dialog's content focused itself", () => {
+      const AutoFocused = () => {
+        const ref = React.useRef<HTMLInputElement>(null);
+        React.useEffect(() => ref.current?.focus(), []);
+        return <input ref={ref} aria-label="Name" />;
+      };
+      render(
+        <ModalDialog {...defaultProps}>
+          <ModalDialog.Body>
+            <AutoFocused />
+          </ModalDialog.Body>
+        </ModalDialog>,
+      );
+
+      expect(screen.getByLabelText("Name")).toHaveFocus();
+    });
+
     it("hides content when hideContent is true", () => {
       render(
         <ModalDialog {...defaultProps} hideContent>
@@ -397,7 +673,7 @@ describe("ModalDialog", () => {
         </ModalDialog>,
       );
 
-      const closeButton = screen.queryByLabelText("close");
+      const closeButton = screen.queryByLabelText("Close");
       expect(closeButton).not.toBeInTheDocument();
     });
 
@@ -411,6 +687,39 @@ describe("ModalDialog", () => {
       await userEvent.keyboard("{Escape}");
 
       expect(mockOnClose).not.toHaveBeenCalled();
+    });
+
+    it("calls onBackClick on Backspace when embedded is true", async () => {
+      const mockOnBackClick = vi.fn();
+      render(
+        <ModalDialog {...defaultProps} embedded onBackClick={mockOnBackClick}>
+          <ModalDialog.Body>Modal Body Content</ModalDialog.Body>
+        </ModalDialog>,
+      );
+
+      await userEvent.keyboard("{backspace}");
+
+      expect(mockOnBackClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves Backspace to a modal dialog open over the embedded one", async () => {
+      const onBackEmbedded = vi.fn();
+      const onBackModal = vi.fn();
+      render(
+        <>
+          <ModalDialog visible embedded onBackClick={onBackEmbedded}>
+            <ModalDialog.Body>Embedded</ModalDialog.Body>
+          </ModalDialog>
+          <ModalDialog visible onClose={vi.fn()} onBackClick={onBackModal}>
+            <ModalDialog.Body>Modal</ModalDialog.Body>
+          </ModalDialog>
+        </>,
+      );
+
+      await userEvent.keyboard("{backspace}");
+
+      expect(onBackModal).toHaveBeenCalledTimes(1);
+      expect(onBackEmbedded).not.toHaveBeenCalled();
     });
   });
 
@@ -649,6 +958,140 @@ describe("ModalDialog", () => {
       const footer = modal.querySelector(".footer");
       expect(header).not.toBeInTheDocument();
       expect(footer).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Body overflow", () => {
+    const stubRects = (contentBottom: number, footerBottom: number) =>
+      vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function (this: HTMLElement) {
+          const bottom = this.classList.contains("modal-footer")
+            ? footerBottom
+            : this.id === "modal-dialog"
+              ? contentBottom
+              : 0;
+          return {
+            top: 0,
+            left: 0,
+            right: 400,
+            bottom,
+            width: 400,
+            height: bottom,
+            x: 0,
+            y: 0,
+            toJSON: () => ({}),
+          };
+        });
+
+    it("makes an overflowing body focusable so the keyboard can scroll it", () => {
+      const spy = stubRects(280, 420);
+
+      try {
+        render(
+          <ModalDialog {...defaultProps}>
+            <ModalDialog.Header>Header</ModalDialog.Header>
+            <ModalDialog.Body>Long content</ModalDialog.Body>
+            <ModalDialog.Footer>Footer</ModalDialog.Footer>
+          </ModalDialog>,
+        );
+
+        const content = screen.getByTestId("modal-dialog");
+        const body = content.querySelector(".modal-body");
+        expect(content).toHaveClass("overflowing");
+        expect(body).toHaveAttribute("tabindex", "0");
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("does not mark a fitting modal as overflowing or focusable", () => {
+      const spy = stubRects(280, 280);
+
+      try {
+        render(
+          <ModalDialog {...defaultProps}>
+            <ModalDialog.Header>Header</ModalDialog.Header>
+            <ModalDialog.Body>Short content</ModalDialog.Body>
+            <ModalDialog.Footer>Footer</ModalDialog.Footer>
+          </ModalDialog>,
+        );
+
+        const content = screen.getByTestId("modal-dialog");
+        const body = content.querySelector(".modal-body");
+        expect(content).not.toHaveClass("overflowing");
+        expect(body).not.toHaveAttribute("tabindex");
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("preserves body scrollTop when a DOM mutation re-measures an overflowing modal", async () => {
+      const spy = stubRects(280, 420);
+
+      try {
+        const { rerender } = render(
+          <ModalDialog {...defaultProps}>
+            <ModalDialog.Header>Header</ModalDialog.Header>
+            <ModalDialog.Body>
+              <div>Initial</div>
+            </ModalDialog.Body>
+            <ModalDialog.Footer>Footer</ModalDialog.Footer>
+          </ModalDialog>,
+        );
+
+        const content = screen.getByTestId("modal-dialog");
+        const body = content.querySelector(".modal-body") as HTMLElement;
+        expect(content).toHaveClass("overflowing");
+
+        // Simulate browser resetting scrollTop to 0 whenever the overflowing
+        // class is removed before layout is read.
+        const origRemove = content.classList.remove.bind(content.classList);
+        vi.spyOn(content.classList, "remove").mockImplementation(
+          (...tokens) => {
+            origRemove(...tokens);
+            if (tokens.includes("overflowing")) body.scrollTop = 0;
+          },
+        );
+
+        body.scrollTop = 180;
+        rerender(
+          <ModalDialog {...defaultProps}>
+            <ModalDialog.Header>Header</ModalDialog.Header>
+            <ModalDialog.Body>
+              <div>Initial</div>
+              <div>Added</div>
+            </ModalDialog.Body>
+            <ModalDialog.Footer>Footer</ModalDialog.Footer>
+          </ModalDialog>,
+        );
+
+        await Promise.resolve();
+        expect(body.scrollTop).toBe(180);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("skips overflow detection when withBodyScrollForcibly is enabled", () => {
+      const spy = stubRects(280, 420);
+
+      try {
+        render(
+          <ModalDialog {...defaultProps} withBodyScrollForcibly>
+            <ModalDialog.Header>Header</ModalDialog.Header>
+            <ModalDialog.Body>Long content</ModalDialog.Body>
+            <ModalDialog.Footer>Footer</ModalDialog.Footer>
+          </ModalDialog>,
+        );
+
+        const content = screen.getByTestId("modal-dialog");
+        const body = content.querySelector(".modal-body");
+        expect(content).not.toHaveClass("overflowing");
+        expect(body).not.toHaveAttribute("tabindex");
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 });

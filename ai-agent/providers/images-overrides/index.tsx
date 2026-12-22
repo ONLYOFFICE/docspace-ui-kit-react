@@ -20,6 +20,11 @@ import DropdownIcon from "../../../assets/triangle.down.react.svg";
 import ArrowDownIcon from "../../../assets/icons/16/output-tokens.svg";
 import CodeIcon from "../../../assets/icons/16/code.react.svg";
 import RoomsIcon from "../../../assets/icons/16/catalog.rooms.react.svg";
+import FolderIcon from "../../../assets/icons/16/catalog.folder.react.svg";
+import SkillSetsIcon from "../../../assets/icons/16/catalog.skill-sets.react.svg";
+import KnowledgeBasesIcon from "../../../assets/icons/16/catalog.knowledge-bases.react.svg";
+import WebSearchIcon from "../../../assets/icons/16/web-search.react.svg";
+import DataSourcesIcon from "../../../assets/icons/16/data-sources.react.svg";
 import EyeIcon from "../../../assets/eye.react.svg";
 import EyeOffIcon from "../../../assets/eye.off.react.svg";
 
@@ -85,6 +90,23 @@ export const imageOverrides: ImageOverrides = {
   // draws it as a room) and the room rows inside it: the rooms glyph of the
   // DocSpace catalog.
   "btn-room": makeIcon(RoomsIcon),
+  // No "documents": it is the file-format image of every text document (the
+  // chip of an attached file draws it), not a knowledge base's - those rows
+  // use "source-knowledge".
+  // The connected context folder chip: the folder glyph of the catalog.
+  folder: makeIcon(FolderIcon),
+  // The sources of the composer's "+" menu and of the source chips. The
+  // widget's own glyphs are line icons (stroke and fill="none" on the root
+  // <svg>, nothing on the paths); its menu rows paint every path without its
+  // own paint with `fill`, which fills those outlines in. Skill sets,
+  // knowledge bases and the context folder take the glyphs of the DocSpace
+  // catalog; web search and data sources have no DocSpace glyph, so they get
+  // the widget's shapes with the stroke on each path, which recolors cleanly.
+  "source-skills": makeIcon(SkillSetsIcon),
+  "source-knowledge": makeIcon(KnowledgeBasesIcon),
+  "source-context": makeIcon(FolderIcon),
+  "source-web-search": makeIcon(WebSearchIcon),
+  "source-data": makeIcon(DataSourcesIcon),
   eye: makeIcon(EyeIcon),
   "eye.closed": makeIcon(EyeOffIcon),
 };

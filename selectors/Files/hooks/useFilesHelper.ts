@@ -1,7 +1,6 @@
 import React, { use } from "react";
 import {
   FolderType,
-  RoomType,
   type FolderDto,
   type FileDto,
   type FolderContentDto,
@@ -24,6 +23,8 @@ import {
   PAGE_COUNT,
   FORMS_ROOT_FOLDER_TYPE,
   FORMS_SECTION_ID,
+  PRIVATE_ROOMS_ROOT_FOLDER_TYPE,
+  PRIVATE_SECTION_ID,
 } from "../../utils/constants";
 import type { UseFilesHelpersProps } from "../FilesSelector.types";
 import {
@@ -34,7 +35,11 @@ import {
   buildScopedFolderUrl,
 } from "../../utils";
 
-import { getFilterParams } from "../FilesSelector.utils";
+import {
+  getFilterParams,
+  isCreateBlockedPath,
+  toSelectorFile,
+} from "../FilesSelector.utils";
 
 const useFilesHelper = ({
   setHasNextPage,
@@ -86,6 +91,8 @@ const useFilesHelper = ({
   withFavoritesTreeFolder,
   activeSpecialScope,
   formsSection,
+  withPrivateTreeFolder,
+  onFilesLoaded,
 }: UseFilesHelpersProps) => {
   const t = useCommonTranslation();
   const {
@@ -113,9 +120,17 @@ const useFilesHelper = ({
   const specialItemsCountRef = React.useRef(0);
   const disabledItemsRef = React.useRef(disabledItems);
   const formsSectionRef = React.useRef(formsSection);
+  const withPrivateTreeFolderRef = React.useRef(withPrivateTreeFolder);
   const privateRoomCacheRef = React.useRef<Map<number | string, boolean>>(
     new Map(),
   );
+  // Read through a ref so a new callback does not rebuild getFileList, whose
+  // identity the selector watches to reload the folder.
+  const onFilesLoadedRef = React.useRef(onFilesLoaded);
+
+  React.useEffect(() => {
+    onFilesLoadedRef.current = onFilesLoaded;
+  }, [onFilesLoaded]);
 
   React.useEffect(() => {
     disabledItemsRef.current = disabledItems;
@@ -124,6 +139,10 @@ const useFilesHelper = ({
   React.useEffect(() => {
     formsSectionRef.current = formsSection;
   }, [formsSection]);
+
+  React.useEffect(() => {
+    withPrivateTreeFolderRef.current = withPrivateTreeFolder;
+  }, [withPrivateTreeFolder]);
 
   React.useEffect(() => {
     firstLoadRef.current = isFullLoadActive;
@@ -346,10 +365,6 @@ const useFilesHelper = ({
                 isRoom:
                   roomsFolderId === id ||
                   (index === 0 && typeof nextItem?.roomType !== "undefined"),
-                isAgent:
-                  index === 0 &&
-                  typeof nextItem?.roomType !== "undefined" &&
-                  nextItem.roomType === RoomType.AiRoom,
                 roomType,
                 rootFolderType: current!.rootFolderType,
               };
@@ -382,6 +397,29 @@ const useFilesHelper = ({
             });
           }
 
+          // A private room sits under the rooms root on the server, but the
+          // Rooms listing never returns it. Where the host lists the Private
+          // section, the room's path starts there, so going one level up
+          // lands on the list the room is in.
+          if (
+            withPrivateTreeFolderRef.current &&
+            isInsidePrivateRoom &&
+            roomPart &&
+            !isThirdParty
+          ) {
+            const roomIndex = breadCrumbs.findIndex(
+              (bc) => bc.id === roomPart.id,
+            );
+            if (roomIndex > 0 && breadCrumbs[roomIndex - 1].isRoom) {
+              breadCrumbs[roomIndex - 1] = {
+                label: t("Private"),
+                id: PRIVATE_SECTION_ID,
+                isRoom: true,
+                rootFolderType: PRIVATE_ROOMS_ROOT_FOLDER_TYPE as FolderType,
+              };
+            }
+          }
+
           onSetBaseFolderPath?.(isErrorPath ? [] : breadCrumbs);
 
           setBreadCrumbs(breadCrumbs);
@@ -391,7 +429,13 @@ const useFilesHelper = ({
         if (firstLoadRef.current || startIndex === 0) {
           const { security } = current!;
 
-          if (withCreate && security?.Create) {
+          // Decided from this response's path rather than the selector state,
+          // which catches up a render later: the row would flash in, and
+          // rebuilding getFileList would load the folder a second time.
+          const withCreateItem =
+            withCreate && security?.Create && !isCreateBlockedPath(pathParts);
+
+          if (withCreateItem) {
             setTotal(total + 1);
             itemList.unshift({
               isCreateNewItem: true,
@@ -448,7 +492,7 @@ const useFilesHelper = ({
             if (specialItems.length) {
               itemList.unshift(...specialItems);
               specialItemsCountRef.current = specialItems.length;
-              const base = withCreate && security?.Create ? total + 1 : total;
+              const base = withCreateItem ? total + 1 : total;
               setTotal(base + specialItems.length);
             }
           }
@@ -460,6 +504,14 @@ const useFilesHelper = ({
             return [...itemList];
           });
         }
+        onFilesLoadedRef.current?.(
+          ((files ?? []) as FileDto[]).map(toSelectorFile),
+          {
+            folderId: current!.id!,
+            roomId: roomPart?.id,
+            isInsidePrivateRoom,
+          },
+        );
         setIsRoot(false);
         setIsInit(false);
         setIsNextPageLoading(false);
@@ -479,6 +531,10 @@ const useFilesHelper = ({
             await setSettings(rootThirdPartyId, true);
           } catch (fallbackError) {
             toastr.error(fallbackError as TData);
+            // A fallback that loaded ends the page load itself; one that
+            // failed would leave it on, and the Selector asks for no further
+            // page while it is.
+            if (isLatest()) setIsNextPageLoading(false);
           } finally {
             requestRunning.current = false;
             finishFullLoad();
@@ -504,7 +560,10 @@ const useFilesHelper = ({
 
         requestRunning.current = false;
 
-        getRootData?.();
+        // getRootData ends the page load itself; without it nothing would,
+        // and the Selector asks for no further page while it is on.
+        if (getRootData) getRootData();
+        else setIsNextPageLoading(false);
         if (selectedItemId) setSelectedItemId("");
 
         if (onSetBaseFolderPath) {

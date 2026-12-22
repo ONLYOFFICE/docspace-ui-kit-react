@@ -1,6 +1,5 @@
 import React from "react";
 
-import { isTablet } from "../../../utils";
 import { Button, ButtonSize } from "../../button";
 
 import styles from "../Navigation.module.scss";
@@ -59,6 +58,7 @@ const ControlButtons = ({
   isPlusButtonVisible,
   contextMenuHeader,
   analyzeResponsesButton,
+  beforeContextButton,
 
   // AI chat button props
   toggleChatPanel,
@@ -70,7 +70,8 @@ const ControlButtons = ({
     toggleDropBox?.();
   };
 
-  const isTabletView = isTablet();
+  // The tablet layout, from currentDeviceType like the rest of the header.
+  const isTabletView = !!isMobile && !isMobileOnly;
   const contextOptionsFolder = getContextOptionsFolder();
   const containVisible = contextOptionsFolder.some((item) => !item.disabled);
 
@@ -131,6 +132,7 @@ const ControlButtons = ({
         getData={getContextOptionsFolder}
         withMenu={withMenu}
         title={title}
+        ariaLabel={titles?.contextMenu}
         isTrashFolder={isTrashFolder}
         isMobile={isMobile || false}
         isMobileOnly={isMobileOnly || false}
@@ -185,6 +187,22 @@ const ControlButtons = ({
     );
   };
 
+  // The host's controls before the context button (an agent's chat toolbar)
+  // make one group with that button and the navigation button, in reading
+  // order, right after the title. Below the desktop breakpoint the row is
+  // `row-reverse` (see the comment below), so the group is its last child
+  // there, and it stays in order inside because it is a row of its own.
+  const leadingControls = beforeContextButton ? (
+    <div
+      className={styles.leadingControls}
+      data-testid="navigation-leading-controls"
+    >
+      {beforeContextButton}
+      {renderContextButton((isContextButtonVisible && !isPublicRoom) ?? false)}
+      {renderNavigationButton()}
+    </div>
+  ) : null;
+
   return (
     <div
       id="control-buttons-container"
@@ -199,14 +217,20 @@ const ControlButtons = ({
           buttons that reserve width while rendering nothing visible. */}
       {renderAiChatButton()}
       {isPlusButtonVisible ? renderPlusButton() : null}
-      {renderContextButton((isContextButtonVisible && !isPublicRoom) ?? false)}
+      {leadingControls && isDesktop ? leadingControls : null}
+      {!leadingControls
+        ? renderContextButton(
+            (isContextButtonVisible && !isPublicRoom) ?? false,
+          )
+        : null}
       {renderToggleInfoPanel()}
       {renderContextButton((isPublicRoom && containVisible) ?? false)}
       {renderWarning()}
-      {!isTabletView ? renderNavigationButton() : null}
+      {!leadingControls && !isTabletView ? renderNavigationButton() : null}
       {renderTariffBar()}
       {analyzeResponsesButton ?? null}
-      {isTabletView ? renderNavigationButton() : null}
+      {!leadingControls && isTabletView ? renderNavigationButton() : null}
+      {leadingControls && !isDesktop ? leadingControls : null}
     </div>
   );
 };

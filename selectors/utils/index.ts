@@ -3,6 +3,8 @@ import type { FileDto, FolderDto } from "@onlyoffice/docspace-api-sdk";
 import type { TFileEntrySecurity } from "../../types";
 import { FolderType, RoomType } from "@onlyoffice/docspace-api-sdk";
 
+import type { TFolderTypeValue } from "../../types";
+
 import CatalogFavoritesSvg from "../../assets/icons/16/catalog.favorites.react.svg";
 import CatalogRecentSvg from "../../assets/icons/16/catalog-settings-restore.svg";
 
@@ -26,6 +28,8 @@ export const convertRoomsToItems = (
   rooms: FolderDto[],
   t?: (key: string, interpolation?: Record<string, string | number>) => string,
   isRoomDisabled?: (room: FolderDto) => boolean,
+  getRoomDisabledText?: (room: FolderDto) => string | undefined,
+  getRoomIcon?: (room: FolderDto) => React.ReactElement | undefined,
 ): TSelectorItem[] => {
   const translate = t ?? getCommonTranslation;
   const items = rooms.map((room) => {
@@ -45,10 +49,18 @@ export const convertRoomsToItems = (
       private: isPrivate,
     } = room;
 
+    // An icon the host draws the room with stands in for the room's own
+    // logo: its picture, its cover and its colour are all left out, as the
+    // row draws a cover or a colour before an icon.
+    const hostIcon = getRoomIcon?.(room);
     const icon = logo?.medium || "";
-    const cover = logo?.cover;
+    const cover = hostIcon ? undefined : logo?.cover;
 
-    const iconProp = icon ? { icon } : { color: logo?.color as string };
+    const iconProp = hostIcon
+      ? { icon: hostIcon }
+      : icon
+        ? { icon }
+        : { color: logo?.color as string };
 
     const lifetimeTooltip = lifetime
       ? translate("Common:RoomFilesLifetime", {
@@ -73,6 +85,7 @@ export const convertRoomsToItems = (
       cover,
       disableMultiSelect: true,
       isDisabled: isRoomDisabled ? isRoomDisabled(room) : false,
+      disabledText: getRoomDisabledText?.(room),
       private: isPrivate ?? false,
 
       quotaLimit,
@@ -137,6 +150,7 @@ export const convertFilesToItems: (
       isDisabled: !filterParam || isDisabled || isDisabledBySecurity,
       fileExst,
       fileType,
+      encrypted: file.encrypted ?? undefined,
       // isForm isn't declared on the SDK file DTO yet, but the backend returns
       // it for PDF forms — surface it so consumers (e.g. chat) can detect forms.
       isForm: (file as { isForm?: boolean }).isForm,
@@ -163,12 +177,12 @@ export const convertFoldersToItems: (
   folders: FolderDto[],
   disabledItems: (number | string)[],
   filterParam?: string | number,
-  disabledFolderType?: FolderType,
+  disabledFolderType?: TFolderTypeValue,
 ) => TSelectorItem[] = (
   folders: FolderDto[],
   disabledItems: (number | string)[],
   filterParam?: string | number,
-  disabledFolderType?: FolderType,
+  disabledFolderType?: TFolderTypeValue,
 ) => {
   const items = folders.map((folder: FolderDto) => {
     const {

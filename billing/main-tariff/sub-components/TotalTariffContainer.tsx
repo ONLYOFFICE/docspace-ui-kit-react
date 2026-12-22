@@ -25,11 +25,13 @@ const TotalTariffContainer = observer(
       maxAvailableManagersCount,
       managersCount,
       formatPaymentCurrency,
+      formatDueTodayAmount,
       tariffDueTodayAmount,
       setTariffDueTodayAmount,
       isTariffDueTodayCalculating,
       setIsTariffDueTodayCalculating,
       needsWalletMigration,
+      tariffWalletProduct,
     } = store;
     const { isYearTariff, maxCountManagersByQuota, isFreeTariff } =
       store.quotas;
@@ -77,7 +79,7 @@ const TotalTariffContainer = observer(
           const calcRes = await paymentApi.calculateWalletPayment(
             {
               walletQuantityRequestDto: {
-                quantity: { adminwallet: managersDiff },
+                quantity: { [tariffWalletProduct]: managersDiff },
                 productQuantityType: ProductQuantityType.Add,
               },
             },
@@ -88,7 +90,7 @@ const TotalTariffContainer = observer(
             amount: number;
           } | null;
 
-          if (result) setTariffDueTodayAmount(Math.ceil(result.amount));
+          if (result) setTariffDueTodayAmount(result.amount);
           setIsTariffDueTodayCalculating(false);
         } catch (e) {
           if (e instanceof Error && e.name === "CanceledError") return;
@@ -100,7 +102,14 @@ const TotalTariffContainer = observer(
       return () => {
         if (timeoutRef.current) clearTimeout(timeoutRef.current);
       };
-    }, [managersDiff, isUpgrade, isDowngradePlan, isNeedRequest, paymentApi]);
+    }, [
+      managersDiff,
+      isUpgrade,
+      isDowngradePlan,
+      isNeedRequest,
+      paymentApi,
+      tariffWalletProduct,
+    ]);
 
     const dueTodayPill =
       (isUpgrade || isDowngradePlan) && !isNeedRequest ? (
@@ -130,7 +139,7 @@ const TotalTariffContainer = observer(
             />
           ) : (
             <Text as="span" className={styles.proratedNowPrice}>
-              {formatPaymentCurrency(tariffDueTodayAmount)}
+              {formatDueTodayAmount(tariffDueTodayAmount)}
             </Text>
           )}
         </div>

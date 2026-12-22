@@ -7,6 +7,7 @@ import { Text } from "../text";
 import { IconButton } from "../icon-button";
 import { TooltipContainer } from "../tooltip";
 import { Loader, LoaderTypes } from "../loader";
+import { pickAriaProps } from "../../utils/aria-props";
 
 import styles from "./AddButton.module.scss";
 
@@ -42,6 +43,14 @@ const AddButton = (props: AddButtonProps) => {
     ...rest
   } = props;
 
+  // `aria-*` belongs on the wrapper, which has the role; anything else left
+  // over (`data-*`) stays on the square, as it always has.
+  const aria = pickAriaProps(rest);
+  const squareProps: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(rest)) {
+    if (!key.startsWith("aria-")) squareProps[key] = value;
+  }
+
   const { currentColorScheme } = useTheme();
   const mainAccentColor = currentColorScheme?.main?.accent;
 
@@ -49,11 +58,21 @@ const AddButton = (props: AddButtonProps) => {
     if (!isDisabled && !isLoading) onClick?.(e);
   };
 
-  const onKeyDownAction = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !isDisabled && !isLoading) {
-      onClick?.(e as unknown as React.MouseEvent);
-    }
+  // The wrapper is the button, so Enter and Space click it, as they would a
+  // real one; the click reaches onClickAction like a mouse click does.
+  const onKeyDownAction = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    if (isDisabled || isLoading) return;
+    e.currentTarget
+      .querySelector<HTMLElement>(`.${styles.selectorButton}`)
+      ?.click();
   };
+
+  // A role="button" the keyboard cannot reach is no button: it is in the Tab
+  // order unless disabled, and a caller's tabIndex still wins.
+  const wrapperTabIndex = tabIndex ?? (isDisabled ? -1 : 0);
 
   const buttonClassName = classNames(styles.selectorButton, {
     [styles.isAction]: isAction,
@@ -83,13 +102,18 @@ const AddButton = (props: AddButtonProps) => {
     <div
       data-testid="selector-add-button-container"
       className={containerClassName}
-      tabIndex={tabIndex}
+      tabIndex={wrapperTabIndex}
       onKeyDown={onKeyDownAction}
+      {...aria}
       role="button"
+      // Loading drops the key and the click as disabled does, so it is
+      // announced the same way, and as busy. The focus stays where it is.
+      aria-disabled={isDisabled || isLoading || aria["aria-disabled"]}
+      aria-busy={isLoading || aria["aria-busy"]}
     >
       <TooltipContainer
         as="div"
-        {...rest}
+        {...squareProps}
         id={id}
         style={buttonStyle}
         title={title}
@@ -98,7 +122,7 @@ const AddButton = (props: AddButtonProps) => {
         data-testid={testId}
       >
         {isLoading ? (
-          <Loader color="" size="20px" type={LoaderTypes.track} />
+          <Loader isDecorative color="" size="20px" type={LoaderTypes.track} />
         ) : (
           <IconButton
             size={iconSize}

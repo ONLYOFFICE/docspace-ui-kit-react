@@ -1,5 +1,5 @@
 import React, { useRef } from "react";
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 
 import { SortByFieldName } from "../../../enums";
@@ -92,7 +92,6 @@ const defaultProps = {
   columns: mockColumns,
   columnStorageName: COLUMN_STORAGE_NAME,
   columnInfoPanelStorageName: COLUMN_INFO_PANEL_STORAGE_NAME,
-  sectionWidth: 1000,
   useReactWindow: false,
   showSettings: true,
 };
@@ -117,6 +116,21 @@ describe("<TableHeader />", () => {
           toJSON: () => {},
         }) as DOMRect,
     );
+  });
+
+  it("puts a passed aria-* on the header", () => {
+    render(<TableHeader {...defaultProps} aria-describedby="header-hint" />);
+    expect(screen.getByTestId("table-header")).toHaveAttribute(
+      "aria-describedby",
+      "header-hint",
+    );
+  });
+
+  it("puts style on the header", () => {
+    render(<TableHeader {...defaultProps} style={{ marginTop: "4px" }} />);
+    expect(screen.getByTestId("table-header")).toHaveStyle({
+      marginTop: "4px",
+    });
   });
 
   it("renders without errors", () => {
@@ -265,5 +279,98 @@ describe("<TableHeader />", () => {
     });
 
     expect(onChangeMock).toHaveBeenCalledWith("Type");
+  });
+
+  describe("a reset in a narrow container", () => {
+    const narrow = (width: number) => {
+      window.HTMLElement.prototype.getBoundingClientRect = vi.fn(
+        () => ({ width, height: 40, top: 0, left: 0 }) as DOMRect,
+      );
+      vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(width);
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const resetWith = (
+      before: TableHeaderProps["columns"],
+      after: TableHeaderProps["columns"],
+    ) => {
+      const { rerender } = render(
+        <TableHeaderWithContainerRef {...defaultProps} columns={before} />,
+      );
+      localStorage.removeItem(COLUMN_STORAGE_NAME);
+
+      act(() => {
+        rerender(
+          <TableHeaderWithContainerRef {...defaultProps} columns={after} />,
+        );
+      });
+
+      return localStorage.getItem(COLUMN_STORAGE_NAME)?.split(" ");
+    };
+
+    const [name, type, tags] = mockColumns;
+    const extra = { ...tags, key: "Extra", title: "Extra" };
+
+    it("keeps the name column at its own minimum", () => {
+      narrow(400);
+
+      const sizes = resetWith(
+        [name, type],
+        [name, type, { ...tags, enable: false }],
+      );
+
+      expect(sizes?.[0]).toBe("210px");
+    });
+
+    it("shows only the name column once the others cannot fit", () => {
+      narrow(400);
+
+      const sizes = resetWith(mockColumns, [...mockColumns, extra]);
+
+      expect(sizes).toEqual(["376px", "0px", "0px", "0px", "0px", "24px"]);
+    });
+
+    it("gives the free width to the wide column on a window resize", () => {
+      // The wide column without minWidth, a narrow one with default: false.
+      const columns = [
+        { ...name, minWidth: undefined },
+        { ...type, default: false, minWidth: 120 },
+        tags,
+        mockColumns[3],
+      ];
+      render(
+        <TableHeaderWithContainerRef {...defaultProps} columns={columns} />,
+      );
+
+      narrow(400);
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+
+      expect(localStorage.getItem(COLUMN_STORAGE_NAME)?.split(" ")).toEqual([
+        "376px",
+        "0px",
+        "0px",
+        "0px",
+        "24px",
+      ]);
+    });
+
+    it("keeps every column of a table without a wide column", () => {
+      narrow(400);
+
+      const plain = mockColumns.map(({ default: _, ...col }) => col);
+      const sizes = resetWith(plain, [...plain, { ...extra, default: false }]);
+
+      expect(sizes?.slice(0, -1)).not.toContain("0px");
+      // The settings menu lists every title too, so look for the header's own.
+      const headerTitles = screen
+        .getAllByText(plain[0].title)
+        .filter((el) => el.classList.contains("header-container-text"));
+      expect(headerTitles).toHaveLength(1);
+    });
   });
 });

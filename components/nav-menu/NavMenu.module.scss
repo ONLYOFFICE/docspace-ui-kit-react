@@ -17,7 +17,6 @@
       );
       --nav-menu-item-bg-hover: #{colors.$gray-light-mid};
       --nav-menu-item-bg-active: #{colors.$light-gray-selected};
-      --nav-menu-story-bg: #{colors.$gray-light};
       --nav-menu-signal-dot-color: var(
         --color-scheme-main-accent,
         #{colors.$light-blue-main}
@@ -36,7 +35,6 @@
       --nav-menu-item-icon-active-color: #{colors.$white};
       --nav-menu-item-bg-hover: #{colors.$dark-gray-light};
       --nav-menu-item-bg-active: #{colors.$dark-gray-light};
-      --nav-menu-story-bg: #{colors.$dark-gray-light};
       --nav-menu-signal-dot-color: #{colors.$white};
     }
   }
@@ -245,8 +243,9 @@
   pointer-events: none;
 }
 
-// Mobile-only expand/collapse control sitting at the item's inline end. Sized
-// as a comfortable touch target while the chevron itself stays small.
+// Expand/collapse control sitting at the item's inline end (withExpandControl),
+// sized as a comfortable touch target while the chevron itself stays small.
+// keepExpanded moves it to the inline start: see `.expandButtonLeading`.
 .expandButton {
   position: relative;
   z-index: 1;
@@ -285,8 +284,57 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+// keepExpanded: the chevron takes the place of the section's icon while the
+// row is hovered — pointing to the end of the line when the section is shut
+// and down when it is open, as in a tree. Without a hover (touch) it is not
+// drawn at all: a second tap on the section shuts it.
+.expandButtonLeading {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 4px;
+  width: 32px;
+  opacity: 0;
+  transition: opacity 0.15s ease-in-out;
+
   .expandIcon {
+    transform: none;
+  }
+
+  .expandIcon.expandIconExpanded {
+    transform: rotate(90deg);
+  }
+
+  :global([data-dir="rtl"]) & .expandIcon:not(.expandIconExpanded) {
+    transform: rotate(180deg);
+  }
+}
+
+.withLeadingExpand .itemIconWrapper {
+  transition: opacity 0.15s ease-in-out;
+}
+
+@media (hover: hover) {
+  .withLeadingExpand:hover {
+    .expandButtonLeading {
+      opacity: 1;
+    }
+
+    .itemIconWrapper {
+      opacity: 0;
+    }
+  }
+}
+
+@media (hover: none) {
+  .expandButtonLeading {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expandIcon,
+  .expandButtonLeading,
+  .withLeadingExpand .itemIconWrapper {
     transition: none;
   }
 }
@@ -334,6 +382,8 @@
 .subItemWithSeparator {
   margin-top: 8px;
   padding-top: 8px;
+  // No line unless a variable is set: with both undefined the declaration
+  // is dropped, and the portal shows the gap alone.
   border-top: 1px solid
     var(--nav-menu-separator-color, var(--quick-buttons-color));
 }

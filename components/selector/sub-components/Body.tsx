@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import InfiniteLoader from "react-window-infinite-loader";
-import { VariableSizeList as List } from "react-window";
+import { VariableSizeList as List, type ListOnScrollProps } from "react-window";
 import classNames from "classnames";
 import { RoomType } from "@onlyoffice/docspace-api-sdk";
 
@@ -8,6 +8,8 @@ import type { Nullable } from "../../../types";
 import styles from "../Selector.module.scss";
 import { Scrollbar } from "../../scrollbar";
 import { Text } from "../../text";
+import { consumeKey } from "../../../utils/consume-key";
+import { isMobileDevice } from "../../../utils/device";
 
 import { SearchContext, SearchValueContext } from "../contexts/Search";
 import { BreadCrumbsContext } from "../contexts/BreadCrumbs";
@@ -33,8 +35,11 @@ import { BreadCrumbs } from "./BreadCrumbs";
 import { Item } from "./Item";
 import { Info } from "./Info";
 import { VirtualScroll } from "./VirtualScroll";
+import { ListboxContext } from "../contexts/Listbox";
 import { Tabs } from "../../tabs";
 import InputItem from "./InputItem";
+import { isCreateNewItemShown } from "../Selector.utils";
+import { DROPDOWN_CLASS_NAME } from "./NewItemDropDown";
 
 const DimmedEmptyScreen = ({
   emptyScreenCtx,
@@ -76,6 +81,19 @@ const FOOTER_WITH_NEW_NAME_HEIGHT = 145;
 const FOOTER_WITH_CHECKBOX_HEIGHT = 110;
 const FOOTER_WITH_NEW_NAME_AND_CHECKBOX_HEIGHT = 181;
 const ERROR_FOOTER_HEIGHT = 20;
+// How many frames a row scrolled back on screen is waited for to be drawn.
+const ROW_FRAMES = 10;
+
+const isPhoneLandscape = () =>
+  isMobileDevice() && window.innerWidth > window.innerHeight;
+
+const getRowHeight = (item?: TSelectorItem): number => {
+  if (item?.isSeparator) {
+    return item.isSectionSeparator ? 25 : 16;
+  }
+
+  return 48;
+};
 
 const Body = ({
   footerVisible,
@@ -114,6 +132,7 @@ const Body = ({
 
   displayFileExtension,
   forceIsMultiSelect,
+  listLabel,
 }: BodyProps) => {
   const infoBarRef = useRef<HTMLDivElement>(null);
   const injectedElementRef = useRef<HTMLElement>(null);
@@ -133,6 +152,11 @@ const Body = ({
   const { withSelectAll } = React.use(SelectAllContext);
 
   const [bodyHeight, setBodyHeight] = React.useState(0);
+  const [isLandscape, setIsLandscape] = React.useState(
+    () => typeof window !== "undefined" && isPhoneLandscape(),
+  );
+  const [controlsCollapsed, setControlsCollapsed] = React.useState(false);
+  const controlsRef = React.useRef<HTMLDivElement>(null);
   const [savedInputValue, setSavedInputValue] =
     React.useState<Nullable<string>>(null);
 
@@ -194,6 +218,15 @@ const Body = ({
         ? 1
         : displayItems.length;
 
+  // What the loader looks for rows to load in. The row after the loaded ones
+  // draws the loader and counts as loaded, so the first row to ask for is the
+  // one after it: a total one above the loaded rows - a last page of one row -
+  // or one a caller counted short leaves none in range, and the list ended on
+  // its loader. While there is a next page the range always holds that row.
+  const loaderItemCount = displayHasNextPage
+    ? Math.max(displayTotal, itemsCount + 1)
+    : displayTotal;
+
   const showsEmptyScreen = itemsCount === 0 && loadingMode === "none";
 
   React.useEffect(() => {
@@ -230,6 +263,7 @@ const Body = ({
       resizeTimerRef.current = setTimeout(() => {
         if (bodyRef.current) {
           setBodyHeight(bodyRef.current.offsetHeight);
+          setIsLandscape(isPhoneLandscape());
         }
       }, 20);
     }
@@ -318,14 +352,24 @@ const Body = ({
   const showSelectAll =
     (isMultiSelect && withSelectAll && !effectiveIsSearch) || false;
 
+  const controlsHeight =
+    (withTabs ? TABS_HEIGHT : 0) + (showSearch ? SEARCH_HEIGHT : 0);
+  const canCollapseControls =
+    isLandscape &&
+    controlsHeight > 0 &&
+    loadingMode !== "skeleton" &&
+    !showsEmptyScreen;
+  const hideControls = controlsCollapsed && canCollapseControls;
+
+  React.useEffect(() => {
+    if (!canCollapseControls) setControlsCollapsed(false);
+  }, [canCollapseControls]);
+
   if (withPadding) {
     listHeight -= CONTAINER_PADDING;
   }
 
-  if (showSearch) {
-    listHeight -= SEARCH_HEIGHT;
-  }
-  if (withTabs) listHeight -= TABS_HEIGHT;
+  if (!hideControls) listHeight -= controlsHeight;
   if (withInfo) {
     const infoEl = document.getElementById("selector-info-text");
     if (infoEl) {
@@ -357,13 +401,255 @@ const Body = ({
 
   const cloneProps = { ref: injectedElementRef };
 
-  const getItemSize = (index: number): number => {
-    const item = items[index];
-    if (item?.isSeparator) {
-      return item?.isSectionSeparator ? 25 : 16;
+  const getItemSize = (index: number): number => getRowHeight(items[index]);
+
+  const contentHeight = React.useMemo(() => {
+    let height = 0;
+    for (let index = 0; index < itemsCount; index += 1) {
+      height += getRowHeight(items[index]);
+    }
+    return height;
+  }, [items, itemsCount]);
+
+  const onListScroll = ({ scrollOffset }: ListOnScrollProps) => {
+    if (!canCollapseControls) return;
+
+    if (scrollOffset === 0) {
+      if (controlsCollapsed) setControlsCollapsed(false);
+      return;
     }
 
-    return 48;
+    if (
+      controlsCollapsed ||
+      controlsRef.current?.contains(document.activeElement)
+    )
+      return;
+
+    if (contentHeight > listHeight + controlsHeight) {
+      setControlsCollapsed(true);
+    }
+  };
+
+  // The keyboard's place in the list. The list's scroll container holds the
+  // focus (one Tab stop for the whole list, as only the rows near the viewport
+  // exist), the arrows move this index, and Enter or Space click the row, so a
+  // key does what the pointer does there.
+  const listboxId = React.useId();
+  const [activeIndex, setActiveIndex] = React.useState(-1);
+  const activeIndexRef = React.useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
+  const listItems = isEmptyInput ? [displayItems[1]] : displayItems;
+
+  // The rows Item greys out: disabled, or unticked once the limit is reached.
+  const isPickable = (index: number) => {
+    const item = listItems[index];
+    if (!item || !item.id || item.isSeparator || item.isInputItem) return false;
+    if (item.isDisabled) return false;
+    // The "create new" row is an action, not a pick: the limit leaves it be.
+    // It is reachable only where Item draws it.
+    if (item.isCreateNewItem) return isCreateNewItemShown(listItems);
+    return !(
+      isMultiSelect &&
+      isLimitReached &&
+      !item.isSelected &&
+      !item.isFolder
+    );
+  };
+
+  const stepFrom = (from: number, step: 1 | -1) => {
+    for (
+      let index = from + step;
+      index >= 0 && index < listItems.length;
+      index += step
+    )
+      if (isPickable(index)) return index;
+    return from;
+  };
+
+  // Rows on screen, from react-window: focus lands on one of them rather than
+  // scrolling the list to a row further down.
+  const visibleRangeRef = React.useRef({ start: 0, stop: 0 });
+
+  const moveTo = (index: number) => {
+    if (index < 0) return;
+    setActiveIndex(index);
+    listRef.current?.scrollToItem(index);
+  };
+
+  // Clicks the row the keyboard is on. The keys scrolled it on screen, but the
+  // wheel may have taken it away since, and react-window drew it out: it is
+  // scrolled back and clicked once drawn, a few frames later at most.
+  // `box` clicks the row's checkbox in place of the row, for a row the box
+  // alone ticks: a box that is disabled takes no click, as under the pointer.
+  const clickRow = (index: number, box = false) => {
+    const optionId = `${listboxId}-option-${index}`;
+    const click = () => {
+      const row = document.getElementById(optionId);
+      if (box) row?.querySelector<HTMLInputElement>(".checkbox input")?.click();
+      else row?.click();
+      return !!row;
+    };
+    if (click()) return;
+
+    listRef.current?.scrollToItem(index);
+    const retry = (framesLeft: number) => {
+      if (!framesLeft || click()) return;
+      requestAnimationFrame(() => retry(framesLeft - 1));
+    };
+    requestAnimationFrame(() => retry(ROW_FRAMES));
+  };
+
+  // A row opened from the keyboard swaps the list for the folder's: the
+  // keyboard starts again on its first row while the list keeps the focus.
+  // Only a new list does that - not a pick re-rendering the same rows (the
+  // items array is rebuilt on every Selector render), nor the next page
+  // appended below them, nor that page moving a row of its own up the list
+  // (PeopleSelector puts the current user first on whichever page they come
+  // with): scrolled to its top, a list would lose its place on every such
+  // page.
+  const itemIdsRef = React.useRef<TSelectorItem["id"][]>([]);
+  React.useEffect(() => {
+    const ids = items.map((item) => item?.id);
+    const previous = itemIdsRef.current;
+    itemIdsRef.current = ids;
+    if (activeIndexRef.current < 0) return;
+    // An empty list before is no "same list": a folder that loads through an
+    // empty one would keep the keyboard on a row index of the list before it.
+    if (previous.length > 0) {
+      if (previous.every((id, index) => ids[index] === id)) return;
+
+      // The same rows, in another order or with new ones among them: the
+      // keyboard follows its row to where it is now, and nothing scrolls.
+      const idSet = new Set(ids);
+      if (previous.every((id) => idSet.has(id))) {
+        const row = ids.indexOf(previous[activeIndexRef.current]);
+        if (row >= 0) setActiveIndex(row);
+        return;
+      }
+    }
+
+    const list = document.activeElement;
+    const keepsFocus =
+      list?.getAttribute("role") === "listbox" &&
+      !!bodyRef.current?.contains(list);
+    if (keepsFocus) moveTo(stepFrom(-1, 1));
+    else setActiveIndex(-1);
+  }, [items]);
+
+  // Where the first arrow press lands: on the selected row if it is on
+  // screen, or else on the first row on screen, or the first row at all.
+  const getStartIndex = () => {
+    const { start, stop } = visibleRangeRef.current;
+    const selected = listItems.findIndex(
+      (item, index) =>
+        item?.isSelected &&
+        isPickable(index) &&
+        index >= start &&
+        index <= stop,
+    );
+    if (selected >= 0) return selected;
+    const firstOnScreen = stepFrom(start - 1, 1);
+    return firstOnScreen >= start && firstOnScreen <= stop
+      ? firstOnScreen
+      : stepFrom(-1, 1);
+  };
+
+  // The pointer took over the list: the keyboard leaves its row, and Enter
+  // goes to the Selector's submit again, as for a row picked with the pointer
+  // it should. A focus that press brings is the pointer's too. The next key
+  // gives the list back to the keyboard, from the row the pointer pressed.
+  const pointerRef = React.useRef(false);
+  const pointerRowRef = React.useRef(-1);
+
+  // Focused, the list shows where the keyboard is: on the selected row on
+  // screen, or else the first one. Enter there picks that row - except on
+  // the row already picked in single select, where it submits the choice
+  // instead of unpicking it.
+  const listbox = {
+    label: listLabel,
+    multiselectable: !!isMultiSelect,
+    activeOptionId:
+      activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined,
+    onPointerDown: (e: PointerEvent) => {
+      const optionPrefix = `${listboxId}-option-`;
+      const option =
+        e.target instanceof Element
+          ? e.target.closest('[role="option"]')
+          : null;
+      pointerRef.current = true;
+      pointerRowRef.current = option?.id.startsWith(optionPrefix)
+        ? Number(option.id.slice(optionPrefix.length))
+        : -1;
+      setActiveIndex(-1);
+    },
+    onFocus: () => {
+      if (pointerRef.current || activeIndexRef.current >= 0) return;
+      const index = getStartIndex();
+      if (index >= 0) setActiveIndex(index);
+    },
+    // The New row's menu takes the focus to its entries and gives it back:
+    // the keyboard stays on that row meanwhile, so it is ringed again after.
+    onBlur: (e: FocusEvent) => {
+      const next = e.relatedTarget;
+      if (next instanceof Element && next.closest(`.${DROPDOWN_CLASS_NAME}`))
+        return;
+      setActiveIndex(-1);
+    },
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.target !== e.currentTarget) return;
+      const pointerRow = pointerRowRef.current;
+      pointerRef.current = false;
+      pointerRowRef.current = -1;
+      const last = stepFrom(listItems.length, -1);
+      const startIndex =
+        pointerRow >= 0 && isPickable(pointerRow)
+          ? pointerRow
+          : getStartIndex();
+
+      switch (e.key) {
+        case "ArrowDown":
+          moveTo(activeIndex < 0 ? startIndex : stepFrom(activeIndex, 1));
+          break;
+        case "ArrowUp":
+          moveTo(activeIndex < 0 ? startIndex : stepFrom(activeIndex, -1));
+          break;
+        case "Home":
+          moveTo(stepFrom(-1, 1));
+          break;
+        case "End":
+          moveTo(last);
+          break;
+        case "Enter":
+        case " ": {
+          // A dimmed list is on its way out: the pointer cannot reach it, and
+          // neither can the keys, which would pick a row of the list before.
+          if (isDimmed) break;
+          if (activeIndex < 0 || !isPickable(activeIndex)) return;
+          // Enter on the row already picked in single select is the Selector's
+          // submit: the choice stands.
+          if (
+            e.key === "Enter" &&
+            !isMultiSelect &&
+            listItems[activeIndex]?.isSelected
+          )
+            return;
+          // A row its checkbox alone ticks (a folder that the row opens):
+          // Space is the box, Enter the row.
+          clickRow(
+            activeIndex,
+            e.key === " " &&
+              isMultiSelect &&
+              !!listItems[activeIndex]?.selectByCheckboxOnly,
+          );
+          break;
+        }
+        default:
+          return;
+      }
+
+      e.preventDefault();
+      consumeKey(e);
+    },
   };
 
   return (
@@ -396,15 +682,20 @@ const Body = ({
 
       {injectedElement ? React.cloneElement(injectedElement, cloneProps) : null}
 
-      {withTabs && tabsData ? (
-        <Tabs
-          items={tabsData}
-          selectedItemId={activeTabId}
-          className={classNames(styles.tabs, "selector_body_tabs")}
-        />
-      ) : null}
+      <div
+        ref={controlsRef}
+        className={classNames({ [styles.collapsedControls]: hideControls })}
+      >
+        {withTabs && tabsData ? (
+          <Tabs
+            items={tabsData}
+            selectedItemId={activeTabId}
+            className={classNames(styles.tabs, "selector_body_tabs")}
+          />
+        ) : null}
 
-      <Search isSearch={itemsCount > 0 || !!effectiveIsSearch} />
+        <Search isSearch={itemsCount > 0 || !!effectiveIsSearch} />
+      </div>
 
       {withInfo && loadingMode !== "skeleton" ? (
         <Info
@@ -514,48 +805,59 @@ const Body = ({
               placeholder={displayItems[1].placeholder}
             />
           ) : (
-            <InfiniteLoader
-              ref={listOptionsRef}
-              isItemLoaded={isItemLoaded}
-              itemCount={displayTotal}
-              loadMoreItems={onLoadMoreItems}
-            >
-              {({ onItemsRendered, ref }) => (
-                <List
-                  className="items-list"
-                  height={listHeight}
-                  width="100%"
-                  itemCount={itemsCount}
-                  itemData={{
-                    items: isEmptyInput ? [displayItems[1]] : displayItems,
-                    onSelect,
-                    isMultiSelect: isMultiSelect || false,
-                    rowLoader,
-                    isItemLoaded,
-                    renderCustomItem,
-                    setInputItemVisible,
-                    inputItemVisible,
-                    savedInputValue,
-                    setSavedInputValue,
-                    listHeight,
-                    isLimitReached,
-                    displayFileExtension,
-                    forceIsMultiSelect,
-                  }}
-                  itemSize={getItemSize}
-                  onItemsRendered={onItemsRendered}
-                  ref={(node: List | null) => {
-                    if (typeof ref === "function") {
-                      (ref as (r: List | null) => void)(node);
-                    }
-                    listRef.current = node;
-                  }}
-                  outerElementType={VirtualScroll}
-                >
-                  {Item}
-                </List>
-              )}
-            </InfiniteLoader>
+            <ListboxContext value={listbox}>
+              <InfiniteLoader
+                ref={listOptionsRef}
+                isItemLoaded={isItemLoaded}
+                itemCount={loaderItemCount}
+                loadMoreItems={onLoadMoreItems}
+              >
+                {({ onItemsRendered, ref }) => (
+                  <List
+                    className="items-list"
+                    height={listHeight}
+                    width="100%"
+                    itemCount={itemsCount}
+                    itemData={{
+                      items: isEmptyInput ? [displayItems[1]] : displayItems,
+                      onSelect,
+                      isMultiSelect: isMultiSelect || false,
+                      rowLoader,
+                      isItemLoaded,
+                      renderCustomItem,
+                      setInputItemVisible,
+                      inputItemVisible,
+                      savedInputValue,
+                      setSavedInputValue,
+                      listHeight,
+                      isLimitReached,
+                      displayFileExtension,
+                      forceIsMultiSelect,
+                      listboxId,
+                      activeIndex,
+                    }}
+                    itemSize={getItemSize}
+                    onScroll={onListScroll}
+                    onItemsRendered={(props) => {
+                      visibleRangeRef.current = {
+                        start: props.visibleStartIndex,
+                        stop: props.visibleStopIndex,
+                      };
+                      onItemsRendered(props);
+                    }}
+                    ref={(node: List | null) => {
+                      if (typeof ref === "function") {
+                        (ref as (r: List | null) => void)(node);
+                      }
+                      listRef.current = node;
+                    }}
+                    outerElementType={VirtualScroll}
+                  >
+                    {Item}
+                  </List>
+                )}
+              </InfiniteLoader>
+            </ListboxContext>
           )}
         </div>
       )}

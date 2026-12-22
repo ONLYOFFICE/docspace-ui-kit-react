@@ -30,6 +30,7 @@ import { parseArgs } from "node:util";
 import { chromium } from "@playwright/test";
 
 import { changedModuleDirs } from "./changed.mjs";
+import { printUsage } from "./usage.mjs";
 
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -51,8 +52,14 @@ const { values: opts } = parseArgs({
     timeout: { type: "string", default: "60000" },
     limit: { type: "string" },
     out: { type: "string", default: "audits/story-console" },
+    help: { type: "boolean", short: "h", default: false },
   },
 });
+
+if (opts.help) {
+  printUsage(import.meta.url);
+  process.exit(0);
+}
 
 const BASE_URL = (opts.url ?? `http://localhost:${opts.port}`).replace(
   /\/$/,
@@ -515,9 +522,7 @@ const run = async () => {
       });
     });
     page.on("response", (res) => {
-      // Answered by the demo portal's service worker: its own console.warn
-      // already names the route, so this would only say it twice.
-      if (res.status() < 400 || res.fromServiceWorker()) return;
+      if (res.status() < 400) return;
       push({
         level: "network",
         text: `${res.status()} ${res.request().method()} ${cleanUrl(res.url())}`,

@@ -1,5 +1,18 @@
 export { default as AiChatStore } from "./AiChatStore";
-export type { AiChatRouterPage } from "./AiChatStore";
+export type {
+  AiChatAgent,
+  AiChatAgentAction,
+  AiChatAgentPicker,
+  AiChatAgentPickerItem,
+  AiChatSourcesManager,
+  AiChatSourcesKind,
+  AiChatSkillRoomsChange,
+  AiChatPresetRoom,
+  AiChatContextFolder,
+  AiChatPresetSettings,
+  AiChatProjectSettings,
+  AiChatRouterPage,
+} from "./AiChatStore";
 export { DEFAULT_CHAT_PANEL_WIDTH } from "./AiChatStore";
 export {
   AiChatStoreProvider,

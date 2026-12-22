@@ -1,5 +1,6 @@
 import React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
 import { useTheme } from "../../context/ThemeContext";
 
 import { ThemeKeys } from "../../enums";
@@ -16,6 +17,10 @@ const meta: Meta<typeof ThemeProvider> = {
 export default meta;
 
 type Story = StoryObj<typeof ThemeProvider>;
+
+// The content reads the theme back from ThemeContext.
+const currentTheme = (canvas: { getByText: (text: string) => HTMLElement }) =>
+  (canvas.getByText("Current theme:").parentElement as HTMLElement).textContent;
 
 const ThemedContent = () => {
   const { isBase } = useTheme();
@@ -53,43 +58,63 @@ const ThemedContent = () => {
 };
 
 export const LightTheme: Story = {
+  name: "Light",
   args: {
     initialTheme: ThemeKeys.BaseStr,
     children: <ThemedContent />,
   },
+  play: async ({ canvas }) => {
+    await expect(currentTheme(canvas)).toBe("Current theme: Light");
+  },
   parameters: {
     docs: {
       description: {
-        story: "Light (Base) theme — the default.",
+        story:
+          "A panel in the light theme (`ThemeKeys.BaseStr`), reading the theme back from the theme context.",
       },
     },
   },
 };
 
 export const DarkTheme: Story = {
+  name: "Dark",
   args: {
     initialTheme: ThemeKeys.DarkStr,
     children: <ThemedContent />,
   },
+  play: async ({ canvas }) => {
+    await expect(currentTheme(canvas)).toBe("Current theme: Dark");
+  },
   parameters: {
     docs: {
       description: {
-        story: "Dark theme variant.",
+        story:
+          "The same panel in the dark theme (`ThemeKeys.DarkStr`), dark with light text.",
       },
     },
   },
 };
 
 export const SystemTheme: Story = {
+  name: "System",
   args: {
     initialTheme: ThemeKeys.SystemStr,
     children: <ThemedContent />,
+  },
+  play: async ({ canvas }) => {
+    // Whatever the browser reports as the system preference.
+    const prefersDark = window.matchMedia(
+      "(prefers-color-scheme: dark)",
+    ).matches;
+    await expect(currentTheme(canvas)).toBe(
+      `Current theme: ${prefersDark ? "Dark" : "Light"}`,
+    );
   },
   parameters: {
     docs: {
       description: {
         story:
-          "System theme follows the OS preference via `prefers-color-scheme`.",
+          "The panel in whichever theme the browser reports through `prefers-color-scheme` (`ThemeKeys.SystemStr`). A change of that preference switches it without a reload.",
       },
     },
   },

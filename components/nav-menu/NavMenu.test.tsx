@@ -1,6 +1,6 @@
 import React, { createRef } from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { NavMenu } from "./NavMenu";
@@ -39,6 +39,13 @@ describe("<NavMenu />", () => {
   });
 
   describe("rendering", () => {
+    it("puts a passed aria-* on the navigation element", () => {
+      render(<NavMenu groups={groups} aria-label="Apps" />);
+      expect(
+        screen.getByRole("navigation", { name: "Apps" }),
+      ).toBeInTheDocument();
+    });
+
     it("renders a navigation element", () => {
       render(<NavMenu groups={groups} />);
       expect(screen.getByRole("navigation")).toBeInTheDocument();
@@ -182,6 +189,21 @@ describe("<NavMenu />", () => {
       expect(roomsButton).toHaveAttribute("aria-expanded", "true");
     });
 
+    it("makes a collapsed section's sub-items inert", async () => {
+      // jsdom ignores `inert` when tabbing, so the attribute is what is
+      // checked here; the Tab order itself is covered in the browser.
+      render(<NavMenu groups={groups} />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      const subItem = () =>
+        screen.getByText("Shared with me").closest("ul")?.parentElement;
+
+      expect(subItem()).toHaveAttribute("inert");
+
+      await userEvent.click(filesButton);
+
+      expect(subItem()).not.toHaveAttribute("inert");
+    });
+
     it("does not add aria-expanded to items without children", () => {
       render(<NavMenu groups={groups} />);
       const button = screen.getByRole("button", { name: "AI Agents" });
@@ -226,6 +248,329 @@ describe("<NavMenu />", () => {
     });
   });
 
+  describe("keepExpanded", () => {
+    it("leaves the open section open when another one is clicked", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      const roomsButton = screen.getByRole("button", { name: "AI Rooms" });
+
+      await user.click(filesButton);
+      await user.click(roomsButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+      expect(roomsButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("leaves a section open when it is clicked again while not active", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      await user.click(filesButton);
+      await user.click(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("leaves the open section open when another section becomes active", () => {
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      const roomsButton = screen.getByRole("button", { name: "AI Rooms" });
+
+      rerender(
+        <NavMenu groups={groups} activeItemId="rooms-recent" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+      expect(roomsButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("leaves the open section open when a childless item becomes active", () => {
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      rerender(
+        <NavMenu groups={groups} activeItemId="ai-agents" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+  });
+
+  describe("keepExpanded: click on a section", () => {
+    const withFilesHandler = (onClick: () => void): NavMenuGroup[] => [
+      {
+        ...groups[0],
+        items: groups[0].items.map((item) =>
+          item.id === "ai-files" ? { ...item, onClick } : item,
+        ),
+      },
+      ...groups.slice(1),
+    ];
+
+    it("opens a closed section and runs its onClick on the first click", async () => {
+      const user = userEvent.setup();
+      const onClick = vi.fn();
+      render(<NavMenu groups={withFilesHandler(onClick)} keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      await user.click(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+      expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("runs onClick on the open active section and leaves it open", async () => {
+      const user = userEvent.setup();
+      const onClick = vi.fn();
+      render(
+        <NavMenu
+          groups={withFilesHandler(onClick)}
+          activeItemId="ai-files"
+          keepExpanded
+        />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      await user.click(filesButton);
+      await user.click(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+      expect(onClick).toHaveBeenCalledTimes(2);
+    });
+
+    it("opens the active section closed by its chevron again on a click", async () => {
+      const user = userEvent.setup();
+      const onClick = vi.fn();
+      render(
+        <NavMenu
+          groups={withFilesHandler(onClick)}
+          activeItemId="ai-files"
+          keepExpanded
+        />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      await user.click(screen.getByTestId("nav-menu-expand-ai-files"));
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+
+      await user.click(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+      expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves the section open and runs onClick when one of its sub-items is active", async () => {
+      const user = userEvent.setup();
+      const onClick = vi.fn();
+      render(
+        <NavMenu
+          groups={withFilesHandler(onClick)}
+          activeItemId="shared"
+          keepExpanded
+        />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      await user.click(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+      expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the closed active section closed when the host hands over new groups", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      await user.click(screen.getByTestId("nav-menu-expand-ai-files"));
+
+      rerender(
+        <NavMenu groups={[...groups]} activeItemId="ai-files" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("opens the closed section again when one of its sub-items becomes active", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      await user.click(screen.getByTestId("nav-menu-expand-ai-files"));
+
+      rerender(
+        <NavMenu groups={groups} activeItemId="favorites" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("opens the closed section again when the user comes back to it", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      await user.click(screen.getByTestId("nav-menu-expand-ai-files"));
+
+      rerender(
+        <NavMenu groups={groups} activeItemId="ai-agents" keepExpanded />,
+      );
+      rerender(
+        <NavMenu groups={groups} activeItemId="ai-files" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("closes an open section from the keyboard with the arrow to the start of the line", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} activeItemId="shared" keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      filesButton.focus();
+
+      await user.keyboard("{ArrowLeft}");
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+
+      await user.keyboard("{Enter}");
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("keeps a section shut over its active sub-item when the host hands over new groups", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      filesButton.focus();
+      await user.keyboard("{ArrowLeft}");
+
+      // The same entries in a new array, as a host that recounts a badge.
+      rerender(
+        <NavMenu groups={[...groups]} activeItemId="shared" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("opens a shut section again when its sub-item becomes active after a gap with no active entry", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      filesButton.focus();
+      await user.keyboard("{ArrowLeft}");
+
+      // A page the menu has no entry for, and back.
+      rerender(<NavMenu groups={groups} keepExpanded />);
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+      rerender(<NavMenu groups={groups} activeItemId="shared" keepExpanded />);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("leaves the section open on two presses of Enter while a sub-item is active", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} activeItemId="shared" keepExpanded />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      filesButton.focus();
+
+      await user.keyboard("{Enter}{Enter}");
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("does not close the active section on a click without keepExpanded", async () => {
+      const user = userEvent.setup();
+      render(<NavMenu groups={groups} activeItemId="ai-files" />);
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      await user.click(filesButton);
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+    });
+  });
+
+  describe("keepExpanded: chevron", () => {
+    it("draws a chevron only for the sections, hidden from the keyboard and screen readers", () => {
+      render(<NavMenu groups={groups} keepExpanded />);
+      const chevron = screen.getByTestId("nav-menu-expand-ai-files");
+
+      expect(chevron).toHaveAttribute("tabindex", "-1");
+      expect(chevron).toHaveAttribute("aria-hidden", "true");
+      expect(
+        screen.getByTestId("nav-menu-expand-ai-rooms"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("nav-menu-expand-ai-agents"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("opens and closes a section without running its onClick", async () => {
+      const user = userEvent.setup();
+      const onClick = vi.fn();
+      render(
+        <NavMenu
+          groups={[
+            {
+              ...groups[0],
+              items: groups[0].items.map((item) =>
+                item.id === "ai-files" ? { ...item, onClick } : item,
+              ),
+            },
+          ]}
+          keepExpanded
+        />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+      const chevron = screen.getByTestId("nav-menu-expand-ai-files");
+
+      await user.click(chevron);
+      expect(filesButton).toHaveAttribute("aria-expanded", "true");
+
+      await user.click(chevron);
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+      expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it("keeps the active section it closed closed when the host hands over new groups", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <NavMenu groups={groups} activeItemId="shared" keepExpanded />,
+      );
+      const filesButton = screen.getByRole("button", { name: "AI Files" });
+
+      await user.click(screen.getByTestId("nav-menu-expand-ai-files"));
+      rerender(
+        <NavMenu groups={[...groups]} activeItemId="shared" keepExpanded />,
+      );
+
+      expect(filesButton).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("draws no chevron in the collapsed rail or without keepExpanded", () => {
+      const { rerender } = render(
+        <NavMenu groups={groups} keepExpanded iconOnly />,
+      );
+      expect(
+        screen.queryByTestId("nav-menu-expand-ai-files"),
+      ).not.toBeInTheDocument();
+
+      rerender(<NavMenu groups={groups} />);
+      expect(
+        screen.queryByTestId("nav-menu-expand-ai-files"),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   describe("click handlers", () => {
     it("calls item onClick with the item data", async () => {
       const onClick = vi.fn();
@@ -243,6 +588,7 @@ describe("<NavMenu />", () => {
       expect(onClick).toHaveBeenCalledOnce();
       expect(onClick).toHaveBeenCalledWith(
         expect.objectContaining({ id: "item-1", label: "Item One" }),
+        { isLink: false },
       );
     });
 
@@ -270,6 +616,7 @@ describe("<NavMenu />", () => {
       expect(onSubClick).toHaveBeenCalledOnce();
       expect(onSubClick).toHaveBeenCalledWith(
         expect.objectContaining({ id: "child-1", label: "Child One" }),
+        { isLink: false },
       );
     });
 
@@ -292,6 +639,89 @@ describe("<NavMenu />", () => {
 
       expect(onClickFirst).toHaveBeenCalledOnce();
       expect(onClickSecond).not.toHaveBeenCalled();
+    });
+
+    // A modified click on a link opens it in a new tab; the entry's onClick
+    // acts in this tab (the portal navigated it as well) and must not run.
+    it("leaves a modified click on a link entry to the browser", async () => {
+      const onItemClick = vi.fn();
+      const onSubClick = vi.fn();
+      const LinkRouter = ({
+        to,
+        children,
+        ...rest
+      }: {
+        to: unknown;
+        children?: React.ReactNode;
+        className?: string;
+        onClick?: React.MouseEventHandler<HTMLAnchorElement>;
+      }) => (
+        <a
+          href={String(to)}
+          {...rest}
+          onClick={(e) => {
+            rest.onClick?.(e);
+            e.preventDefault();
+          }}
+        >
+          {children}
+        </a>
+      );
+      const linkGroups: NavMenuGroup[] = [
+        {
+          id: "g1",
+          items: [
+            {
+              id: "home",
+              label: "Home",
+              linkData: { path: "/home" },
+              onClick: onItemClick,
+            },
+            {
+              id: "files",
+              label: "Files",
+              children: [
+                {
+                  id: "trash",
+                  label: "Trash",
+                  linkData: { path: "/trash" },
+                  onClick: onSubClick,
+                },
+              ],
+            },
+          ],
+        },
+      ];
+
+      render(
+        <NavMenu
+          groups={linkGroups}
+          defaultExpandedId="files"
+          LinkRouter={LinkRouter}
+        />,
+      );
+
+      const user = userEvent.setup();
+      for (const modifier of ["Control", "Meta", "Shift"]) {
+        await user.keyboard(`{${modifier}>}`);
+        await user.click(screen.getByRole("link", { name: "Home" }));
+        await user.click(screen.getByRole("link", { name: "Trash" }));
+        await user.keyboard(`{/${modifier}}`);
+      }
+      expect(onItemClick).not.toHaveBeenCalled();
+      expect(onSubClick).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("link", { name: "Home" }));
+      await user.click(screen.getByRole("link", { name: "Trash" }));
+      expect(onItemClick).toHaveBeenCalledOnce();
+      expect(onSubClick).toHaveBeenCalledOnce();
+      // The link navigated already; the handler is told so.
+      expect(onItemClick).toHaveBeenCalledWith(expect.anything(), {
+        isLink: true,
+      });
+      expect(onSubClick).toHaveBeenCalledWith(expect.anything(), {
+        isLink: true,
+      });
     });
   });
 
@@ -554,6 +984,73 @@ describe("<NavMenu />", () => {
         "title",
         "AI Files",
       );
+    });
+
+    // The rail hides the label: a link entry got neither a name nor a
+    // tooltip, unlike a button entry.
+    it("names a link entry and gives it a tooltip when iconOnly", () => {
+      const LinkRouter = ({
+        to,
+        children,
+        ...rest
+      }: {
+        to: unknown;
+        children?: React.ReactNode;
+      }) => (
+        <a href={String(to)} {...rest}>
+          {children}
+        </a>
+      );
+      render(
+        <NavMenu
+          iconOnly
+          LinkRouter={LinkRouter}
+          groups={[
+            {
+              id: "g",
+              items: [
+                { id: "home", label: "Home", linkData: { path: "/home" } },
+              ],
+            },
+          ]}
+        />,
+      );
+
+      const link = screen.getByRole("link");
+      expect(link).toHaveAttribute("aria-label", "Home");
+      expect(link).toHaveAttribute("title", "Home");
+    });
+
+    it("leaves a link entry's name to its text outside the rail", () => {
+      const LinkRouter = ({
+        to,
+        children,
+        ...rest
+      }: {
+        to: unknown;
+        children?: React.ReactNode;
+      }) => (
+        <a href={String(to)} {...rest}>
+          {children}
+        </a>
+      );
+      render(
+        <NavMenu
+          LinkRouter={LinkRouter}
+          groups={[
+            {
+              id: "g",
+              items: [
+                { id: "home", label: "Home", linkData: { path: "/home" } },
+              ],
+            },
+          ]}
+        />,
+      );
+
+      const link = screen.getByRole("link", { name: "Home" });
+      expect(link).not.toHaveAttribute("aria-label");
+      expect(link).not.toHaveAttribute("title");
     });
 
     it("flattens sub-items of the active parent into the top-level list when iconOnly", () => {

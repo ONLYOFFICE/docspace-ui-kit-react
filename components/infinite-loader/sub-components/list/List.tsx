@@ -1,9 +1,15 @@
-import React, { useCallback, useEffect, useRef } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { InfiniteLoader, WindowScroller, List } from "react-virtualized";
 import classNames from "classnames";
 
-import { TableSkeleton } from "../../../table/sub-components/skeletons";
 import { RowsSkeleton } from "../../../rows/skeletons/RowsSkeleton";
+import { TableSkeleton } from "../../../table/sub-components/skeletons";
 
 import { ListComponentProps } from "../../InfiniteLoader.types";
 import styles from "../../InfiniteLoader.module.scss";
@@ -23,15 +29,39 @@ const ListComponent = ({
   scroll,
   infoPanelVisible,
   showSkeleton,
+  "aria-label": ariaLabel,
 }: ListComponentProps) => {
   const loaderRef = useRef<InfiniteLoader | null>(null);
   const listRef = useRef<List | null>(null);
 
   const listItemRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [rowListWidth, setRowListWidth] = useState(0);
 
   useEffect(() => {
     listRef?.current?.forceUpdate();
   });
+
+  // A row list is as wide as the element it sits in, whatever that one's id.
+  // The deprecated table is as wide as #table-container instead.
+  useLayoutEffect(() => {
+    if (viewAs === "table") return;
+
+    const container = wrapperRef.current?.parentElement;
+    if (!container) return;
+
+    const measure = () =>
+      setRowListWidth(container.getBoundingClientRect().width);
+
+    measure();
+
+    // jsdom has no ResizeObserver: a consumer's tests get one measurement.
+    if (typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [viewAs]);
 
   const getLoader = (style: React.CSSProperties, key: string) => {
     switch (viewAs) {
@@ -85,6 +115,7 @@ const ListComponent = ({
     );
   };
 
+  // The deprecated Table's rows: each one takes the grid its header saved.
   const renderTable = ({
     index,
     style,
@@ -132,6 +163,7 @@ const ListComponent = ({
 
   return (
     <div
+      ref={wrapperRef}
       style={{ display: "contents" }}
       data-testid="infinite-loader-container-list"
     >
@@ -149,12 +181,12 @@ const ListComponent = ({
                 newHeight = scroll.getBoundingClientRect().height;
               }
 
-              const viewId =
-                viewAs === "table" ? "table-container" : "rowContainer";
-
               const width =
-                document.getElementById(viewId)?.getBoundingClientRect()
-                  .width ?? 0;
+                viewAs === "table"
+                  ? (document
+                      .getElementById("table-container")
+                      ?.getBoundingClientRect().width ?? 0)
+                  : rowListWidth;
 
               return (
                 <List
@@ -177,11 +209,12 @@ const ListComponent = ({
                   onScroll={onScroll}
                   viewAs={viewAs}
                   width={width}
+                  aria-label={ariaLabel}
                   // React virtualized sets "LTR" by default.
                   style={
                     {
                       direction: "inherit",
-                      "--infinite-loader-table-width": `${width}px`,
+                      "--infinite-loader-measured-width": `${width}px`,
                     } as React.CSSProperties
                   }
                   className={listClassName}

@@ -42,9 +42,10 @@ const PriceDetailsDialog = observer(
       tariffDueTodayAmount,
       isTariffDueTodayCalculating,
       formatPaymentCurrency,
+      formatDueTodayAmount,
       formatWalletCurrency,
       language,
-      walletBalance,
+      availableCredits,
       getConfirmButtonLabel,
     } = store;
     const { maxCountManagersByQuota } = store.quotas;
@@ -73,7 +74,7 @@ const PriceDetailsDialog = observer(
       t,
     );
 
-    const topUpShortfall = Math.max(0, Math.ceil(dueToday - walletBalance));
+    const topUpShortfall = Math.max(0, Math.ceil(dueToday - availableCredits));
     const isDelayedPaymentTopUp =
       !isDowngradePlan && isDelayedPaymentMethod && topUpShortfall > 0;
 
@@ -188,7 +189,7 @@ const PriceDetailsDialog = observer(
                     <Loader color="" size="16px" type={LoaderTypes.track} />
                   ) : (
                     <Text as="span" fontSize="14px" fontWeight={600}>
-                      {formatPaymentCurrency(dueToday)}
+                      {formatDueTodayAmount(dueToday)}
                     </Text>
                   )}
                 </div>

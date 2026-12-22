@@ -8,25 +8,15 @@ import { useIsDesktop } from "../../hooks/use-is-desktop";
 import { useVirtualKeyboardInset } from "../../hooks/useVirtualKeyboardInset";
 
 import { ChatToolbar } from "../chat-toolbar";
+import { AnalyzeBanner } from "./components/analyze-banner";
 import { ChatNoAccessScreen } from "./components/chat-no-access-screen";
 import { useAiChatStore } from "../providers/ai-chat-store/AiChatStoreProvider";
 import ContextRoomSync from "../providers/context-room/ContextRoomSync";
+import ContextFolderSync from "../providers/context-folder/ContextFolderSync";
+import { openAiSettings } from "../providers/settings-links";
 
 import styles from "./NewChat.module.scss";
 import type { ChatProps } from "./chat.types";
-
-// The in-chat AI settings section now lives in DocSpace portal settings.
-const AI_SETTINGS_URL = "/portal-settings/ai-settings";
-
-// The Chat bit of a profile's capability mask (ASC.AI.Integration).
-const CHAT_CAPABILITY = 0x01;
-
-// Whether a profile can drive a chat round, the way the widget's model
-// pickers decide it: no mask predates capability reporting and is allowed, an
-// explicit one must carry the Chat bit. Image-only gateway models (Nano
-// Banana) stay in the profiles list, but the picker never offers them.
-const isChatCapable = ({ capabilities }: { capabilities?: number }) =>
-  !capabilities || (capabilities & CHAT_CAPABILITY) !== 0;
 
 const NewChat: React.FC<ChatProps> = observer(
   ({ aiReady = true, noAccessProps, isAgents }) => {
@@ -35,9 +25,10 @@ const NewChat: React.FC<ChatProps> = observer(
     const stores = useStores();
     const currentPage = stores.useRouter((s) => s.currentPage);
     const setCurrentPage = stores.useRouter((s) => s.setCurrentPage);
-    const profiles = stores.useProfilesStore((s) => s.profiles);
-    const hasProfiles = profiles.length > 0;
-    const hasChatProfiles = profiles.some(isChatCapable);
+    // The portal-wide flags: the chat starts knowing only its assigned
+    // profiles, so the list's length says nothing about the catalogue.
+    const hasProfiles = stores.useProfilesStore((s) => s.hasProfiles);
+    const hasChatProfiles = stores.useProfilesStore((s) => s.hasChatProfiles);
     const profilesInitialized = stores.useProfilesStore((s) => s.initialized);
     // Empty string when no thread is selected (see ThreadsStoreState.threadId).
     const threadId = stores.useThreadsStore((s) => s.threadId);
@@ -46,10 +37,21 @@ const NewChat: React.FC<ChatProps> = observer(
 
     const isFullScreen = aiChatStore.effectiveFullscreen;
 
+    // "Analyze responses" names its form in a bar above the chat
+    // (AnalyzeBanner) instead of a chip on the composer, so the chip row is
+    // hidden for the whole mode. The mode takes no other attachment, so the
+    // row holds nothing else to lose.
+    const isAnalyzeMode = aiChatStore.isAnalyzeMode;
+
     // On mobile/tablet the virtual keyboard covers the bottom of the layout
     // viewport, hiding the composer. Reserve the covered height inside the
     // chat pane so the composer (and the thread above it) stays visible.
-    const keyboardInset = useVirtualKeyboardInset(!isDesktop);
+    // The overlap is measured against the pane's own bottom edge: on iPhone
+    // the `innerHeight` formula came out as 0 under the keyboard (Bug 82722).
+    // The inset is padding inside the bounded border-box pane, so it never
+    // moves that edge.
+    const chatPanelRef = React.useRef<HTMLElement>(null);
+    const keyboardInset = useVirtualKeyboardInset(!isDesktop, chatPanelRef);
     const keyboardInsetStyle = keyboardInset
       ? { paddingBottom: keyboardInset }
       : undefined;
@@ -103,9 +105,13 @@ const NewChat: React.FC<ChatProps> = observer(
     const chatPanel = (
       <>
         {/* The chat is open: connect the current room as context if it
-            holds a .ai folder (see ContextRoomSync). */}
+            holds a skill file (see ContextRoomSync). */}
         <ContextRoomSync />
+        {/* And keep the place the chat is open in among its data sources
+            (see ContextFolderSync). */}
+        <ContextFolderSync />
         {showToolbar ? <ChatToolbar /> : null}
+        {showActivationScreen ? null : <AnalyzeBanner />}
         {chatBody}
       </>
     );
@@ -121,7 +127,7 @@ const NewChat: React.FC<ChatProps> = observer(
       // doesn't loop.
       if (currentPage === "settings") {
         setCurrentPage("chat");
-        window.DocSpace?.navigate(AI_SETTINGS_URL);
+        openAiSettings();
       }
     }, [currentPage, setCurrentPage]);
 
@@ -144,14 +150,22 @@ const NewChat: React.FC<ChatProps> = observer(
         }
         return (
           <section className={styles.splitView}>
-            <div className={styles.historyColumn}>
-              <ChatList
-                hideHeader
-                alwaysShowActions
-                className={styles.chatListWrapper}
-              />
+            <div className={styles.splitViewGrid}>
+              <div className={styles.historyColumn}>
+                <ChatList
+                  hideHeader
+                  alwaysShowActions
+                  className={styles.chatListWrapper}
+                />
+              </div>
+              <div
+                className={classNames(styles.chatPanel, {
+                  [styles.analyzeMode]: isAnalyzeMode,
+                })}
+              >
+                {chatPanel}
+              </div>
             </div>
-            <div className={styles.chatPanel}>{chatPanel}</div>
           </section>
         );
 
@@ -162,7 +176,13 @@ const NewChat: React.FC<ChatProps> = observer(
       // an empty panel with no way back (hosts without `noAccessProps`).
       default:
         return (
-          <section className={styles.chatPanel} style={keyboardInsetStyle}>
+          <section
+            className={classNames(styles.chatPanel, {
+              [styles.analyzeMode]: isAnalyzeMode,
+            })}
+            ref={chatPanelRef}
+            style={keyboardInsetStyle}
+          >
             {chatPanel}
           </section>
         );

@@ -1,17 +1,20 @@
 import type { CSSProperties, ComponentProps } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 
 import CatalogFolderReactSvgUrl from "../../assets/icons/16/catalog.folder.react.svg?url";
 
 import { MainButton } from ".";
+
+const onNewDocument = fn().mockName("New document");
 
 const itemsModel = [
   {
     key: 0,
     label: "New document",
     icon: CatalogFolderReactSvgUrl,
+    onClick: onNewDocument,
   },
   {
     key: 1,
@@ -65,7 +68,7 @@ const meta = {
     text: {
       control: "text",
       description:
-        "Text drawn in the button. It is the whole label: the component takes no children",
+        "Text drawn in the button. It is the whole label: the component takes no children.",
       table: {
         defaultValue: { summary: '"Button"' },
       },
@@ -73,7 +76,7 @@ const meta = {
     isDisabled: {
       control: "boolean",
       description:
-        "Whether the button is inert: it dims to 60% opacity and a click neither opens the menu nor calls `onAction`",
+        "Whether the button is inert: it dims to 60% opacity, the click and the keys are dropped, and `aria-disabled` is set. It stays focusable.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -81,57 +84,51 @@ const meta = {
     isDropdown: {
       control: "boolean",
       description:
-        "Whether a click opens the menu built from `model`, with an arrow beside the text. When off, the click calls `onAction` instead",
+        "Whether clicking opens the menu built from `model`. When `false`, the click calls `onAction` instead.",
       table: {
         defaultValue: { summary: "true" },
       },
     },
-    opened: {
-      control: false,
-      description:
-        "Ignored. Nothing reads this prop, and it reaches the button's element as an unknown attribute",
-    },
     onAction: {
       action: "onAction",
       description:
-        "Called with the click event when the button is clicked. Only reached while `isDropdown` is off",
+        "Called with the event when the button is clicked or activated with Enter or Space. Only reached while `isDropdown` is `false`.",
     },
     model: {
       // The icons are data URIs too long to edit, and they stretch the table.
       control: false,
       description:
-        "Items of the menu: a label with an optional icon and description, a separator, or a nested list under `items`. Required even when `isDropdown` is off and nothing reads it",
+        "Items of the menu. Only read while `isDropdown` is `true`; may be left out otherwise.",
     },
     hideArrow: {
       control: "boolean",
       description:
-        "Whether the arrow beside the text is left out. A click still opens the menu",
+        "Whether the arrow beside the text is left out. The menu still opens.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     className: {
       control: "text",
-      description:
-        "Class added to the button, after the component's own classes",
+      description: "Applied to the button, after the component's own classes.",
     },
     id: {
       control: "text",
-      description: "Id of the button, not of the wrapper around it",
+      description: "Applied to the button, not to the wrapper around it.",
     },
     style: {
       control: "object",
-      description: "Inline style of the button",
+      description: "Applied to the button as inline style.",
     },
     setRefMap: {
       control: false,
       description:
-        "Called on mount and on every window resize with a key and the button's element, so a host can find the button, for example to point a guided tour at it",
+        "Registers the button's element (a `<button>`) in the portal's guidance map, for the onboarding tour.",
     },
     anchorRef: {
       control: false,
       description:
-        "Element the menu opens under and takes its width from. Without it the button's own box is used; pass an outer wrapper when the button sits inside a larger clickable area",
+        "Element the menu is anchored to and sized from. Without it the button's own box is used; pass an outer wrapper when the button sits inside a larger clickable area.",
     },
   },
 } satisfies Meta<typeof MainButton>;
@@ -144,6 +141,27 @@ const Wrapper = (props: { children: React.ReactNode }) => {
   return <div style={{ maxWidth: "210px" }}>{props.children}</div>;
 };
 
+type PlayContext = Parameters<NonNullable<Story["play"]>>[0];
+
+const clickButton = async (
+  { canvas, userEvent }: PlayContext,
+  text: string,
+) => {
+  const button = canvas.getByRole("button", { name: text });
+  await userEvent.click(button);
+  return button;
+};
+
+// The menu fades in, so an item is found first and seen a moment later.
+const findVisibleItem = async (name: string | RegExp) => {
+  const item = await screen.findByRole("menuitem", { name });
+  await waitFor(() => expect(item).toBeVisible());
+  return item;
+};
+
+const isMenuOpen = () =>
+  screen.queryAllByRole("menuitem").some((item) => item.checkVisibility());
+
 export const Default: Story = {
   render: (args) => (
     <Wrapper>
@@ -154,11 +172,33 @@ export const Default: Story = {
     text: "Main Button",
     model: itemsModel,
   },
+  play: async (context) => {
+    const button = await clickButton(context, "Main Button");
+    const item = await findVisibleItem("New document");
+    // A tap draws no grey flash over the button.
+    await expect(
+      getComputedStyle(button).getPropertyValue("-webkit-tap-highlight-color"),
+    ).toBe("rgba(0, 0, 0, 0)");
+    await expect(button).toHaveAttribute("aria-haspopup", "menu");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+
+    // Without descriptions the menu takes the button's width.
+    const menu = item.closest(".p-contextmenu") as HTMLElement;
+    await expect(menu.getBoundingClientRect().width).toBeCloseTo(
+      button.getBoundingClientRect().width,
+      0,
+    );
+
+    await context.userEvent.click(item);
+    await expect(onNewDocument).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(isMenuOpen()).toBe(false));
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "The button with its menu: click it to open the list of things to create, then change any other prop live in the Controls panel below.",
+          "The button with its menu, which opens on click with the list of things to create.",
       },
       source: {
         code: `<MainButton text="Main Button" model={itemsModel} />`,
@@ -182,11 +222,19 @@ const DisabledTemplate = () => {
 
 export const Disabled: Story = {
   render: () => <DisabledTemplate />,
+  play: async (context) => {
+    // A disabled button drops the click: no menu opens. It stays focusable
+    // and says it is disabled.
+    const button = await clickButton(context, "Disabled Button");
+    await expect(isMenuOpen()).toBe(false);
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await expect(button).not.toBeDisabled();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "MainButton in a disabled state. The button cannot be interacted with and appears with reduced opacity.",
+          "A disabled button at reduced opacity; a click or a key does nothing (`isDisabled`). It stays in the tab order and is announced as disabled.",
       },
       source: {
         code: `<MainButton text="Disabled Button" isDisabled isDropdown={false} model={[]} />`,
@@ -209,12 +257,22 @@ const DisabledWithDropdownTemplate = () => {
 };
 
 export const DisabledWithDropdown: Story = {
+  name: "Disabled with a menu",
   render: () => <DisabledWithDropdownTemplate />,
+  play: async (context) => {
+    const button = await clickButton(context, "Disabled with Dropdown");
+    // Nor does the keyboard open it.
+    button.focus();
+    await context.userEvent.keyboard("{Enter}");
+    await context.userEvent.keyboard(" ");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(isMenuOpen()).toBe(false);
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+  },
   parameters: {
     docs: {
       description: {
-        story:
-          "MainButton with a dropdown menu in a disabled state. Both the button and dropdown are non-interactive.",
+        story: "A disabled button with a menu: the menu does not open either.",
       },
       source: {
         code: `<MainButton text="Disabled with Dropdown" isDropdown isDisabled model={itemsModel} />`,
@@ -224,6 +282,7 @@ export const DisabledWithDropdown: Story = {
 };
 
 export const WithAction: Story = {
+  name: "Single action",
   render: (args) => (
     <Wrapper>
       <MainButton {...args} />
@@ -235,11 +294,22 @@ export const WithAction: Story = {
     model: [],
     onAction: fn(),
   },
+  play: async (context) => {
+    // isDropdown off: no arrow, and the click calls onAction.
+    const button = await clickButton(context, "Click Me");
+    await expect(context.args.onAction).toHaveBeenCalledTimes(1);
+    await expect(button.querySelector("svg")).toBeNull();
+    await expect(button).not.toHaveAttribute("aria-haspopup");
+    // Enter and Space call it too.
+    await context.userEvent.keyboard("{Enter}");
+    await context.userEvent.keyboard(" ");
+    await expect(context.args.onAction).toHaveBeenCalledTimes(3);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "For a single action that needs no menu: the button has no arrow, and a click is reported in the Actions panel instead of opening a list (`isDropdown={false}`, `onAction`).",
+          "A button for a single action, with no arrow (`isDropdown={false}`). A click calls `onAction` instead of opening a list.",
       },
       source: {
         code: `<MainButton text="Click Me" isDropdown={false} model={[]} onAction={handleClick} />`,
@@ -279,12 +349,25 @@ const WithItemDescriptionsTemplate = () => {
 };
 
 export const WithItemDescriptions: Story = {
+  name: "Items with descriptions",
   render: () => <WithItemDescriptionsTemplate />,
+  play: async (context) => {
+    const button = await clickButton(context, "Create");
+    const item = await findVisibleItem(/Blank document/);
+    await expect(item).toHaveTextContent(
+      "Start from an empty page and add the content yourself.",
+    );
+    // With descriptions the menu grows past the button's width.
+    const menu = item.closest(".p-contextmenu") as HTMLElement;
+    await expect(menu.getBoundingClientRect().width).toBeGreaterThan(
+      button.getBoundingClientRect().width,
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "For choices that need a word of explanation: click the button and each item shows its label with a description under it, while the menu grows wider than the button to fit the text (`description` on the items of `model`).",
+          "A menu whose items each show a description under the label (`description` on the items of `model`). The menu grows wider than the button to fit the text.",
       },
       source: {
         code: `<MainButton
@@ -318,12 +401,40 @@ const WithDropdownTemplate = () => {
 };
 
 export const WithDropdown: Story = {
+  name: "Full menu",
   render: () => <WithDropdownTemplate />,
+  play: async (context) => {
+    await clickButton(context, "Create new");
+    // A nested list opens from its parent item.
+    // On a desktop width a nested list opens when its parent is hovered.
+    await context.userEvent.hover(await findVisibleItem("Master form"));
+    await findVisibleItem("From blank");
+    await expect(screen.getAllByRole("separator").length).toBeGreaterThan(0);
+
+    // The keyboard reaches the same menu: Escape closes it, Tab focuses the
+    // button, Enter opens it without picking an item, Enter again picks the
+    // highlighted one.
+    const button = context.canvas.getByRole("button", { name: "Create new" });
+    await context.userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(isMenuOpen()).toBe(false));
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    button.blur();
+    await context.userEvent.tab();
+    await expect(button).toHaveFocus();
+    onNewDocument.mockClear();
+    await context.userEvent.keyboard("{Enter}");
+    await findVisibleItem("New document");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(onNewDocument).not.toHaveBeenCalled();
+    await context.userEvent.keyboard("{Enter}");
+    await expect(onNewDocument).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(isMenuOpen()).toBe(false));
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "MainButton with a full dropdown menu including icons, nested sub-menus, and separators. Click the button to see the dropdown.",
+          "A full menu with icons, nested sub-menus and separators. A click or Enter opens it; the arrow keys move through it and Escape closes it.",
       },
       source: {
         code: `<MainButton
@@ -347,6 +458,7 @@ export const WithDropdown: Story = {
 };
 
 export const WithoutArrow: Story = {
+  name: "Without the arrow",
   render: (args) => (
     <Wrapper>
       <MainButton {...args} />
@@ -357,11 +469,17 @@ export const WithoutArrow: Story = {
     model: itemsModel,
     hideArrow: true,
   },
+  play: async (context) => {
+    // No arrow, yet a click still opens the menu.
+    const button = await clickButton(context, "Create new");
+    await expect(button.querySelector("svg")).toBeNull();
+    await findVisibleItem("New document");
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "For a button whose label alone says it opens a list: the arrow beside the text is gone, yet a click still opens the same menu (`hideArrow`).",
+          "A button with no arrow beside the text, for a label that alone says it opens a list (`hideArrow`). A click still opens the menu.",
       },
       source: {
         code: `<MainButton text="Create new" model={itemsModel} hideArrow />`,
@@ -372,6 +490,7 @@ export const WithoutArrow: Story = {
 
 // Framed on Docs, tall enough for the open menu: the theme provider stamps data-dir on <html>, which would flip the whole page.
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: (args) => (
     <div dir="rtl">
       <Wrapper>
@@ -384,13 +503,22 @@ export const RightToLeft: Story = {
     model: itemsModel,
   },
   globals: { direction: "rtl" },
+  play: async ({ canvas }) => {
+    // The arrow moves to the left of the label.
+    const button = canvas.getByTestId("main-button");
+    const label = canvas.getByText("\u062c\u062f\u064a\u062f");
+    const arrow = button.querySelector("svg") as SVGElement;
+    await expect(arrow.getBoundingClientRect().right).toBeLessThanOrEqual(
+      label.getBoundingClientRect().left + 1,
+    );
+  },
   parameters: {
     noPadding: true,
     docs: {
       story: { inline: false, height: "304px" },
       description: {
         story:
-          'The button in a right-to-left layout: the text moves to the right edge and the arrow to the left; click it and the menu opens with its icons on the right and the sub-menu chevron on the left. The wrapper carries `dir="rtl"`; the direction also comes from the theme\'s `interfaceDirection` (the Direction toolbar).',
+          'The button in a right-to-left layout, with the text at the right edge and the arrow at the left. Its menu has the icons on the right and the sub-menu chevron on the left. The wrapper carries `dir="rtl"`; the direction can also come from the theme\'s `interfaceDirection`.',
       },
       source: {
         code: `<div dir="rtl">
@@ -402,6 +530,21 @@ export const RightToLeft: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS customization",
+  play: async ({ canvas }) => {
+    // The styled button sits inside the group element.
+    await expect(
+      canvas.getByTestId("main-button").firstElementChild as HTMLElement,
+    ).toHaveStyle({
+      backgroundColor: "rgb(0, 130, 201)",
+      borderRadius: "50px",
+    });
+    await expect(canvas.getByText("New")).toHaveStyle({
+      color: "rgb(255, 255, 255)",
+      fontSize: "14px",
+      fontWeight: "600",
+    });
+  },
   render: () => (
     <div
       style={
@@ -425,7 +568,7 @@ export const CssCustomization: Story = {
   parameters: {
     docs: {
       description: {
-        story: `Every overridable variable set on a wrapper around one button -- the variables are listed under CSS variables on this page. Click it to see the menu keep the button's new width.`,
+        story: `Every overridable variable, set on a wrapper around one button. The menu it opens keeps the button's new width.`,
       },
       source: {
         code: `<div

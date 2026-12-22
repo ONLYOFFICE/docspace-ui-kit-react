@@ -3,6 +3,7 @@ import type { ComponentProps, CSSProperties } from "react";
 import { useState } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, waitFor, within } from "storybook/test";
 
 import { DragAndDrop } from ".";
 
@@ -17,7 +18,7 @@ const meta = {
     isDropZone: {
       control: "boolean",
       description:
-        "Passes drag events on to a drop target around this one, which then takes the drop in place of this element's `onDrop`. Without it the events stop here",
+        "Lets drag events bubble out of this element to a drop target above it. Without it they are stopped here.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -25,7 +26,7 @@ const meta = {
     dragging: {
       control: "boolean",
       description:
-        "Your own flag that a drag is in progress. The element is highlighted only while it is set, and gets the stronger accept colour while files are held over it",
+        'Your own "a drag is in progress" flag. **Nothing is highlighted without it** — the accept colour is nested inside this state.',
       table: {
         defaultValue: { summary: "false" },
       },
@@ -33,7 +34,7 @@ const meta = {
     isDragDisabled: {
       control: "boolean",
       description:
-        "Fades the element to 40%. The drop is not blocked: `onDrop` still fires",
+        "Fades the element to 40%. It does not stop the drop: `onDrop` still fires.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -41,53 +42,69 @@ const meta = {
     onDrop: {
       action: "dropped",
       description:
-        "Called with the dropped files; not called when the drop carried none",
+        "Called with the dropped files, and skipped when the drop carried none. Nothing is rejected: there is no type or size filter here.",
     },
     onDragOver: {
       action: "dragOver",
       description:
-        "Called on every drag-over with the drag-active flag from the last render, which is still `false` on the first event of a drag",
+        "Called on every drag-over with the drag-active flag from the last render. On the first event of a drag that flag is still `false`.",
     },
     onDragLeave: {
       action: "dragLeave",
-      description: "Called when the dragged files leave the element",
+      description: "Called when the dragged selection leaves the target.",
     },
     onMouseDown: {
       action: "mouseDown",
-      description: "Called when the pointer is pressed on the element",
+      description:
+        "Called when the pointer is pressed. It is passed straight to the element, not through the drop library.",
     },
     children: {
       description:
-        "What the drop target wraps; the element fills its parent's height around it",
+        "What the drop target wraps. The component adds no layout of its own beyond filling its parent's height.",
     },
     className: {
       control: "text",
       description:
-        "Added after the component's own classes on the outer element",
+        "Added after the component's own classes on the outer element.",
     },
     style: {
       description:
-        "Inline style of the outer element, also the place to override the drag colours and the faded opacity",
+        "Inline style of the outer element, and where the `--dnd-*` custom properties go.",
     },
-    value: {
-      control: false,
-      description: "Ignored: nothing reads it",
-    },
-    targetFile: {
-      control: false,
-      description: "Ignored: nothing calls it",
-    },
-    forwardedRef: {
-      control: false,
-      description:
-        "Ignored: the element's ref belongs to the drop library, and this one is never attached",
-    },
+  },
+  args: {
+    onDrop: fn(),
+    onDragOver: fn(),
+    onDragLeave: fn(),
+    onMouseDown: fn(),
   },
 } satisfies Meta<typeof DragAndDrop>;
 
 type Story = StoryObj<ComponentProps<typeof DragAndDrop>>;
 
 export default meta;
+
+const targets = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLElement>(".drag-and-drop"));
+
+// A drag carrying one file, as the browser builds it for a desktop drag.
+// Dispatched natively: fireEvent rebuilds the DataTransfer and loses the
+// files, so the drop library would not see a file drag at all.
+const fileDrag = () => {
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(
+    new File(["report"], "report.txt", { type: "text/plain" }),
+  );
+  const send = (target: HTMLElement, type: string) =>
+    target.dispatchEvent(
+      new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }),
+    );
+  return {
+    enter: (target: HTMLElement) => send(target, "dragenter"),
+    over: (target: HTMLElement) => send(target, "dragover"),
+    drop: (target: HTMLElement) => send(target, "drop"),
+  };
+};
 
 const InteractiveDropZone = (args: ComponentProps<typeof DragAndDrop>) => {
   const [isDragging, setIsDragging] = useState(false);
@@ -145,12 +162,38 @@ const InteractiveDropZone = (args: ComponentProps<typeof DragAndDrop>) => {
 };
 
 export const Default: Story = {
+  name: "Host keeps the drag flag",
   render: (args) => <InteractiveDropZone {...args} />,
+  play: async ({ args, canvas, canvasElement }) => {
+    const [target] = targets(canvasElement);
+    await expect(canvas.getByText("Drag files here")).toBeVisible();
+
+    // Files held over the target: the accept state and the host's flag.
+    const drag = fileDrag();
+    drag.enter(target);
+    drag.over(target);
+    await waitFor(() => expect(target.className).toMatch(/dragAccept/));
+    await expect(args.onDragOver).toHaveBeenCalled();
+    drag.over(target);
+    await waitFor(() =>
+      expect(canvas.getByText("Drop files here")).toBeVisible(),
+    );
+    await expect(target.className).toMatch(/dragging/);
+
+    // The drop hands over the files.
+    drag.drop(target);
+    await waitFor(() => expect(args.onDrop).toHaveBeenCalledTimes(1));
+    const [files] = (args.onDrop as ReturnType<typeof fn>).mock.calls[0] as [
+      File[],
+    ];
+    await expect(files.map((file) => file.name)).toEqual(["report.txt"]);
+    await waitFor(() => expect(target.className).not.toMatch(/dragAccept/));
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "The usual setup: the host keeps its own drag flag and passes it back. Drag files from your desktop over the box to see the background change and the dropped files arrive in the Actions panel (`onDragOver`, `dragging`, `onDrop`).",
+          "The usual setup: the host keeps its own drag flag and passes it back (`onDragOver`, `dragging`). Files held over the box tint its background, and a drop hands them to `onDrop`.",
       },
       source: {
         code: `const [dragging, setDragging] = useState(false);
@@ -172,15 +215,25 @@ export const Default: Story = {
 };
 
 export const WithDraggingState: Story = {
+  name: "Held in the dragging state",
   render: (args) => <InteractiveDropZone {...args} />,
   args: {
     dragging: true,
+  },
+  play: async ({ canvasElement }) => {
+    // Highlighted without any drag.
+    const [target] = targets(canvasElement);
+    await expect(target.className).toMatch(/dragging/);
+    await expect(target.className).not.toMatch(/dragAccept/);
+    await expect(getComputedStyle(target).backgroundColor).not.toBe(
+      "rgba(0, 0, 0, 0)",
+    );
   },
   parameters: {
     docs: {
       description: {
         story:
-          "The drag background held on without an actual drag, to check how the highlight looks in each theme (`dragging`). Drag a file over it to see the stronger accept colour on top.",
+          "The drag background held on without an actual drag, to check the highlight in each theme (`dragging`). Files held over it switch to the stronger accept colour.",
       },
       source: {
         code: `<DragAndDrop dragging onDrop={(files) => upload(files)}>
@@ -192,15 +245,25 @@ export const WithDraggingState: Story = {
 };
 
 export const Disabled: Story = {
+  name: "Faded",
   render: (args) => <InteractiveDropZone {...args} />,
   args: {
     isDragDisabled: true,
+  },
+  play: async ({ args, canvasElement }) => {
+    const [target] = targets(canvasElement);
+    await expect(getComputedStyle(target).opacity).toBe("0.4");
+    // Only a look: the drop still arrives.
+    const drag = fileDrag();
+    drag.enter(target);
+    drag.drop(target);
+    await waitFor(() => expect(args.onDrop).toHaveBeenCalledTimes(1));
   },
   parameters: {
     docs: {
       description: {
         story:
-          "A target the user may not upload to, faded to 40% (`isDragDisabled`). The fade is only a look: drop a file and it still arrives in the Actions panel, so the host has to ignore it in `onDrop`.",
+          "A target the user may not upload to, faded to 40% (`isDragDisabled`). The fade is only a look: a dropped file still reaches `onDrop`, so the host has to ignore it there.",
       },
       source: {
         code: `<DragAndDrop
@@ -246,15 +309,28 @@ const NestedTargetsDemo = (args: ComponentProps<typeof DragAndDrop>) => {
 };
 
 export const NestedTargets: Story = {
+  name: "Nested targets",
   render: (args) => <NestedTargetsDemo {...args} />,
   args: {
     isDropZone: true,
+  },
+  play: async ({ args, canvas, canvasElement }) => {
+    const [, inner] = targets(canvasElement);
+    // With isDropZone the drop is handed to the outer target.
+    const drag = fileDrag();
+    drag.enter(inner);
+    drag.drop(inner);
+    await waitFor(() =>
+      expect(canvas.getByText("Outer target: 1 drops")).toBeVisible(),
+    );
+    await expect(canvas.getByText("Inner target: 0 drops")).toBeVisible();
+    await expect(args.onDrop).not.toHaveBeenCalled();
   },
   parameters: {
     docs: {
       description: {
         story:
-          "A folder row inside a panel that also takes files. Drop a file on the inner box: with `isDropZone` on, the outer counter goes up and the inner one does not, because the drop is handed to the outer target. Turn `isDropZone` off in the Controls panel below and the inner box keeps the drop.",
+          "A folder row inside a panel that also takes files, each with a drop counter. With `isDropZone` on the inner box, a drop there is handed to the outer target, whose counter goes up. Without it the inner box keeps the drop.",
       },
       source: {
         code: `<DragAndDrop onDrop={uploadToPanel}>
@@ -269,6 +345,7 @@ export const NestedTargets: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: () => (
     <div
       style={{
@@ -332,10 +409,26 @@ export const CssCustomization: Story = {
       </div>
     </div>
   ),
+  play: async ({ canvasElement }) => {
+    const [dragging, disabled] = targets(canvasElement);
+    await expect(getComputedStyle(dragging).backgroundColor).toBe(
+      "rgb(230, 243, 251)",
+    );
+    await expect(getComputedStyle(disabled).opacity).toBe("0.25");
+    // Files held over it switch to the accept colour.
+    const drag = fileDrag();
+    drag.enter(dragging);
+    await waitFor(() =>
+      expect(getComputedStyle(dragging).backgroundColor).toBe(
+        "rgb(204, 229, 246)",
+      ),
+    );
+    await expect(within(dragging).getByText(/^Dragging/)).toBeVisible();
+  },
   parameters: {
     docs: {
       description: {
-        story: `One wrapper sets all three -- the variables are listed under CSS variables on this page. The first box is held in the dragging state for \`--dnd-dragging-bg\`; drag a file over it to see \`--dnd-accept-bg\`. The second box is there for \`--dnd-disabled-opacity\`, which only \`isDragDisabled\` switches on.`,
+        story: `Two targets under a wrapper that sets all three variables. The first is held in the dragging state with a pale blue background; files held over it turn it darker. The second is faded to 25% by \`isDragDisabled\`.`,
       },
       source: {
         code: `<div

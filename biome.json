@@ -2,7 +2,8 @@
   "$schema": "https://biomejs.dev/schemas/2.4.16/schema.json",
   "plugins": [
     "./biome-plugins/no-dynamic-i18n-key.grit",
-    "./biome-plugins/no-constants-via-i18n.grit"
+    "./biome-plugins/no-constants-via-i18n.grit",
+    "./biome-plugins/no-intl-without-latin-digits.grit"
   ],
   "formatter": {
     "enabled": false
@@ -16,6 +17,11 @@
       "!**/dist",
       "!**/storybook-static",
       "!**/site-docs",
+      "!**/ds-export",
+      "!**/.design-sync/sb-reference",
+      "!**/.design-sync/.cache",
+      "!**/ds-bundle",
+      "!**/.ds-sync",
       "!**/playwright-report",
       "!**/test-results",
       "!**/.git",
@@ -131,5 +137,30 @@
         "noStaticElementInteractions": "off"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["**/.design-sync/previews/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "components/table/**",
+        ".storybook/utils/TableFileCells.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noDeprecatedImports": "off"
+          }
+        }
+      }
+    }
+  ]
 }

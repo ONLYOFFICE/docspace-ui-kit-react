@@ -10,6 +10,8 @@ import { Calendar } from "../calendar";
 import { AddButton } from "../add-button";
 import { SelectedItem } from "../selected-item";
 
+import { pickAriaProps } from "../../utils/aria-props";
+
 import type { DatePickerProps } from "./DatePicker.types";
 import styles from "./DatePicker.module.scss";
 
@@ -35,6 +37,7 @@ const DatePicker = (props: DatePickerProps) => {
     useMaxTime,
   } = props;
 
+  const aria = pickAriaProps(props);
   const calendarRef = useRef<HTMLDivElement | null>(null);
   const selectorRef = useRef<HTMLDivElement | null>(null);
   const selectedItemRef = useRef<HTMLDivElement | null>(null);
@@ -65,6 +68,13 @@ const DatePicker = (props: DatePickerProps) => {
 
   const closeCalendar = () => {
     setIsCalendarOpen(false);
+  };
+
+  const onSelectorKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      toggleCalendar();
+    }
   };
 
   const handleChange = (d: null | DateTime) => {
@@ -135,19 +145,27 @@ const DatePicker = (props: DatePickerProps) => {
           className={styles.dateSelector}
           onClick={toggleCalendar}
           ref={selectorRef}
+          {...aria}
           data-testid="date-selector"
           role="button"
-          aria-label={selectDateText}
+          aria-label={aria["aria-label"] ?? selectDateText}
           aria-expanded={isCalendarOpen}
           tabIndex={0}
+          onKeyDown={onSelectorKeyDown}
         >
-          <AddButton
-            title={selectDateText}
-            className="add-delivery-date-button"
-            iconNode={<CalendarIcon />}
-            label={selectDateText}
-            noSelect
-          />
+          {/* AddButton draws itself as a role="button" of its own; hidden from
+              assistive technology so the selector is the one button announced,
+              and out of the Tab order so it is the one tab stop. */}
+          <span aria-hidden="true" className={styles.addButton}>
+            <AddButton
+              tabIndex={-1}
+              title={selectDateText}
+              className="add-delivery-date-button"
+              iconNode={<CalendarIcon />}
+              label={selectDateText}
+              noSelect
+            />
+          </span>
         </div>
       ) : null}
 
@@ -167,10 +185,10 @@ const DatePicker = (props: DatePickerProps) => {
                   className={styles.calendarIcon}
                   data-testid="calendar-icon"
                 />
-                {formatDate(date, "dd MMM yyyy")}
+                {formatDate(date, "dd MMM yyyy", { locale })}
               </span>
             ) : (
-              formatDate(date, "dd MMM yyyy")
+              formatDate(date, "dd MMM yyyy", { locale })
             )
           }
           onClick={toggleCalendar}

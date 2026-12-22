@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { screen, render, fireEvent } from "@testing-library/react";
+import {
+  screen,
+  render,
+  fireEvent,
+  act,
+  waitFor,
+} from "@testing-library/react";
 
 import { Tabs } from ".";
 import { TabsTypes } from "./Tabs.enums";
@@ -111,6 +117,38 @@ const arrayItems: TTabItem[] = [
 ];
 
 describe("Tabs", () => {
+  it("puts a passed aria-* on the tab list, not on the wrapper", () => {
+    render(
+      <Tabs
+        items={arrayItems}
+        selectedItemId="tab1"
+        aria-label="Room views"
+        aria-describedby="views-hint"
+      />,
+    );
+
+    const tablist = screen.getByRole("tablist", { name: "Room views" });
+    expect(tablist).toHaveAttribute("aria-describedby", "views-hint");
+    expect(tablist.parentElement?.closest("[aria-label]")).toBeNull();
+  });
+
+  it("puts a passed aria-* on the secondary tab list too", () => {
+    render(
+      <Tabs
+        type={TabsTypes.Secondary}
+        items={arrayItems}
+        selectedItemId="tab1"
+        aria-label="Filters"
+      />,
+    );
+
+    expect(
+      screen
+        .getByRole("tablist", { name: "Filters" })
+        .parentElement?.closest("[aria-label]"),
+    ).toBeNull();
+  });
+
   it("renders without errors", () => {
     const { container } = render(
       <Tabs items={arrayItems} selectedItemId="tab1" />,
@@ -129,6 +167,32 @@ describe("Tabs", () => {
     const labels = screen.getAllByText("LABEL");
     expect(labels).toHaveLength(3);
   });
+
+  it.each([TabsTypes.Primary, TabsTypes.Secondary])(
+    "keeps the other type's props off the DOM (%s)",
+    (type) => {
+      const { container } = render(
+        <Tabs
+          items={arrayItems}
+          type={type}
+          selectedItemId="tab1"
+          layoutId="layout"
+          hotkeysId="keys"
+          scaled
+          withAnimation
+          stickyHeader={<span />}
+        />,
+      );
+
+      const outer = container.firstElementChild as HTMLElement;
+      for (const name of ["type", "scaled", "withanimation", "stickyheader"])
+        expect(outer).not.toHaveAttribute(name);
+      if (type === TabsTypes.Primary) {
+        expect(outer).not.toHaveAttribute("layoutid");
+        expect(outer).not.toHaveAttribute("hotkeysid");
+      }
+    },
+  );
 
   it("applies correct styles for primary tabs", () => {
     const { container } = render(
@@ -197,6 +261,21 @@ describe("Tabs", () => {
     const tab = screen.getByTestId("tab1_tab");
     tab.click();
     expect(onClickMock).toHaveBeenCalled();
+  });
+
+  it("ignores a click on a disabled tab", () => {
+    const onSelectMock = vi.fn();
+    const onClickMock = vi.fn();
+    const items = [
+      arrayItems[0],
+      { ...arrayItems[1], isDisabled: true, onClick: onClickMock },
+    ];
+    render(
+      <Tabs items={items} selectedItemId="tab0" onSelect={onSelectMock} />,
+    );
+    fireEvent.click(screen.getByTestId("tab1_tab"));
+    expect(onSelectMock).not.toHaveBeenCalled();
+    expect(onClickMock).not.toHaveBeenCalled();
   });
 
   it("applies custom className", () => {
@@ -317,7 +396,7 @@ describe("Tabs", () => {
       fireEvent.click(tab);
 
       expect(onClickMock).toHaveBeenCalled();
-      await vi.waitFor(() => {
+      await waitFor(() => {
         expect(dispatchSpy).toHaveBeenCalledWith(
           expect.objectContaining({ type: AnimationEvents.END_ANIMATION }),
         );
@@ -343,6 +422,109 @@ describe("Tabs", () => {
       // scrollToTab is called on mount with selectedItemIndex
       expect(mockScrollTo).toHaveBeenCalled();
     });
+
+    const primaryItems: TTabItem[] = [
+      ...arrayItems,
+      { id: "tab2", name: "Title3", content: <div>Third</div> },
+    ];
+
+    it("is a tablist with one tab stop on the selected tab", () => {
+      render(<Tabs items={primaryItems} selectedItemId="tab1" />);
+
+      expect(screen.getByRole("tablist")).toBeInTheDocument();
+      const tabs = screen.getAllByRole("tab");
+      expect(tabs).toHaveLength(3);
+      expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+      expect(tabs.map((tab) => tab.getAttribute("tabindex"))).toEqual([
+        "-1",
+        "0",
+        "-1",
+      ]);
+    });
+
+    it("moves the focus with the arrows, wraps, and selects only on Enter or Space", () => {
+      const onSelectMock = vi.fn();
+      render(
+        <Tabs
+          items={primaryItems}
+          selectedItemId="tab0"
+          onSelect={onSelectMock}
+        />,
+      );
+      const [first, second, third] = screen.getAllByRole("tab");
+      first.focus();
+
+      fireEvent.keyDown(first, { key: "ArrowRight" });
+      expect(second).toHaveFocus();
+      expect(second).toHaveAttribute("tabindex", "0");
+      expect(first).toHaveAttribute("tabindex", "-1");
+      expect(onSelectMock).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(second, { key: "ArrowLeft" });
+      fireEvent.keyDown(first, { key: "ArrowLeft" });
+      expect(third).toHaveFocus();
+
+      fireEvent.keyDown(third, { key: "Home" });
+      expect(first).toHaveFocus();
+      fireEvent.keyDown(first, { key: "End" });
+      expect(third).toHaveFocus();
+
+      fireEvent.keyDown(third, { key: "Enter" });
+      expect(onSelectMock).toHaveBeenCalledWith(primaryItems[2]);
+      fireEvent.keyDown(third, { key: "ArrowLeft" });
+      fireEvent.keyDown(second, { key: " " });
+      expect(onSelectMock).toHaveBeenLastCalledWith(primaryItems[1]);
+    });
+
+    it("keeps the keys it handles from the page and lets Tab through", () => {
+      render(<Tabs items={primaryItems} selectedItemId="tab0" />);
+      const [first] = screen.getAllByRole("tab");
+      const onWindowKey = vi.fn();
+      window.addEventListener("keydown", onWindowKey);
+
+      first.focus();
+      fireEvent.keyDown(first, { key: "ArrowRight" });
+      expect(onWindowKey).not.toHaveBeenCalled();
+
+      const tab = fireEvent.keyDown(screen.getAllByRole("tab")[1], {
+        key: "Tab",
+      });
+      expect(tab).toBe(true);
+      expect(onWindowKey).toHaveBeenCalledTimes(1);
+
+      window.removeEventListener("keydown", onWindowKey);
+    });
+
+    it("moves the arrows from a tab focused by a click that selects nothing", () => {
+      render(<Tabs items={primaryItems} selectedItemId="tab0" />);
+      const [first, second] = screen.getAllByRole("tab");
+      first.focus();
+      fireEvent.keyDown(first, { key: "ArrowRight" });
+      expect(second).toHaveFocus();
+
+      act(() => first.focus());
+      fireEvent.click(first);
+      fireEvent.keyDown(first, { key: "ArrowRight" });
+      expect(second).toHaveFocus();
+    });
+
+    it("refuses a disabled tab by click and by keyboard", () => {
+      const onSelectMock = vi.fn();
+      const onClickMock = vi.fn();
+      const items = [
+        arrayItems[0],
+        { ...arrayItems[1], isDisabled: true, onClick: onClickMock },
+      ];
+      render(
+        <Tabs items={items} selectedItemId="tab0" onSelect={onSelectMock} />,
+      );
+      const disabled = screen.getByTestId("tab1_tab");
+      expect(disabled).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(disabled);
+      fireEvent.keyDown(disabled, { key: "Enter" });
+      expect(onSelectMock).not.toHaveBeenCalled();
+      expect(onClickMock).not.toHaveBeenCalled();
+    });
   });
 
   describe("SecondaryTabs details", () => {
@@ -362,9 +544,10 @@ describe("Tabs", () => {
         },
       });
 
+      const onTab2Click = vi.fn();
       const items = [
         { id: "1", name: "Tab 1", content: "1" },
-        { id: "2", name: "Tab 2", content: "2" },
+        { id: "2", name: "Tab 2", content: "2", onClick: onTab2Click },
         { id: "3", name: "Tab 3", content: "3" },
       ];
 
@@ -394,12 +577,12 @@ describe("Tabs", () => {
       // In JSDOM with these mocks, withArrows should become true
       // We might need to wait for state updates if they are async
 
-      if (arrowRight) {
-        expect(arrowRight).toBeInTheDocument();
-        // Test arrow click
-        (arrowRight as HTMLElement).click();
-        expect(onSelectMock).toHaveBeenCalledWith(items[1]);
-      }
+      expect(arrowRight).toBeInTheDocument();
+      // The arrow selects the next tab the way a click on it does, the
+      // tab's own onClick included.
+      act(() => (arrowRight as HTMLElement).click());
+      expect(onSelectMock).toHaveBeenCalledWith(items[1]);
+      expect(onTab2Click).toHaveBeenCalledTimes(1);
 
       // Restore original offsetWidth
       if (originalOffsetWidth) {
@@ -410,6 +593,52 @@ describe("Tabs", () => {
         );
       } else {
         delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+      }
+    });
+
+    it("keeps a finite width when no tab fits between the arrows", () => {
+      // A 100px row, 50px tabs: 19px of label each, and the two 32px arrows
+      // leave 36px -- less than one tab with its padding and gap. The tab size
+      // used to be divided by that zero count, and every width became Infinity.
+      const originalOffsetWidth = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        "offsetWidth",
+      );
+      Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+        configurable: true,
+        get: function () {
+          if (this.classList.contains(styles.tabs)) return 100;
+          if (this.classList.contains(styles.tab)) return 50;
+          return 0;
+        },
+      });
+
+      try {
+        const items = [
+          { id: "1", name: "Tab 1", content: "1" },
+          { id: "2", name: "Tab 2", content: "2" },
+          { id: "3", name: "Tab 3", content: "3" },
+        ];
+        render(
+          <Tabs items={items} type={TabsTypes.Secondary} selectedItemId="1" />,
+        );
+
+        // The tabs keep their measured width: 3 x (19 + 31 padding) + two
+        // 32px arrows + 3 x 4px gaps.
+        const tabList = screen.getByRole("tablist");
+        expect(tabList.style.getPropertyValue("--tabs-width")).toBe("226px");
+        expect(screen.getByTestId("1_subtab").style.width).toBe("19px");
+      } finally {
+        if (originalOffsetWidth) {
+          Object.defineProperty(
+            HTMLElement.prototype,
+            "offsetWidth",
+            originalOffsetWidth,
+          );
+        } else {
+          delete (HTMLElement.prototype as { offsetWidth?: number })
+            .offsetWidth;
+        }
       }
     });
 
@@ -531,7 +760,7 @@ describe("Tabs", () => {
       );
 
       const tab2 = screen.getByTestId("tab1_subtab");
-      tab2.click();
+      act(() => tab2.click());
 
       expect(onSelectMock).toHaveBeenCalledWith(arrayItems[1]);
     });
@@ -605,7 +834,7 @@ describe("Tabs", () => {
 
       const arrowLeft = container.querySelector(`.${styles.arrowLeft}`);
       if (arrowLeft) {
-        (arrowLeft as HTMLElement).click();
+        act(() => (arrowLeft as HTMLElement).click());
         expect(onSelectMock).toHaveBeenCalledWith(arrayItems[0]);
       }
 
@@ -619,21 +848,236 @@ describe("Tabs", () => {
       }
     });
 
-    it("handles global mouseup to set active element and deactivate hotkeys", () => {
+    it("is a tablist with one tab stop, and leaves the document's mouseup alone", () => {
+      const addSpy = vi.spyOn(document, "addEventListener");
       render(
+        <Tabs
+          items={arrayItems}
+          type={TabsTypes.Secondary}
+          selectedItemId="tab1"
+        />,
+      );
+
+      expect(screen.getByRole("tablist")).toBeInTheDocument();
+      const tabs = screen.getAllByRole("tab");
+      expect(tabs).toHaveLength(2);
+      expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+      expect(tabs[1]).toHaveAttribute("tabindex", "0");
+      expect(tabs[0]).toHaveAttribute("tabindex", "-1");
+      expect(addSpy).not.toHaveBeenCalledWith("mouseup", expect.any(Function));
+      addSpy.mockRestore();
+    });
+
+    it("does not take the Tab key from the page", () => {
+      render(
+        <Tabs
+          items={arrayItems}
+          type={TabsTypes.Secondary}
+          selectedItemId="tab0"
+          hotkeysId="bar"
+        />,
+      );
+      const event = new KeyboardEvent("keydown", {
+        key: "Tab",
+        bubbles: true,
+        cancelable: true,
+      });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it("moves the focus with the arrows and selects with Enter", () => {
+      const onSelectMock = vi.fn();
+      render(
+        <Tabs
+          items={arrayItems}
+          type={TabsTypes.Secondary}
+          selectedItemId="tab0"
+          onSelect={onSelectMock}
+        />,
+      );
+      const [first, second] = screen.getAllByRole("tab");
+      first.focus();
+      fireEvent.keyDown(first, { key: "ArrowRight" });
+      expect(second).toHaveFocus();
+      expect(second).toHaveAttribute("tabindex", "0");
+      fireEvent.keyDown(second, { key: "Enter" });
+      expect(onSelectMock).toHaveBeenCalledWith(arrayItems[1]);
+    });
+
+    const threeItems: TTabItem[] = [
+      ...arrayItems,
+      { id: "tab2", name: "Title3", content: <div>Third</div> },
+    ];
+
+    it("moves the arrows from a tab focused by a click that selects nothing", () => {
+      render(
+        <Tabs
+          items={threeItems}
+          type={TabsTypes.Secondary}
+          selectedItemId="tab0"
+        />,
+      );
+      const [first, second] = screen.getAllByRole("tab");
+      first.focus();
+      fireEvent.keyDown(first, { key: "ArrowRight" });
+      expect(second).toHaveFocus();
+
+      // A click on the tab already selected focuses it and selects nothing.
+      act(() => first.focus());
+      fireEvent.click(first);
+      fireEvent.keyDown(first, { key: "ArrowRight" });
+      expect(second).toHaveFocus();
+    });
+
+    it("keeps one tab in the tab order when the list shrinks", () => {
+      const { rerender } = render(
+        <Tabs
+          items={threeItems}
+          type={TabsTypes.Secondary}
+          selectedItemId="tab0"
+        />,
+      );
+      const tabs = screen.getAllByRole("tab");
+      tabs[0].focus();
+      fireEvent.keyDown(tabs[0], { key: "End" });
+      expect(tabs[2]).toHaveFocus();
+
+      rerender(
         <Tabs
           items={arrayItems}
           type={TabsTypes.Secondary}
           selectedItemId="tab0"
         />,
       );
-
-      const target = document.createElement("div");
-      target.focus = vi.fn();
-
-      fireEvent.mouseUp(document, { target });
-
-      expect(target.focus).toHaveBeenCalled();
+      const remaining = screen.getAllByRole("tab");
+      expect(remaining).toHaveLength(2);
+      expect(
+        remaining.filter((tab) => tab.getAttribute("tabindex") === "0"),
+      ).toHaveLength(1);
     });
+
+    it("refuses a disabled tab by click and by keyboard", () => {
+      const onSelectMock = vi.fn();
+      const onClickMock = vi.fn();
+      const items = [
+        arrayItems[0],
+        { ...arrayItems[1], isDisabled: true, onClick: onClickMock },
+      ];
+      render(
+        <Tabs
+          items={items}
+          type={TabsTypes.Secondary}
+          selectedItemId="tab0"
+          onSelect={onSelectMock}
+        />,
+      );
+      const disabled = screen.getByTestId("tab1_subtab");
+      expect(disabled).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(disabled);
+      fireEvent.keyDown(disabled, { key: "Enter" });
+      expect(onSelectMock).not.toHaveBeenCalled();
+      expect(onClickMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe.each([
+    ["primary", TabsTypes.Primary],
+    ["secondary", TabsTypes.Secondary],
+  ])("the %s bar's panel", (_, type) => {
+    const items: TTabItem[] = [
+      { id: "first", name: "First", content: <p>First text</p> },
+      { id: "second", name: "Second", content: <p>Second text</p> },
+    ];
+
+    it("is a tabpanel labelled by the selected tab, which controls it", () => {
+      render(<Tabs type={type} items={items} selectedItemId="second" />);
+
+      const panel = screen.getByRole("tabpanel", { name: "Second" });
+      expect(panel).toHaveTextContent("Second text");
+
+      const [first, second] = screen.getAllByRole("tab");
+      expect(second).toHaveAttribute("aria-controls", panel.id);
+      // The other tab's panel is not rendered, so nothing to point at.
+      expect(first).not.toHaveAttribute("aria-controls");
+    });
+
+    // jsdom lays nothing out, so every element would read as unrendered and
+    // every panel as empty: the rendered check needs a box to look at.
+    const withLayout = () =>
+      vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => {
+        const rects = [new DOMRect(0, 0, 10, 10)];
+        return Object.assign(rects, {
+          item: (i: number) => rects[i] ?? null,
+        });
+      });
+
+    it("is a Tab stop itself when it has nothing to tab to", () => {
+      const layout = withLayout();
+      render(<Tabs type={type} items={items} selectedItemId="first" />);
+
+      expect(screen.getByRole("tabpanel")).toHaveAttribute("tabindex", "0");
+      layout.mockRestore();
+    });
+
+    it("is no Tab stop of its own when it holds a control", () => {
+      const layout = withLayout();
+      render(
+        <Tabs
+          type={type}
+          items={[
+            {
+              id: "form",
+              name: "Form",
+              content: <button type="button">Save</button>,
+            },
+          ]}
+          selectedItemId="form"
+        />,
+      );
+
+      expect(screen.getByRole("tabpanel")).not.toHaveAttribute("tabindex");
+      layout.mockRestore();
+    });
+  });
+
+  it("keeps the secondary bar's scroll arrows out of the Tab order", () => {
+    mockIsMobile.value = false;
+    const original = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetWidth",
+    );
+    // A narrow bar for three wide tabs: the arrows show.
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get: function () {
+        if (this.classList.contains(styles.tabs)) return 100;
+        if (this.classList.contains(styles.tab)) return 50;
+        return 0;
+      },
+    });
+
+    try {
+      const { container } = render(
+        <Tabs
+          type={TabsTypes.Secondary}
+          items={[
+            { id: "1", name: "Tab 1", content: null },
+            { id: "2", name: "Tab 2", content: null },
+            { id: "3", name: "Tab 3", content: null },
+          ]}
+          selectedItemId="1"
+        />,
+      );
+
+      const arrows = container.querySelectorAll(`.${styles.arrowIcon}`);
+      expect(arrows).toHaveLength(2);
+      for (const arrow of arrows) {
+        expect(arrow).toHaveAttribute("tabindex", "-1");
+      }
+    } finally {
+      if (original)
+        Object.defineProperty(HTMLElement.prototype, "offsetWidth", original);
+    }
   });
 });

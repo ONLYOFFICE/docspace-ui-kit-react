@@ -8,13 +8,7 @@
     --file-input-warning-border-color: #{$dark-status-warning};
     --file-input-error-border-color: #{$dark-error-status};
     --file-input-hover-border-color: #{$gray-dark};
-    --file-input-hover-disabled-border-color: #{$gray-dark-strong};
-    --file-input-hover-warning-border-color: #{$dark-status-warning};
-    --file-input-hover-error-border-color: #{$dark-error-status};
     --file-input-focus-border-color: #{$white};
-    --file-input-focus-disabled-border-color: #{$gray-dark-strong};
-    --file-input-focus-warning-border-color: #{$dark-status-warning};
-    --file-input-focus-error-border-color: #{$dark-error-status};
     --file-input-disabled-placeholder-color: #{$gray-dark-text};
   }
 }
@@ -25,13 +19,7 @@
   --file-input-warning-border-color: #{$light-status-warning};
   --file-input-error-border-color: #{$light-error-status};
   --file-input-hover-border-color: #{$gray};
-  --file-input-hover-disabled-border-color: #{$gray-light-mid};
-  --file-input-hover-warning-border-color: #{$light-status-warning};
-  --file-input-hover-error-border-color: #{$light-error-status};
   --file-input-focus-border-color: #{$light-second-main};
-  --file-input-focus-disabled-border-color: #{$gray-light-mid};
-  --file-input-focus-warning-border-color: #{$light-status-warning};
-  --file-input-focus-error-border-color: #{$light-error-status};
   --file-input-disabled-placeholder-color: #{$gray-strong};
 
   // bridge vars — bind public overrides to internal theme tokens
@@ -69,6 +57,18 @@
   display: flex;
   position: relative;
   outline: none;
+
+  // The group is the Tab stop (its input is out of the order): it shows the
+  // keyboard focus in the accent, as the other controls do.
+  &:focus-visible {
+    outline: 2px solid
+      var(
+        --file-input-focus-ring-color,
+        var(--accent-main, var(--color-scheme-main-accent, #{$light-blue-main}))
+      );
+    outline-offset: 2px;
+    border-radius: var(--file-input-radius-v);
+  }
 
   &.base {
     width: 173px;

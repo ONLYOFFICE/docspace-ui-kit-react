@@ -17,6 +17,36 @@ describe("<Slider />", () => {
     expect(screen.getByTestId("slider")).toBeInTheDocument();
   });
 
+  it("forwards a passed aria-* to the range input", () => {
+    render(
+      <Slider
+        {...defaultProps}
+        aria-label="Volume"
+        aria-controls="player"
+        aria-keyshortcuts="Alt+V"
+      />,
+    );
+
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    expect(slider).toHaveAttribute("aria-controls", "player");
+    expect(slider).toHaveAttribute("aria-keyshortcuts", "Alt+V");
+  });
+
+  it("leaves the value and its bounds to the native range", () => {
+    const untyped = {
+      "aria-valuenow": 99,
+      "aria-valuemin": 10,
+      "aria-valuemax": 20,
+    } as object;
+    render(<Slider {...defaultProps} {...untyped} />);
+
+    const slider = screen.getByRole("slider");
+    expect(slider).not.toHaveAttribute("aria-valuenow");
+    expect(slider).not.toHaveAttribute("aria-valuemin");
+    expect(slider).not.toHaveAttribute("aria-valuemax");
+    expect(slider).toHaveValue("50");
+  });
+
   it("accepts and applies custom props", () => {
     const props = {
       id: "testId",
@@ -37,6 +67,30 @@ describe("<Slider />", () => {
     expect(slider).toHaveAttribute("max", "100");
     expect(slider).toHaveAttribute("value", "50");
     expect(slider).toHaveAttribute("step", "5");
+  });
+
+  it("passes the ARIA naming and value text onto the input", () => {
+    render(
+      <>
+        <Slider
+          {...defaultProps}
+          aria-labelledby="volume-label"
+          aria-describedby="volume-hint"
+          aria-valuetext="40 percent"
+        />
+        <span id="volume-label">Volume</span>
+        <span id="volume-hint">Applies to every room</span>
+      </>,
+    );
+    const slider = screen.getByRole("slider");
+    expect(slider).toHaveAccessibleName("Volume");
+    expect(slider).toHaveAccessibleDescription("Applies to every room");
+    expect(slider).toHaveAttribute("aria-valuetext", "40 percent");
+  });
+
+  it("takes aria-label as its name", () => {
+    render(<Slider {...defaultProps} aria-label="Zoom" />);
+    expect(screen.getByRole("slider", { name: "Zoom" })).toBeInTheDocument();
   });
 
   it("handles value changes correctly", () => {

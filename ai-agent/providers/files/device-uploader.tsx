@@ -36,16 +36,42 @@ const DeviceUploader = React.forwardRef<
 >(({ entityId, onFilesAttached }, ref) => {
   const { t } = useTranslation(["Common"]);
   const { useAttachmentsStore } = useStores();
-  const { foldersApi, operationsApi, filesSettingsApi } = useFilesApi();
+  const { foldersApi, filesApi, operationsApi, filesSettingsApi } =
+    useFilesApi();
   // What the composer accepts here, and why (see `AttachmentCap`).
   const attachmentCap = useAttachmentLimit();
   const inputRef = React.useRef<HTMLInputElement>(null);
+
+  // What the picker offers. The widget's own list is written for every host
+  // and names formats this portal's AI backend does not read (.doc, .rtf,
+  // .odt, ...): picking one only earned the "unsupported file type" toast.
+  // So the picker offers what the portal files settings say the backend
+  // extracts text from, and falls back to the widget's list until they
+  // arrive or if they name none. `uploadFilesToChat` stays the gate either
+  // way -- `accept` is a hint the user can switch off in the system dialog.
+  const [accept, setAccept] = React.useState(ATTACHMENT_ACCEPT);
+  React.useEffect(() => {
+    let cancelled = false;
+    filesSettingsApi
+      .getFilesSettings()
+      .then((res) => {
+        const readable = res.data.response?.extsFilesVectorized;
+        if (!cancelled && readable?.length) setAccept(readable.join(","));
+      })
+      .catch(() => {
+        // Keep the widget's list.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [filesSettingsApi]);
 
   const uploadFiles = React.useCallback(
     (files: File[]) =>
       uploadFilesToChat(files, {
         entityId,
         foldersApi,
+        filesApi,
         operationsApi,
         filesSettingsApi,
         useAttachmentsStore,
@@ -56,6 +82,7 @@ const DeviceUploader = React.forwardRef<
     [
       useAttachmentsStore,
       foldersApi,
+      filesApi,
       operationsApi,
       filesSettingsApi,
       entityId,
@@ -92,7 +119,7 @@ const DeviceUploader = React.forwardRef<
       multiple
       hidden
       onChange={onChange}
-      accept={ATTACHMENT_ACCEPT}
+      accept={accept}
     />
   );
 });

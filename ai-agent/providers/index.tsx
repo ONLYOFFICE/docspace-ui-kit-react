@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -46,7 +48,9 @@ import type {
   ProviderType,
   ServerAPIConfig,
   Suggestion,
+  ThreadSourceList,
   ToolCallApproveContext,
+  ToolResultRenderer,
   WebSearchProviderId,
 } from "@onlyoffice/ai-chat";
 
@@ -65,12 +69,15 @@ import { Link, LinkType } from "../../components/link";
 import { useIsMobile } from "../../hooks/use-is-mobile";
 
 import { AiChatAvailabilityContext } from "./availability";
+import { readDebugMode } from "./debug-mode";
 import { ChatIntro } from "../chat-intro";
 import { AnalyzeIntro } from "../new-chat/components/analyze-intro";
 import { storageAdapter } from "./storage";
+import { settingsAdapter } from "./settings";
 import { usePlatformAdapter } from "./platform";
 import { componentOverrides } from "./components-overrides";
 import { imageOverrides } from "./images-overrides";
+import { ImageViewerBoundary } from "./image-viewer/boundary";
 import { storeKeys } from "./stores";
 import { normalizeAiChatLocale } from "./locale";
 import { portalThemes } from "./themes";
@@ -97,16 +104,20 @@ import {
 import { addDialogSubmitInterceptor } from "./components-overrides/dialog-footer/submit-interceptors";
 import { useApi as useFilesApi } from "../../providers/api";
 import { ContextRoomProvider, type ContextRoom } from "./context-room";
+import { ContextFolderProvider, type ContextFolder } from "./context-folder";
 import ContextRoomWatcher from "./context-room/ContextRoomWatcher";
+import { CONTEXT_ROOM_CLOUD } from "./context-room/ContextRoomSync";
 import {
   useAnalyzeQuestions,
   useComposerTyping,
   useFilesIntegration,
+  useSkillSetMenu,
   type AttachedFileInfo,
   type ReadSuggestedQuestions,
   type SuggestedQuestion,
 } from "./files";
 import { resolveSuggestions, type SuggestionSet } from "./suggestions";
+import { getSettingsEntryConfig } from "./settings-links";
 import { composeCallbacks } from "./compose-callbacks";
 import {
   analyzeModeCallbacks,
@@ -120,7 +131,15 @@ import {
 } from "./files/attachment-limit";
 import { CHAT_ATTACHMENT_LIMIT } from "./files/limits";
 import { uploadFilesToChat } from "./files/upload-files";
+import { removeDeviceUpload } from "./files/device-uploads";
 import { openAttachedFile } from "./files/open-file";
+import { CreatedDocumentsRenderer } from "./files/created-document-card";
+import {
+  CreatedDocumentsContext,
+  type CreatedDocumentsContextValue,
+} from "./files/created-documents";
+import { useComposerSourceLists } from "./files/use-composer-sources";
+import { ByokBadge, isByokProfile } from "./byok-badge";
 
 // The host app (DocSpace) uses `i18n.createInstance()` and provides that
 // instance via `<I18nextProvider>` at the app root. ai-chat, however, calls
@@ -154,6 +173,16 @@ const AiChatI18nIsolator = ({
   );
 };
 
+// Loaded with the first picture opened: the media viewer brings its players
+// and its PDF view, which a chat that opens no picture never needs.
+const ChatImageViewer = lazy(() => import("./image-viewer"));
+
+// Where `ContextFolderSync` keeps which data source of a conversation it
+// connected itself: the browser's storage the conversations' sources are
+// kept in. Not during SSR, which has no storage to read.
+const contextFolderStorage =
+  typeof window === "undefined" ? undefined : settingsAdapter;
+
 type AiAgentProvidersProps = {
   locale: string;
   theme?: string;
@@ -176,22 +205,40 @@ type AiAgentProvidersProps = {
   getAgentRoomId?: () => number | null;
   openResultFile?: (fileId: number | string) => void;
   closeEditorPanel?: () => void;
+  /**
+   * The chat's own scope: the AI project the chat is open in (its id), or
+   * nothing. Threads and history are global per user whatever it is; the
+   * AI service reads the project's model and linked rooms off it.
+   */
   entityId?: string;
   /**
-   * Secondary scope for the request context (agent tools, workspace
-   * steering, profile fallback) when talking to an AI agent from outside
-   * its room: threads/history and uploads keep following `entityId`,
-   * only sends carry this value — see `WidgetConfig.contextEntityId`.
+   * The location the rounds work in: the folder or room the user is in.
+   * Sends carry it (the AI service puts it in the prompt's location line
+   * and saves generated files there), and device uploads land there; with
+   * none, in My documents. Inside an AI project the host leaves it out: the
+   * project's own context folder (picked in the project, or My documents)
+   * takes its place on the AI service. See `WidgetConfig.contextEntityId`.
    */
   contextEntityId?: string;
   /**
+   * The Rooms section is on for the portal. A host passes `false` while it
+   * is switched off in Settings -> Apps: the chat's selectors (attach, data
+   * sources, save, export, "Save to room...") then do not offer Rooms, so
+   * nothing lands in a room nobody can open. Offered by default.
+   */
+  roomsSectionAvailable?: boolean;
+  /**
    * Explicitly controls the composer model picker. The chat lib hides the
-   * picker whenever `entityId` is set, but DocSpace scopes the chat by the
-   * current folder/room, so `entityId` alone no longer means "agent chat".
-   * Pass `true` to hide the picker entirely (highest priority — it also
-   * suppresses the read-only label). To keep the fixed model visible instead
-   * of hidden — e.g. inside AI agent rooms — leave this `false` and use
-   * {@link profilePickerReadOnly} / {@link isAgentRoom}.
+   * picker whenever `entityId` is set, but here `entityId` is the AI project
+   * the chat is open in, whose picker is a read-only label of its own.
+   * Pass `true` to lock the picker (highest priority — it also wins over
+   * the read-only label). Despite the name the picker is not removed:
+   * `@onlyoffice/ai-chat` 0.6.0 and later keep a locked picker on screen,
+   * because its menu also carries the reasoning Effort row; the menu then
+   * holds the current profile as an inert row, Effort, and nothing else.
+   * To show the fixed model as plain text instead — e.g. inside AI agent
+   * rooms — leave this `false` and use {@link profilePickerReadOnly} /
+   * {@link isAgentRoom}.
    */
   hideProfilePicker?: boolean;
   /**
@@ -200,8 +247,8 @@ type AiAgentProvidersProps = {
    * dropdown) instead of an interactive combo. Forwarded to
    * `WidgetConfig.profilePickerReadOnly`; it overrides the `entityId`
    * default-hide heuristic (the label is shown even in entity chats) but
-   * NOT an explicit `hideProfilePicker` `true`, which still hides
-   * everything. Use where the host fixes the profile but still wants to
+   * NOT an explicit `hideProfilePicker` `true`, which shows the locked
+   * picker instead of the label. Use where the host fixes the profile but still wants to
    * surface which model answers — e.g. an AI agent room viewer who lacks
    * the right to change the assignment.
    */
@@ -235,11 +282,30 @@ type AiAgentProvidersProps = {
    */
   onProfilePickerSelect?: (profile: Profile, actionId?: string) => void;
   /**
+   * Awaited when the model picker is asked to open, before it shows: the
+   * host refreshes what `profilePickerActions` lists (the AI projects).
+   */
+  onProfilePickerOpen?: () => void | Promise<void>;
+  /**
    * Host override for the chat error box content (title / description /
    * action) by normalized error code — see {@link WidgetConfig.formatChatError}.
    * Return `null` to keep the library default (localized text + Retry).
    */
   formatChatError?: WidgetConfig["formatChatError"];
+  /**
+   * Whether the user may open the portal's AI settings. Only then the chat
+   * offers "Set up Web search..." in the "+" menu and "Add model..." in the
+   * model picker, and both open those settings. Off by default, so a host
+   * that does not say gets neither row.
+   */
+  canManageAiSettings?: boolean;
+  /**
+   * Whether the model may ask the user a clarifying question: the round
+   * pauses and a panel with the question takes the composer's place. Off by
+   * default, so a host that does not say keeps rounds that never pause; in
+   * the analyze mode it is off whatever the host says.
+   */
+  askUserQuestions?: boolean;
   /**
    * Fired when an opened thread's persisted context settles: the agent
    * entity the conversation last ran against, or `null` for a plain
@@ -254,6 +320,13 @@ type AiAgentProvidersProps = {
   composerHeader?: ReactNode;
   composerDisabled?: boolean;
   /**
+   * The state that keeps the chat from working right now (an empty wallet,
+   * a spending limit reached), shown as a warning bar above the composer
+   * and cleared by the host when the state ends — see
+   * {@link WidgetConfig.composerNotice}.
+   */
+  composerNotice?: WidgetConfig["composerNotice"];
+  /**
    * Welcome-screen suggestion chips. The host builds the lists for the current
    * section (room / folder context) and passes them in ready-made; which list
    * is shown depends on what the composer currently holds — see
@@ -261,13 +334,38 @@ type AiAgentProvidersProps = {
    */
   suggestions?: Suggestion[] | SuggestionSet;
   /**
-   * The room the user is standing in, offered to the chat as context. When
-   * the chat opens, `ContextRoomSync` connects it if it holds a `.ai` folder
-   * and the composer shows it with the folder's skills; `null` (outside a
-   * room, or a room kind that cannot hold the folder) drops any connection.
-   * There is no room picker: the current room is the only candidate.
+   * What an empty chat shows above the suggestion chips in place of the
+   * default illustration and tagline: the host's own notice, such as the one
+   * of an agent whose model is unavailable. Rendered by the library inside
+   * its thread layout, only while the chat is empty.
    */
-  contextRoom?: ContextRoom | null;
+  chatIntro?: React.ReactNode;
+  /**
+   * The icon the rows of the composer's Skill sets ("skills") or Knowledge
+   * bases ("knowledge") picker are drawn with in place of the rooms' own
+   * logos, for a host that draws them with one icon each. Without it the
+   * rows keep the rooms' logos. Hand over the same elements on every render:
+   * the picker reads its rooms again when the icon changes.
+   */
+  getContextRoomIcon?: (
+    kind: "skills" | "knowledge",
+  ) => React.ReactElement | undefined;
+  /**
+   * The room the user is standing in, offered to the chat as context, or
+   * the rooms of an AI project. When the chat opens, `ContextRoomSync`
+   * connects each one that is an Instructions room holding a skill file,
+   * and the composer shows them with their skills; `null` or an empty list
+   * (outside a room, or a room of another kind) drops any connection.
+   */
+  contextRoom?: ContextRoom | ContextRoom[] | null;
+  /**
+   * The place the chat is open in, by name: the room or folder of
+   * `contextEntityId`. While the chat is open `ContextFolderSync` keeps it
+   * among the chat's data sources and follows the user from place to place,
+   * beside the sources the user picks; `null` (no location, or a host that
+   * does not say) connects nothing and takes away what it connected.
+   */
+  contextFolder?: ContextFolder | null;
   /**
    * How many attachments the composer accepts in the section the host is
    * showing. Defaults to the widget's own `CHAT_ATTACHMENT_LIMIT`; the Forms
@@ -288,6 +386,15 @@ type AiAgentProvidersProps = {
    * travel as a header.
    */
   serverApi?: AiServerApi;
+  /**
+   * The signed-in user's id. The chat remembers the skill sets, knowledge
+   * bases and data sources connected to each conversation in the browser's
+   * storage, and brings them back when the conversation is opened again,
+   * after a reload as well, and the order picked for the AI Models list;
+   * the id keeps the records of the users of one browser profile apart.
+   * Without it one set of records serves them all.
+   */
+  userId?: string;
   children: ReactNode;
 };
 
@@ -355,16 +462,32 @@ const ProfilePickerAliasBridge = ({
   const { useProfilesStore } = useStores();
   const initialized = useProfilesStore((s) => s.initialized);
   const getProfileById = useProfilesStore((s) => s.getProfileById);
+  const ensureProfiles = useProfilesStore((s) => s.ensureProfiles);
   const setSessionChatProfile = useProfilesStore(
     (s) => s.setSessionChatProfile,
   );
 
   useEffect(() => {
     if (!alias || !initialized) return;
-    const profile = getProfileById(alias.profileId);
-    if (!profile) return;
-    setSessionChatProfile({ ...profile, name: alias.label });
-  }, [alias, initialized, getProfileById, setSessionChatProfile]);
+    // The chat starts knowing only its assigned profiles; the aliased one
+    // (a project's model) may be another, so the catalogue is read first.
+    let cancelled = false;
+    void ensureProfiles().then(() => {
+      if (cancelled) return;
+      const profile = getProfileById(alias.profileId);
+      if (!profile) return;
+      setSessionChatProfile({ ...profile, name: alias.label });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    alias,
+    initialized,
+    ensureProfiles,
+    getProfileById,
+    setSessionChatProfile,
+  ]);
 
   return null;
 };
@@ -421,6 +544,23 @@ const EDITOR_TOOL_NAME_BY_CHAT_TOOL: Record<string, string> = {
 // (one-off confirmation only) and open the generated file once approved.
 const GENERATE_TOOL_NAMES = Object.keys(EDITOR_TOOL_NAME_BY_CHAT_TOOL);
 
+// The tools whose result names documents they created, drawn as document
+// cards under their row (`WidgetConfig.toolResultRenderers`): the document
+// agent of ASC.AI.Chat and the editor's generate tools, which take its place
+// while it is not configured. A module constant, so the record the library
+// keys by never changes.
+const DOCUMENT_TOOL_RENDERERS: Record<string, ToolResultRenderer> =
+  Object.fromEntries(
+    ["document_agent", ...GENERATE_TOOL_NAMES].map((name) => [
+      name,
+      CreatedDocumentsRenderer,
+    ]),
+  );
+
+// The lists an agent sets for every conversation it runs: its skill sets and
+// knowledge bases (`WidgetConfig.hostOwnedSources`).
+const HOST_OWNED_SOURCES: ThreadSourceList[] = ["skillSets", "knowledgeBases"];
+
 // The chat tool name of the tool-call the approval dialog is currently
 // showing, or undefined when no call is pending.
 const getPendingToolName = (
@@ -445,6 +585,32 @@ const getPendingToolName = (
 // submit runs `reserveGeneratedFileWindow`; `openGeneratedFileWithToolCall`
 // then navigates that tab. When the pending call goes away without the tab
 // being used (deny, failed stream, no file id) the blank tab is closed.
+// The widget keeps the confirmation dialog open with a loader from "Allow"
+// until the tool result streams back, so `onToolCallApproveResult` can open
+// the generated file inside the user's gesture window. That wait only serves
+// the generate tools above; any other server-side tool (the document agent,
+// minutes of work) would hold the dialog for its whole run. For those the
+// dialog is released the moment the approval is sent: the library's own
+// release later finds nothing pending and is a no-op.
+const LongToolApprovalBridge = () => {
+  const { useServersStore } = useStores();
+  const isApprovingTool = useServersStore((s) => s.isApprovingTool);
+  const pendingToolName = useServersStore((s) =>
+    getPendingToolName(s.manageToolData),
+  );
+  const setIsApprovingTool = useServersStore((s) => s.setIsApprovingTool);
+  const setManageToolData = useServersStore((s) => s.setManageToolData);
+
+  useEffect(() => {
+    if (!isApprovingTool || pendingToolName === undefined) return;
+    if (GENERATE_TOOL_NAMES.includes(pendingToolName)) return;
+    setIsApprovingTool(false);
+    setManageToolData(undefined);
+  }, [isApprovingTool, pendingToolName, setIsApprovingTool, setManageToolData]);
+
+  return null;
+};
+
 const GenerateToolApprovalBridge = () => {
   const { useServersStore } = useStores();
   const pendingToolName = useServersStore((s) =>
@@ -505,7 +671,7 @@ const logRescopeFailure = (step: string, reload: Promise<unknown>): void => {
 // Illustration + tagline above the suggestion chips of an empty chat. Static
 // (it reads its own string through window.i18n), so one element is created
 // once and reused instead of being rebuilt per render.
-const chatIntro = <ChatIntro />;
+const defaultChatIntro = <ChatIntro />;
 // Static, so it never invalidates the widget config memo.
 const analyzeIntro = <AnalyzeIntro />;
 
@@ -543,34 +709,41 @@ const AiAgentProviders = ({
   closeEditorPanel,
   entityId,
   contextEntityId,
+  roomsSectionAvailable = true,
   hideProfilePicker = false,
   profilePickerReadOnly,
   isAgentRoom = false,
   profilePickerActions,
   profilePickerAlias,
   onProfilePickerSelect,
+  onProfilePickerOpen,
   formatChatError,
+  canManageAiSettings = false,
+  askUserQuestions = false,
   onThreadContextChange,
   composerHeader,
   composerDisabled,
+  composerNotice,
   suggestions,
+  chatIntro,
+  getContextRoomIcon,
   contextRoom,
+  contextFolder,
   attachmentLimit,
   serverApi,
+  userId,
   children,
 }: AiAgentProvidersProps) => {
   const { t } = useTranslation("Common");
   const aiChatLocale = normalizeAiChatLocale(locale);
-  const { foldersApi, operationsApi, filesSettingsApi, aiApi } = useFilesApi();
+  const { foldersApi, filesApi, operationsApi, filesSettingsApi, aiApi } =
+    useFilesApi();
 
   const aiChatTranslations = useMemo(
     () => ({
       ModelAssignmentDescription: t("Common:ModelAssignmentDescription"),
-      ...(isStandalone
-        ? null
-        : { EnableWebSearch: t("Common:EnableWebSearchInBilling") }),
     }),
-    [isStandalone, t],
+    [t],
   );
 
   // The panel store is created here rather than by `AiChatStoreProvider`
@@ -584,11 +757,19 @@ const AiAgentProviders = ({
     analyzePending,
     analyzeAttachmentId,
     analyzeFileName,
+    composerContextHidden,
+    knowledgePickerHidden,
+    sourcesManager,
+    chatAgent,
   } = useObservedFields(() => ({
     analyzeActive: aiChatStore.isAnalyzeMode,
     analyzePending: aiChatStore.isAnalyzePending,
     analyzeAttachmentId: aiChatStore.analyzeAttachmentId,
     analyzeFileName: aiChatStore.analyzeFormTitle,
+    composerContextHidden: aiChatStore.composerContextHidden,
+    knowledgePickerHidden: aiChatStore.knowledgePickerHidden,
+    sourcesManager: aiChatStore.sourcesManager,
+    chatAgent: aiChatStore.chatAgent,
   }));
 
   // Ids of attached files the backend flagged as analyzable. The attachments
@@ -597,6 +778,12 @@ const AiAgentProviders = ({
   // attachments are harmless — the lookup always intersects with the current
   // refs.
   const [analyzableIds, setAnalyzableIds] = useState<string[]>([]);
+  // The picture of the chat the user clicked, shown in the portal's media
+  // viewer rather than the chat library's own.
+  const [openedImage, setOpenedImage] = useState<
+    Parameters<NonNullable<WidgetConfig["onOpenImage"]>>[0] | null
+  >(null);
+  const closeOpenedImage = useCallback(() => setOpenedImage(null), []);
 
   const isMobile = useIsMobile();
 
@@ -634,18 +821,53 @@ const AiAgentProviders = ({
     CHAT_ATTACHMENT_LIMIT,
   );
 
+  // Where files the user brings into the chat are stored as portal files:
+  // the location the rounds work in, else the chat's own scope (an AI
+  // project), else My documents (see `uploadFilesToChat`).
+  const uploadFolderId = contextEntityId ?? entityId;
+
   // File-attachment integration: the composer "attach" actions, the message
   // "Save as file" handler, and the supporting dialogs/device-upload input.
-  // Device uploads are stored as portal files in the chat's entity scope.
   const {
     composerActions: attachActions,
+    onPickContextRooms,
+    onPickKnowledgeRooms,
+    onAddContextFolder,
+    onOpenContextRoom,
     onSaveAsFile,
+    onSaveToRoom,
     exportFormats,
     overlay,
   } = useFilesIntegration({
-    entityId,
+    entityId: uploadFolderId,
     onFilesAttached,
+    onSkillRoomsChange: sourcesManager?.onSkillRoomsChange,
+    getContextRoomIcon,
+    roomsSectionAvailable,
   });
+
+  // The composer's slash menu changes the Skill sets too. Inside an AI
+  // project they are its settings: a user who may not change them gets no
+  // "Manage skill sets" and no way to disconnect a set, and a change by one
+  // who may is saved through the project (`onSkillRoomsChange`).
+  const skillSetMenu = useSkillSetMenu({ sourcesManager, onPickContextRooms });
+
+  // The slash menu's Knowledge bases follow the same owner. In an AI project
+  // they are saved with it, so a base cannot be dropped from the chat alone
+  // and "Manage knowledge bases" opens the project's selector of them - or
+  // is left out for a user who may not change them. An ordinary chat picks its own
+  // in the room selector.
+  const sourcesOwned = !!sourcesManager;
+  const manageSources = sourcesManager?.onManage ?? null;
+  const onManageKnowledge = useMemo(
+    () =>
+      sourcesManager
+        ? manageSources
+          ? () => manageSources("knowledge")
+          : undefined
+        : onPickKnowledgeRooms,
+    [sourcesManager, manageSources, onPickKnowledgeRooms],
+  );
 
   // Platform adapter passed downstream. Its `file` adapter is wired to the
   // host's save handler, and it tracks the host locale/theme internally (the
@@ -830,10 +1052,50 @@ const AiAgentProviders = ({
       // has to be set here — `WidgetConfig.enablePagination` only reaches
       // the stores the library builds for itself.
       enablePagination: true,
+      // The skill sets, knowledge bases and data sources of each
+      // conversation are kept in the browser's storage, per user, and come
+      // back when the conversation is opened again (or the page reloads);
+      // the thread storage has no field for them. Not during SSR, which
+      // has no storage to read.
+      threadSources:
+        typeof window === "undefined"
+          ? undefined
+          : { storage: settingsAdapter, scope: userId || undefined },
+      // The order picked for the AI Models list in Settings, kept the same
+      // way: in the browser's storage, per user. Without it the list opens
+      // newest first on every page load.
+      modelsSort:
+        typeof window === "undefined"
+          ? undefined
+          : { storage: settingsAdapter, scope: userId || undefined },
     });
 
     return { stores: appStores, ctx: appCtx, serverApiConfig: config };
-  }, [isStandalone, platform, aiChatStore, serverOrigin, serverHeadersKey]);
+  }, [
+    isStandalone,
+    platform,
+    aiChatStore,
+    serverOrigin,
+    serverHeadersKey,
+    userId,
+  ]);
+
+  // The host reaches the data source selector through the panel store.
+  useEffect(() => {
+    aiChatStore.setAddDataSource(onAddContextFolder);
+    return () => aiChatStore.setAddDataSource(null);
+  }, [aiChatStore, onAddContextFolder]);
+
+  // The "+" menu's Knowledge bases and Data sources: the connected sources,
+  // each with its remove control, and the "Manage ..." row of each list.
+  const { composerKnowledge, composerDataSources } = useComposerSourceLists({
+    useCloudsStore: stores.useCloudsStore,
+    onPickKnowledgeRooms,
+    onOpenContextRoom,
+    onAddContextFolder,
+    knowledgePickerHidden,
+    sourcesManager,
+  });
 
   // While "Analyze responses" is on, the chat is about that one form: the cap
   // drops to one and the composer's attach actions go away, so the "+" menu
@@ -886,8 +1148,8 @@ const AiAgentProviders = ({
   // agent-ness of the scope the chat currently shows.
   const wasAgentRoomRef = useRef(isAgentRoom);
 
-  // Live re-scope on entityId changes (room navigation, agent pick): the
-  // bundle — and everything not scope-bound (profiles list, servers UI,
+  // Live re-scope on entityId changes (entering or leaving an AI project):
+  // the bundle — and everything not scope-bound (profiles list, servers UI,
   // router page) — stays intact; only what the scope owns is reloaded.
   // Threads re-init themselves through `WidgetConfig.entityId` (the
   // useThread hydration effect), so they are not touched here.
@@ -971,8 +1233,9 @@ const AiAgentProviders = ({
   const onDropFiles = useCallback(
     (files: File[]) =>
       uploadFilesToChat(files, {
-        entityId,
+        entityId: uploadFolderId,
         foldersApi,
+        filesApi,
         operationsApi,
         filesSettingsApi,
         useAttachmentsStore: stores.useAttachmentsStore,
@@ -981,8 +1244,9 @@ const AiAgentProviders = ({
         t,
       }),
     [
-      entityId,
+      uploadFolderId,
       foldersApi,
+      filesApi,
       operationsApi,
       filesSettingsApi,
       stores,
@@ -1018,9 +1282,31 @@ const AiAgentProviders = ({
     ],
   );
 
+  // What the cards of created documents take from the chat: the agent's
+  // name for "created by" and "Save to room...". Only a chat on an agent
+  // offers the copy: its documents lie in the conversation's own folder,
+  // while a chat with no agent (in Files, say) saves them where the user is.
+  const agentName = chatAgent?.name ?? null;
+  const isChatOnAgent = !!chatAgent;
+  const createdDocuments = useMemo<CreatedDocumentsContextValue>(
+    () => ({
+      agentName,
+      onSaveToRoom: isChatOnAgent ? onSaveToRoom : undefined,
+    }),
+    [agentName, isChatOnAgent, onSaveToRoom],
+  );
+
   const ownCallbacks = useMemo<ChatCallbacks>(
-    () => analyzeModeCallbacks(aiChatStore),
-    [aiChatStore],
+    () => ({
+      ...analyzeModeCallbacks(aiChatStore),
+      // A file the chat uploaded from the device for the draft goes with its
+      // attachment (see `device-uploads`); a file picked from the portal is
+      // the user's and stays.
+      onDraftAttachmentRemoved: ({ entryId }) => {
+        void removeDeviceUpload(filesApi, entryId);
+      },
+    }),
+    [aiChatStore, filesApi],
   );
 
   const chatCallbacks = useMemo(
@@ -1028,24 +1314,47 @@ const AiAgentProviders = ({
     [callbacks, ownCallbacks],
   );
 
+  // Read once: the key is changed by hand in the developer tools, and the
+  // page is reloaded after that.
+  const [debugMode] = useState(readDebugMode);
+
+  // The label is read here: the badge is drawn inside the chat lib's own
+  // i18n context, which does not hold the host's strings.
+  const byokLabel = t("AIByok");
+  const profilePickerBadge = useCallback(
+    (profile: Profile) =>
+      isByokProfile(profile) ? <ByokBadge label={byokLabel} /> : null,
+    [byokLabel],
+  );
+
   const widgetConfig = useMemo<WidgetConfig>(
     () => ({
+      // Off unless the user turned the debug mode on in `localStorage`
+      // (see `debug-mode.ts`); left out when off, so the library's own
+      // switches are not overridden.
+      ...(debugMode ? { debugUsage: true, debugExport: true } : {}),
       composerActions,
       composerHeader,
       composerDisabled,
+      composerNotice,
       entityId,
       contextEntityId,
       // Host-driven model-picker visibility: the lib falls back to hiding
-      // whenever entityId is set, but here entityId means "current
-      // folder/room scope", not "agent chat" — only agents fix the model.
+      // whenever entityId is set, but here entityId is the AI project the
+      // chat is open in, whose picker is a read-only label of its own.
       hideProfilePicker,
       // Read-only label instead of an interactive picker (overrides the
       // entityId hide-heuristic, deferring to an explicit hideProfilePicker).
       profilePickerReadOnly,
       profilePickerActions,
+      profilePickerBadge,
       onProfilePickerSelect,
+      onProfilePickerOpen,
       dropdownNavigation: isMobile ? "drilldown" : "flyout",
       formatChatError,
+      ...getSettingsEntryConfig(canManageAiSettings),
+      disableAskUserTool: !askUserQuestions || analyzeActive,
+      onOpenImage: setOpenedImage,
       // Hide "Always allow" only for generate tools (matched by full name).
       hideToolAllowAlways: GENERATE_TOOL_NAMES,
       onToolCallApproveResult,
@@ -1058,34 +1367,113 @@ const AiAgentProviders = ({
       suggestions: resolvedSuggestions,
       // Rendered by the library above the chips, under the same "empty chat"
       // gate — no chips, no intro.
-      suggestionsHeader: analyzeActive ? analyzeIntro : chatIntro,
+      suggestionsHeader: analyzeActive
+        ? analyzeIntro
+        : (chatIntro ?? defaultChatIntro),
 
       // Route drag-and-drop through the portal-upload + attach flow (same as
       // the "Upload from device" button) instead of the library's in-memory
       // default, so dropped DOCX/PDF/XLSX are supported too.
       onDropFiles,
       // The context room is the room the user is in, connected by
-      // ContextRoomSync; the composer's picker lists the other rooms with a
-      // .ai folder. DocSpace is one cloud to the library, so the picker
+      // ContextRoomSync; the composer's picker lists the other Instructions
+      // rooms. DocSpace is one cloud to the library, so the picker
       // skips the cloud level and lists the rooms straight away.
       hideContextClouds: true,
+      // A connected Instructions room contributes its skills and nothing
+      // else: the round's context stays the location (`contextEntityId`),
+      // so the AI service's location line and generated files follow the
+      // folder the user is in, not the room. The scope-bound behaviour the
+      // option used to buy (per-room tools and preferences) went with the
+      // AI agents.
+      contextRoomScopesRounds: false,
+      // The AI project view lists the sources beside the chat, so the
+      // "+" menu drops its Skill sets and Knowledge bases there.
+      hideComposerContext: composerContextHidden,
+      // With vectorization off on the portal no Knowledge room can be picked
+      // for a chat: the composer loses its knowledge base picker.
+      hideKnowledgePicker: knowledgePickerHidden,
+      // The "+" menu's Skill sets open the slash menu's skill list: the
+      // connected sets as groups with their skills, a bin per set and
+      // "Manage skill sets...". Inside an agent that row, as the slash
+      // menu's own, opens the host's selector of the agent's skill sets for
+      // those who may change it (an ordinary chat's opens the
+      // Instructions room picker, `onPickContextRooms`); a member who may
+      // not gets neither the row nor the bins.
+      composerSkillList: true,
+      onManageSkillSets: skillSetMenu.onManageSkillSets,
+      // Knowledge bases are picked in the room selector, several at once
+      // ("Manage knowledge bases..."), and a connected one opens in Files
+      // from its row. With knowledge search off the list keeps the bases
+      // connected earlier, each removable, and nothing to add one.
+      composerKnowledge,
+      // Data sources: any folders and rooms of the portal as the chat's
+      // context, up to the library's limit; the AI service tells the model
+      // which they are.
+      composerDataSources,
+      onPickContextRooms: skillSetMenu.onPickContextRooms,
+      hideContextRoomDisconnect: skillSetMenu.hideContextRoomDisconnect,
+      onDisconnectContextRoom: skillSetMenu.onDisconnectContextRoom,
+      onOpenContextRoom,
+      // The slash menu's "Manage knowledge bases" (the "+" menu's list is
+      // built above, in `composerKnowledge`).
+      onPickKnowledgeRooms: onManageKnowledge,
+      hideKnowledgeDisconnect: sourcesOwned,
+      onOpenKnowledgeRoom: onOpenContextRoom,
+      // The slash menu's "Manage sources": one more folder or room as a
+      // data source, the same selector the "+" menu's Data sources opens.
+      // The "+" menu's own list is `composerDataSources`, so this adds no
+      // Folder slot to it.
+      onPickFolderContext: onAddContextFolder,
+      // Inside an agent its skill sets and knowledge bases are its settings,
+      // set for every conversation: a conversation opened again does not
+      // bring back its own copy of them. Its data sources stay the user's
+      // own and come back with it.
+      hostOwnedSources: sourcesOwned ? HOST_OWNED_SOURCES : undefined,
+      // Every reply of a chat on an agent starts with the agent's logo; the
+      // default agent's replies carry none.
+      assistantLogo: chatAgent?.logo,
+      // A document a reply created is a card under its tool call: its type
+      // icon and name, "created by <agent>" in a chat on an agent, a click
+      // that opens it and "Save to room...".
+      toolResultRenderers: DOCUMENT_TOOL_RENDERERS,
     }),
     [
+      debugMode,
       composerActions,
       composerHeader,
       composerDisabled,
+      composerNotice,
       entityId,
       contextEntityId,
       analyzeActive,
       hideProfilePicker,
       profilePickerReadOnly,
       profilePickerActions,
+      profilePickerBadge,
       onProfilePickerSelect,
       isMobile,
       formatChatError,
+      canManageAiSettings,
+      askUserQuestions,
       onToolCallApproveResult,
       onDropFiles,
       resolvedSuggestions,
+      chatIntro,
+      composerContextHidden,
+      knowledgePickerHidden,
+      skillSetMenu.onPickContextRooms,
+      skillSetMenu.hideContextRoomDisconnect,
+      skillSetMenu.onDisconnectContextRoom,
+      skillSetMenu.onManageSkillSets,
+      onManageKnowledge,
+      sourcesOwned,
+      onAddContextFolder,
+      onOpenContextRoom,
+      sourcesManager,
+      chatAgent,
+      composerKnowledge,
+      composerDataSources,
       t,
     ],
   );
@@ -1138,30 +1526,64 @@ const AiAgentProviders = ({
                             onThreadContextChange={onThreadContextChange}
                           />
                           <GenerateToolApprovalBridge />
+                          <LongToolApprovalBridge />
                           <AiChatStoreProvider store={aiChatStore}>
-                            <ContextRoomProvider room={contextRoom}>
-                              <ContextRoomWatcher />
-                              <AiChatStoresBridge />
-                              {getAgentRoomId ? null : <AgentRoomIdSync />}
-                              {/* The per-section attachment cap covers the
+                            <ContextRoomProvider
+                              rooms={
+                                Array.isArray(contextRoom)
+                                  ? contextRoom
+                                  : contextRoom
+                                    ? [contextRoom]
+                                    : []
+                              }
+                            >
+                              <ContextFolderProvider
+                                folder={contextFolder}
+                                storage={contextFolderStorage}
+                                scope={userId || undefined}
+                              >
+                                <ContextRoomWatcher />
+                                <AiChatStoresBridge />
+                                {getAgentRoomId ? null : <AgentRoomIdSync />}
+                                {/* The per-section attachment cap covers the
                                   host subtree and the chat's own dialogs
                                   alike — picker, device upload, "Ask AI" row
                                   action, drop zone. */}
-                              <AttachmentLimitContext.Provider
-                                value={attachmentCap}
-                              >
-                                {/* The host subtree attaches files too (the
+                                <AttachmentLimitContext.Provider
+                                  value={attachmentCap}
+                                >
+                                  {/* The host subtree attaches files too (the
                                     "Ask AI" action, the chat-panel drop
                                     zone): hand it the same reporter the
                                     dialogs get as a prop, so `canAnalyze`
                                     survives every entry point. */}
-                                <OnFilesAttachedContext.Provider
-                                  value={onFilesAttached}
-                                >
-                                  {children}
-                                </OnFilesAttachedContext.Provider>
-                                {overlay}
-                              </AttachmentLimitContext.Provider>
+                                  <OnFilesAttachedContext.Provider
+                                    value={onFilesAttached}
+                                  >
+                                    {/* The cards the chat draws for created
+                                      documents read the agent and the copy
+                                      action from here. */}
+                                    <CreatedDocumentsContext.Provider
+                                      value={createdDocuments}
+                                    >
+                                      {children}
+                                    </CreatedDocumentsContext.Provider>
+                                  </OnFilesAttachedContext.Provider>
+                                  {overlay}
+                                  {openedImage ? (
+                                    <ImageViewerBoundary
+                                      onClose={closeOpenedImage}
+                                    >
+                                      <Suspense fallback={null}>
+                                        <ChatImageViewer
+                                          request={openedImage}
+                                          onClose={closeOpenedImage}
+                                        />
+                                      </Suspense>
+                                    </ImageViewerBoundary>
+                                  ) : null}
+                                </AttachmentLimitContext.Provider>
+                              </ContextFolderProvider>
                             </ContextRoomProvider>
                           </AiChatStoreProvider>
                         </ToolsProvider>
@@ -1181,7 +1603,11 @@ const AiAgentProviders = ({
 export default AiAgentProviders;
 
 export { useIsAiChatAvailable } from "./availability";
-export { useContextRoom, type ContextRoom } from "./context-room";
+export {
+  useContextRoom,
+  useContextRooms,
+  type ContextRoom,
+} from "./context-room";
 export { useApi, useI18n, useStores } from "@onlyoffice/ai-chat";
 export { DEFAULT_SERVER_API_ROUTES } from "@onlyoffice/ai-chat";
 export type {
@@ -1197,4 +1623,4 @@ export {
   AiChatStoreProvider,
   useAiChatStore,
 } from "./ai-chat-store";
-export type { AiChatRouterPage } from "./ai-chat-store";
+export type { AiChatAgent, AiChatRouterPage } from "./ai-chat-store";

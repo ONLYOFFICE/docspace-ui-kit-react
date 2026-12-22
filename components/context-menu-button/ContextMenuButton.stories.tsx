@@ -1,6 +1,7 @@
 import type { ComponentProps, CSSProperties } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, waitFor } from "storybook/test";
 
 import VerticalDotsReactSvgUrl from "../../assets/icons/16/vertical-dots.react.svg?url";
 
@@ -9,12 +10,19 @@ import type { ContextMenuModel } from "../context-menu";
 import { ContextMenuButton } from ".";
 import { ContextMenuButtonDisplayType } from "./ContextMenuButton.enums";
 
+const onOption2 = fn().mockName("Option 2");
+
 const menuData: ContextMenuModel[] = [
-  { key: "key1", label: "Option 1" },
-  { key: "key2", label: "Option 2" },
-  { key: "key3", label: "Option 3" },
+  { key: "key1", label: "Option 1", onClick: fn().mockName("Option 1") },
+  { key: "key2", label: "Option 2", onClick: onOption2 },
+  { key: "key3", label: "Option 3", onClick: fn().mockName("Option 3") },
   { key: "key4", isSeparator: true },
-  { key: "key5", label: "Delete", disabled: false },
+  {
+    key: "key5",
+    label: "Delete",
+    disabled: false,
+    onClick: fn().mockName("Delete"),
+  },
 ];
 
 function getMenuData() {
@@ -32,21 +40,21 @@ const meta = {
     title: {
       control: "text",
       description:
-        "Tooltip text shown on hover over the icon; it appears only where the app mounts `RootTooltip`",
+        "Accessible name of the button, and its hover tooltip, which needs `RootTooltip` mounted. Without it the button is named by the translated `Common:MoreOptions` and shows no tooltip.",
       table: {
         defaultValue: { summary: '""' },
       },
     },
     size: {
       control: { type: "number", min: 12, max: 32 },
-      description: "Specifies the icon size",
+      description: "Size of the icon in pixels.",
       table: {
         defaultValue: { summary: "16" },
       },
     },
     isDisabled: {
       control: "boolean",
-      description: "Sets the button to a disabled state",
+      description: "Greys the icon out and stops the menu opening.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -55,7 +63,7 @@ const meta = {
       control: "select",
       options: Object.values(ContextMenuButtonDisplayType),
       description:
-        "`dropdown` opens the menu under the button; `toggle` renders no menu and passes every click to `onClick`; `auto` behaves exactly like `dropdown`",
+        "`toggle` renders no menu of its own and leaves `onClick` to open one; `auto` behaves exactly like `dropdown`.",
       table: {
         defaultValue: { summary: "dropdown" },
       },
@@ -63,7 +71,7 @@ const meta = {
     directionX: {
       control: "select",
       options: ["left", "right"],
-      description: "Horizontal direction for the dropdown",
+      description: "Preferred horizontal side of the menu.",
       table: {
         defaultValue: { summary: "left" },
       },
@@ -71,11 +79,12 @@ const meta = {
     directionY: {
       control: "select",
       options: ["top", "bottom", "both"],
-      description: "Vertical direction for the dropdown",
+      description: "Preferred vertical side of the menu.",
     },
     fixedDirection: {
       control: "boolean",
-      description: "Fixes the direction of the dropdown (disables auto-flip)",
+      description:
+        "Keeps those directions as given instead of flipping them to fit.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -83,60 +92,60 @@ const meta = {
     displayIconBorder: {
       control: "boolean",
       description:
-        "Puts the icon in a rounded 32px box that can carry a border",
+        "Puts the icon in a 32px square box with rounded corners. The box draws no line unless `--cmb-border` supplies a width and style, such as `1px solid`.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     isFill: {
       control: "boolean",
-      description: "Whether to fill the icon",
+      description:
+        "Colours the icon by filling its shapes rather than stroking them.",
       table: {
         defaultValue: { summary: "true" },
       },
     },
     usePortal: {
       control: "boolean",
-      description: "Renders the dropdown in a portal",
+      description:
+        "Renders the menu on `document.body`, where no ancestor clips it; `false` renders it beside the button.",
       table: {
         defaultValue: { summary: "true" },
       },
     },
     color: {
       control: "color",
-      description: 'Any CSS colour for the icon, or the literal `"accent"`',
+      description: 'Any CSS colour for the icon, or the literal `"accent"`.',
     },
     hoverColor: {
       control: "color",
-      description: "Colour of the icon while the pointer is over it",
+      description: "Colour of the icon while the pointer is over it.",
     },
     clickColor: {
       control: "color",
-      description:
-        "Colour of the icon while the mouse button is held down on it",
+      description: "Colour of the icon while it is held down.",
     },
     onClick: {
       action: "onClick",
       description:
-        "Called on a click on the icon: in `dropdown` mode on the click that closes an open menu, in `toggle` mode on every click instead of opening a menu",
+        "Called when the button opens its menu, not when it closes it. In `toggle` mode it replaces the menu, so you can open your own. A key press arrives as a click at the button's lower start corner.",
     },
     onClose: {
       action: "onClose",
       description:
-        "Called when the menu closes by itself after a click outside it",
+        "Called whenever the open menu closes: a click outside, Escape, Tab, a second click on the button or a chosen item. Pairs with `onClick`, which reports the opening.",
     },
     opened: {
       control: "boolean",
       description:
-        "Opens the menu from outside; changing it opens or closes the menu",
+        "Opens the menu from outside. Changing it opens or closes the menu.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     data: {
       control: false,
-      description:
-        "Items shown before the first click; read once, after which `getData` decides what the menu holds",
+      description: "Items of the menu, used when there is no `getData`.",
       table: {
         defaultValue: { summary: "[]" },
       },
@@ -144,79 +153,72 @@ const meta = {
     getData: {
       control: false,
       description:
-        "Returns the menu items; called on every click, and required in practice, since a click without it throws",
+        "Builds the items each time the menu opens. When it is set, `data` is not used.",
     },
     iconName: {
       control: "text",
       description:
-        "URL of the icon, fetched when the button renders; without it the kit's vertical dots are drawn",
+        "URL of the icon, fetched at runtime. Without it the kit's vertical dots are drawn.",
     },
     iconHoverName: {
       control: "text",
-      description: "URL of the icon shown while the pointer is over the button",
+      description:
+        "URL of the icon shown while the pointer is over the button.",
     },
     iconClickName: {
       control: "text",
-      description:
-        "URL of the icon shown while the mouse button is held down on it",
+      description: "URL of the icon shown while the button is held down.",
     },
     iconOpenName: {
       control: "text",
-      description: "URL of the icon shown while the menu is open",
+      description: "URL of the icon shown while the menu is open.",
     },
     onMouseEnter: {
       action: "onMouseEnter",
-      description: "Called when the pointer enters the icon",
+      description: "Called when the pointer enters the icon.",
     },
     onMouseLeave: {
       action: "onMouseLeave",
-      description: "Called when the pointer leaves the icon",
+      description: "Called when the pointer leaves the icon.",
     },
     onMouseOver: {
       action: "onMouseOver",
       description:
-        "Called when a mouse button is pressed on the icon, despite the name",
+        "Called when the pointer moves onto the icon or one of its children.",
     },
     onMouseOut: {
       action: "onMouseOut",
       description:
-        "Called when the middle or right mouse button is released on the icon, despite the name",
+        "Called when the pointer moves off the icon or one of its children.",
     },
     zIndex: {
       control: "number",
-      description: "Stacking order of the menu",
+      description: "Stacking order of the menu.",
     },
     className: {
       control: "text",
-      description: "Class added to the wrapper around the icon and the menu",
+      description: "Applied to the wrapper around the icon and the menu.",
     },
     id: {
       control: "text",
-      description: "`id` of the wrapper around the icon and the menu",
+      description: "Applied to that wrapper.",
     },
     style: {
       control: "object",
-      description: "Inline style of the wrapper around the icon and the menu",
+      description: "Applied to that wrapper.",
     },
     dropDownClassName: {
       control: "text",
-      description: "Class added to the menu",
+      description:
+        "Class added to the menu's element, for styling the open menu.",
     },
     iconClassName: {
       control: "text",
-      description: "Class added to the icon",
-    },
-    columnCount: {
-      control: false,
-      description: "Ignored; nothing in the menu reads it",
-    },
-    asideHeader: {
-      control: false,
-      description: "Ignored; nothing reads it",
+      description: "Class added to the icon button inside the wrapper.",
     },
     testId: {
       control: "text",
-      description: "Value of `data-testid` on the wrapper",
+      description: "Value of `data-testid` on the wrapper.",
       table: {
         defaultValue: { summary: "context-menu-button" },
       },
@@ -233,12 +235,84 @@ const Wrapper = (props: { children: React.ReactNode }) => {
 };
 
 export const Default: Story = {
-  // A fresh getData on every render lets the memoised component pick up control changes
   render: (args) => (
     <Wrapper>
-      <ContextMenuButton {...args} getData={() => args.getData?.() ?? []} />
+      <ContextMenuButton {...args} />
     </Wrapper>
   ),
+  play: async ({ args, canvas, userEvent }) => {
+    // A named menu button, collapsed.
+    const icon = canvas.getByRole("button", { name: "Actions" });
+    await expect(icon).toHaveAttribute("aria-haspopup", "menu");
+    await expect(icon).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(icon);
+    await expect(
+      screen.getByRole("menuitem", { name: "Option 1" }),
+    ).toBeVisible();
+    await expect(icon).toHaveAttribute("aria-expanded", "true");
+    await expect(screen.getByRole("menu")).toHaveAttribute(
+      "id",
+      icon.getAttribute("aria-controls"),
+    );
+    // onClick reports the click that opens the menu.
+    await expect(args.onClick).toHaveBeenCalledTimes(1);
+
+    // An item runs its own onClick, closes the menu and reports onClose.
+    await userEvent.click(screen.getByRole("menuitem", { name: "Option 2" }));
+    await expect(onOption2).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.queryByRole("menuitem", { name: "Option 1" })).toBeNull(),
+    );
+    await expect(args.onClose).toHaveBeenCalledTimes(1);
+
+    // Clicking the dots again opens (onClick) and then closes (onClose).
+    await userEvent.click(icon);
+    await userEvent.click(icon);
+    await expect(args.onClick).toHaveBeenCalledTimes(2);
+    await expect(args.onClose).toHaveBeenCalledTimes(2);
+    await expect(
+      screen.queryByRole("menuitem", { name: "Option 1" }),
+    ).toBeNull();
+
+    // A click outside closes it and reports onClose.
+    await userEvent.click(icon);
+    await expect(
+      screen.getByRole("menuitem", { name: "Option 1" }),
+    ).toBeVisible();
+    await userEvent.click(document.body);
+    await waitFor(() => expect(args.onClose).toHaveBeenCalledTimes(3));
+    await expect(
+      screen.queryByRole("menuitem", { name: "Option 1" }),
+    ).toBeNull();
+
+    // The keyboard: Tab to the button, Enter opens the menu on its first
+    // item, the arrows move, Enter runs the item and focus comes back.
+    await userEvent.tab();
+    await expect(icon).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    const first = await screen.findByRole("menuitem", { name: "Option 1" });
+    await waitFor(() => expect(first).toHaveFocus());
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(
+      screen.getByRole("menuitem", { name: "Option 2" }),
+    ).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(onOption2).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(icon).toHaveFocus());
+    await expect(icon).toHaveAttribute("aria-expanded", "false");
+
+    // Escape closes the menu, reports onClose and returns focus.
+    await userEvent.keyboard(" ");
+    await waitFor(() =>
+      expect(screen.getByRole("menuitem", { name: "Option 1" })).toHaveFocus(),
+    );
+    await userEvent.keyboard("{Escape}");
+    // Enter on Option 2 above was the fourth close, Escape the fifth.
+    await expect(args.onClose).toHaveBeenCalledTimes(5);
+    await expect(icon).toHaveFocus();
+    await expect(icon).toHaveAttribute("aria-expanded", "false");
+  },
   args: {
     title: "Actions",
     displayType: ContextMenuButtonDisplayType.dropdown,
@@ -251,12 +325,14 @@ export const Default: Story = {
     data: menuData,
     usePortal: false,
     getData: getMenuData,
+    onClick: fn(),
+    onClose: fn(),
   },
   parameters: {
     docs: {
       description: {
         story:
-          'The row-level "more" button: click the dots to open the menu and click again or outside it to close it. Change any other prop live in the Controls panel below.',
+          'The row-level "more" button: vertical dots that open a menu of actions. A click, Enter, Space or an arrow key opens it; a second click, Escape or a click outside closes it.',
       },
       source: {
         code: `<ContextMenuButton
@@ -290,11 +366,21 @@ const DisabledTemplate = () => {
 
 export const Disabled: Story = {
   render: () => <DisabledTemplate />,
+  play: async ({ canvas, userEvent }) => {
+    const icon = canvas.getByRole("button", { name: "Actions" });
+    await expect(icon).toHaveAttribute("aria-disabled", "true");
+    await expect(icon).toHaveAttribute("tabindex", "-1");
+    await userEvent.click(icon);
+    await expect(screen.queryByRole("menuitem")).toBeNull();
+    icon.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(screen.queryByRole("menuitem")).toBeNull();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Use it when the actions do not apply to the current item: the icon greys out and a click opens nothing (`isDisabled`).",
+          "A greyed-out button whose click opens nothing (`isDisabled`), for actions that do not apply to the current item.",
       },
       source: {
         code: `<ContextMenuButton
@@ -328,12 +414,24 @@ const WithIconBorderTemplate = () => {
 };
 
 export const WithIconBorder: Story = {
+  name: "Boxed icon",
   render: () => <WithIconBorderTemplate />,
+  play: async ({ canvas }) => {
+    // A rounded 32px box around the dots; the default theme draws no line.
+    const button = canvas.getByTestId("context-menu-button");
+    const rect = button.getBoundingClientRect();
+    await expect([Math.round(rect.width), Math.round(rect.height)]).toEqual([
+      32, 32,
+    ]);
+    await expect(
+      parseFloat(getComputedStyle(button).borderRadius),
+    ).toBeGreaterThan(0);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Gives the icon a larger, boxed click target (`displayIconBorder`): the dots sit in a rounded 32px square. The default theme draws no line around it; set `--cmb-border` to add one, as the CSS customization story does.",
+          "The dots in a rounded 32px square, a larger click target (`displayIconBorder`). The default theme draws no line around it; `--cmb-border` adds one.",
       },
       source: {
         code: `<ContextMenuButton
@@ -396,12 +494,31 @@ const CustomColorsTemplate = () => {
 };
 
 export const CustomColors: Story = {
+  name: "Custom colours",
   render: () => <CustomColorsTemplate />,
+  play: async ({ canvas }) => {
+    // Blue, green and red, in the order they are drawn.
+    const colours = [
+      "rgb(45, 167, 219)",
+      "rgb(76, 175, 80)",
+      "rgb(255, 87, 34)",
+    ];
+    const buttons = canvas.getAllByTestId("context-menu-button");
+    for (const [index, colour] of colours.entries()) {
+      // The dots are fetched and inlined after mounting.
+      const path = await waitFor(() => {
+        const found = buttons[index].querySelector("svg path");
+        if (!found) throw new Error("The icon has not loaded yet");
+        return found;
+      });
+      await expect(getComputedStyle(path).fill).toBe(colour);
+    }
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Matches the icon to the surface it sits on: each button has its own colour, and hovering it shows its hover colour (`color`, `hoverColor`). Click any to open its menu.",
+          "Buttons in colours matched to the surface they sit on, each with its own hover colour (`color`, `hoverColor`).",
       },
       source: {
         code: `<ContextMenuButton title="Blue" iconName={Icon} color="#2DA7DB" hoverColor="#1a8abf" getData={() => menuData} />
@@ -418,13 +535,13 @@ const CssCustomizationTemplate = () => {
     <div
       style={
         {
-          "--dropdown-bg": "#e6f3fb",
+          "--dropdown-bg": "light-dark(#e6f3fb, #16303e)",
           "--dropdown-border-style": "1px solid #0082c9",
           "--dropdown-shadow": "0 4px 16px rgba(0, 130, 201, 0.25)",
           "--dropdown-radius": "12px",
           "--dropdown-inner-padding": "4px 0",
           "--cmb-border": "1px solid #0082c9",
-          "--cmb-hover-border": "#003f63",
+          "--cmb-hover-border": "light-dark(#003f63, #a8d8f2)",
           "--cmb-size": "36px",
           "--cmb-radius": "8px",
           "--cmb-icon-padding": "8px 9px",
@@ -447,22 +564,29 @@ const CssCustomizationTemplate = () => {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS customization",
   render: () => <CssCustomizationTemplate />,
+  play: async ({ canvas }) => {
+    // opened shows the menu without a click, inline because usePortal is off.
+    await expect(
+      canvas.getByRole("menuitem", { name: "Option 1" }),
+    ).toBeVisible();
+  },
   parameters: {
     docs: {
       description: {
-        story: `Every overridable variable set on one wrapper -- the variables are listed under CSS variables on this page. The example opens the menu in a bordered box (\`displayIconBorder\`), so every variable is on screen at once; hover the dots to see \`--cmb-hover-border\`. The menu is kept inline (\`usePortal={false}\`): in a portal it leaves the wrapper, so set the \`--dropdown-*\` variables on \`document.body\` instead.`,
+        story: `Every overridable variable, set on one wrapper, with the menu open beside a bordered box (\`displayIconBorder\`). The menu is kept inline (\`usePortal={false}\`); in a portal, set the \`--dropdown-*\` variables on \`document.body\` instead.`,
       },
       source: {
         code: `<div
   style={{
-    "--dropdown-bg": "#e6f3fb",
+    "--dropdown-bg": "light-dark(#e6f3fb, #16303e)",
     "--dropdown-border-style": "1px solid #0082c9",
     "--dropdown-shadow": "0 4px 16px rgba(0, 130, 201, 0.25)",
     "--dropdown-radius": "12px",
     "--dropdown-inner-padding": "4px 0",
     "--cmb-border": "1px solid #0082c9",
-    "--cmb-hover-border": "#003f63",
+    "--cmb-hover-border": "light-dark(#003f63, #a8d8f2)",
     "--cmb-size": "36px",
     "--cmb-radius": "8px",
     "--cmb-icon-padding": "8px 9px",

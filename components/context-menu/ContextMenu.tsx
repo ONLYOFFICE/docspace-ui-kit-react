@@ -17,6 +17,8 @@ import { Text } from "../text";
 import { Avatar, AvatarRole, AvatarSize } from "../avatar";
 import { IconButton } from "../icon-button";
 import { Portal } from "../portal";
+import { groupRoleWhenNamed, pickAriaProps } from "../../utils/aria-props";
+import { useCommonTranslation } from "../../utils/i18n";
 import { RoomIcon } from "../room-icon";
 
 import { SubMenu } from "./sub-components/SubMenu";
@@ -60,6 +62,7 @@ const ContextMenu = (props: ContextMenuProps) => {
   const [root, setRoot] = React.useState<null | HTMLDivElement>(null);
 
   const { isRTL } = useInterfaceDirection();
+  const t = useCommonTranslation();
 
   const {
     ref,
@@ -617,7 +620,10 @@ const ContextMenu = (props: ContextMenuProps) => {
   } = useContextMenuHotkeys({
     visible,
     withHotkeys,
-    model: model ?? getContextModel?.() ?? propsModel,
+    // Built only for an open menu: the hotkeys act on nothing else, and a list
+    // renders a closed menu in every row, where building the items each
+    // render costs more than the row itself.
+    model: model ?? (visible ? getContextModel?.() : undefined) ?? propsModel,
     currentEvent,
     hide,
     showDisabledItems,
@@ -660,6 +666,8 @@ const ContextMenu = (props: ContextMenuProps) => {
           onExited={onExited}
         >
           <div
+            {...pickAriaProps(props)}
+            role={groupRoleWhenNamed(props)}
             ref={menuRef}
             id={id}
             className={currentClassName}
@@ -678,6 +686,7 @@ const ContextMenu = (props: ContextMenuProps) => {
                       className="edit_icon"
                       iconNode={<ArrowLeftReactUrl />}
                       onClick={onBackClick}
+                      ariaLabel={t("Back")}
                       size={16}
                     />
                   ) : (

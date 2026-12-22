@@ -1,22 +1,30 @@
 import type { ComponentProps } from "react";
-import { useRef } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { useArgs } from "storybook/preview-api";
-import { fn } from "storybook/test";
+import { expect, fireEvent, fn, screen, waitFor, within } from "storybook/test";
 
 import ViewRowsReactSvg from "../../assets/view-rows.react.svg";
 import ViewTilesReactSvg from "../../assets/view-tiles.react.svg";
-import { DeviceType, FilterGroups, SortByFieldName } from "../../enums";
+import {
+  type StoryFile,
+  storyFileColumns,
+  storyFiles,
+} from "../../.storybook/utils/FileCells";
+import { useSectionPinnedHeight } from "../../.storybook/utils/useSectionPinnedHeight";
+import { DeviceType, FilterGroups } from "../../enums";
+import {
+  deviceFor,
+  useWindowDevice,
+} from "../../.storybook/utils/useWindowDevice";
+import {
+  DataTable,
+  type DataTableRowState,
+  type DataTableSort,
+} from "../data-table";
 import Filter from "../filter";
 import Navigation from "../navigation/Navigation";
-import {
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHeader,
-  TableRow,
-} from "../table";
 import { Tabs } from "../tabs";
 import { Text } from "../text";
 import type { Operation } from "../operations-progress-button/OperationsProgressButton.types";
@@ -35,9 +43,9 @@ const meta = {
     onDragOverEmpty: fn(),
     onDragLeaveEmpty: fn(),
     setIsInfoPanelVisible: fn(),
+    setInfoPanelWidth: fn(),
     setIsChatPanelVisible: fn(),
     setChatPanelWidth: fn(),
-    onOpenUploadPanel: fn(),
     cancelUpload: fn(),
     clearSecondaryProgressData: fn(),
     clearPrimaryProgressData: fn(),
@@ -49,7 +57,7 @@ const meta = {
       control: "select",
       options: Object.values(DeviceType),
       description:
-        "Which layout to render: where the header and the filter go, whether the body scrolls itself and whether the info panel sits beside the body or covers the page. Nothing measures the window, so the host passes the value that fits it",
+        "Which layout to render. It places the header and the filter, decides whether the body scrolls, and puts the info panel inline or over the page. Nothing here measures the viewport.",
       table: {
         defaultValue: { summary: "undefined" },
       },
@@ -57,14 +65,14 @@ const meta = {
     withBodyScroll: {
       control: "boolean",
       description:
-        "Gives the body a scroller of its own under the pinned header; off, the page scrolls instead and the section takes a 20px inline-start padding. On a phone the page always scrolls",
+        "Whether the section scrolls its own body. With `false` the page scrolls instead and the section takes a 20px inline-start padding. On a phone the page always scrolls.",
       table: {
         defaultValue: { summary: "true" },
       },
     },
     settingsStudio: {
       control: "boolean",
-      description: "Applies the settings pages' narrower body padding",
+      description: "Applies the settings pages' narrower body padding.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -80,12 +88,12 @@ const meta = {
         "profile",
       ],
       description:
-        "Which listing the body holds. `settings` and `profile` drop the body's top padding",
+        "Which listing the body holds. It changes the body's padding, and in `row` view it lets a click beside the info panel close it.",
     },
     isInfoPanelAvailable: {
       control: "boolean",
       description:
-        "Whether the info panel region exists at all; off, it is never rendered whatever `isInfoPanelVisible` says",
+        "Whether the info panel region exists at all. It defaults to `true`, so the panel's markup is mounted unless you turn it off.",
       table: {
         defaultValue: { summary: "true" },
       },
@@ -93,41 +101,57 @@ const meta = {
     isInfoPanelVisible: {
       control: "boolean",
       description:
-        "Whether the info panel is open. It shows only while `canDisplay` is set as well",
+        "Whether the info panel is open. It narrows the section and is one of the two conditions for the panel being rendered at all — `canDisplay` is the other.",
     },
     canDisplay: {
       control: "boolean",
       description:
-        "Allows the info panel to be shown. Without it the panel stays hidden even while `isInfoPanelVisible` is set",
+        "**The info panel is not rendered without this.** `isInfoPanelVisible` alone is not enough: both must be true.",
     },
     setIsInfoPanelVisible: {
       control: false,
       description:
-        "Called with `false` when the info panel closes itself on a device below desktop: a click on the dimmed page around it, or the browser going back",
+        "Called with `false` when the info panel closes itself — a click beside it, or the browser going back below the desktop breakpoint.",
     },
     isMobileHidden: {
       control: "boolean",
-      description: "Hides the info panel on any device below desktop",
+      description:
+        "Hides the info panel on anything narrower than a desktop, where it would otherwise cover the page.",
     },
     anotherDialogOpen: {
       control: "boolean",
       description:
-        "Hides the info panel below desktop while another dialog is open, so the two do not stack",
+        "Suppresses the info panel below the desktop breakpoint while a dialog of yours is open, so the two do not stack.",
     },
     infoPanelWithoutScroll: {
       control: "boolean",
       description:
-        "Removes the info panel body's own scroller, for panel content that scrolls its own regions",
+        "Removes the info panel body's scroller and the aside's, for a body that scrolls its own regions.",
     },
     isInfoPanelScrollLocked: {
       control: "boolean",
       description:
-        "Freezes the info panel's scroller, for a drag or a menu that must not scroll the panel under it",
+        "Freezes the info panel's own scroller, for a drag or a menu that must not scroll the panel under it.",
+    },
+    isInfoPanelResizable: {
+      control: "boolean",
+      description:
+        "Opt-in edge resizer for the info panel (desktop only), from `INFO_PANEL_WIDTH` to `INFO_PANEL_MAX_WIDTH`. Pass the width the host stores plus a setter; leave unset for a fixed-width panel.",
+    },
+    infoPanelWidth: {
+      control: "number",
+      description:
+        "Width of the info panel in px while `isInfoPanelResizable` is on. Without the resizer it is ignored and the panel keeps its stylesheet width.",
+    },
+    setInfoPanelWidth: {
+      control: false,
+      description:
+        "Called with the committed width: once per drag, on release, and on the double click that restores the default. A width narrowed to fit the window is never committed.",
     },
     isChatPanelAvailable: {
       control: "boolean",
       description:
-        "Whether the chat panel region exists at all; off, it is never rendered",
+        "Whether the AI chat region exists at all. It defaults to `false`.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -135,52 +159,51 @@ const meta = {
     isChatPanelVisible: {
       control: "boolean",
       description:
-        "Whether the chat panel is open. On tablet and phone it covers the whole page",
+        "Opens the AI chat panel, docked on a desktop and covering the page below it. It needs `isChatPanelAvailable`.",
     },
     setIsChatPanelVisible: {
       control: false,
       description:
-        "Called with `false` when the browser goes back while the chat panel is open on a device below desktop",
+        "Called with `false` when the browser goes back while the chat panel is open below the desktop breakpoint.",
     },
     chatPanelDropTargetLabel: {
       control: "text",
       description:
-        'Text of a dashed "drop here" frame drawn over the chat panel; set it while the host drags its own items over the panel and clear it afterwards',
+        'Text of a dashed "drop here" frame over the chat panel. Set it while the host drags its own items over the panel, and clear it afterwards.',
     },
     isChatPanelResizable: {
       control: "boolean",
       description:
-        "Adds a drag handle on the chat panel's inner edge that changes its width, on desktop only",
+        "Opt-in edge resizer for the docked chat panel (desktop only). Pass the width the host stores plus a setter; leave unset for a fixed-width panel.",
     },
     chatPanelWidth: {
       control: "number",
-      description:
-        "Width of the docked chat panel in pixels while the handle is on; without it the panel is 400px wide",
+      description: "Current width of the docked chat panel in pixels.",
     },
     setChatPanelWidth: {
       control: false,
       description:
-        "Called once per handle drag, when the mouse is released, with the new width in pixels",
+        "Called once per resize drag, when the pointer is released, with the committed width.",
     },
     setChatPanelFullscreen: {
       control: false,
       description:
-        "Called when the handle is dragged past the widest width the page allows; the host is expected to turn fullscreen on. Without it the drag stops at that width",
+        "Turns the chat panel fullscreen on. Called when the edge resizer is dragged past the widest docked width; leave unset to keep that drag clamped at the limit.",
     },
     unsetChatPanelFullscreen: {
       control: false,
       description:
-        "Called when the handle is dragged back inwards in fullscreen; the host turns fullscreen off and the same drag goes on resizing the panel",
+        "Turns the chat panel fullscreen off. Called when the resizer is dragged back inwards in fullscreen, which then continues as a normal resize.",
     },
     isChatPanelFullscreen: {
       control: "boolean",
       description:
-        "Whether the host renders the chat panel fullscreen right now; the handle then only listens for the drag back inwards",
+        "Whether the host renders the chat panel fullscreen right now.",
     },
     scrollableBanner: {
       control: "boolean",
       description:
-        "Puts the banner at the top of the scrolling body, so it scrolls away under the header, instead of pinning it above the scroller",
+        "Puts the banner at the top of the scrolling body, so it scrolls away under the header. Off, the banner stays pinned above the scroller.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -188,7 +211,7 @@ const meta = {
     stickyTableHeader: {
       control: "boolean",
       description:
-        "Moves the desktop filter into the scrolling body, where it sticks under the header, and lets a table header stick under the filter instead of being fixed. The host gives the resting offsets in CSS variables",
+        "Moves the desktop filter into the scrolling body, where it sticks under the header. A table header then sticks under the filter instead of being fixed.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -196,16 +219,11 @@ const meta = {
     inert: {
       control: "boolean",
       description:
-        "Makes the whole section unfocusable and unclickable and hides it from assistive technology, for a section kept mounted behind a fullscreen panel",
-    },
-    withTabs: {
-      control: "boolean",
-      description:
-        "Marks the filter below desktop as sitting under tabs. No style reads the mark any more, so it changes nothing on screen",
+        "Makes the whole section unfocusable and unclickable, and hides it from assistive technology. It suits a section kept mounted behind a fullscreen panel.",
     },
     withoutFooter: {
       control: "boolean",
-      description: "Drops the footer slot and the empty space under the body",
+      description: "Drops both the footer slot and the spacer under the body.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -213,41 +231,41 @@ const meta = {
     fullHeightBody: {
       control: "boolean",
       description:
-        "Makes the body fill the height below the header rather than its content's, for a page whose inner regions scroll instead",
+        "Makes the body fill the section's height rather than its content's, for a chat-like page whose inner regions scroll instead.",
     },
     getContextModel: {
       control: false,
       description:
-        "Returns the items of the menu that opens on a right click anywhere in the body. Without it no menu is mounted",
+        "Returns the model for the body's own right-click menu. Without it no menu is mounted; it is also suppressed while `isIndexEditingMode` is set.",
     },
     isIndexEditingMode: {
       control: "boolean",
       description:
-        "Turns the body's right-click menu off while the listing is being reordered",
+        "Suppresses the body's right-click menu while the listing is being reordered.",
     },
     pathname: {
       control: "text",
       description:
-        "The current route; changing it asks the body to take the focus again on desktop",
+        "The current route. Changing it re-focuses the body on a desktop, which is how the portal restores keyboard scrolling after a navigation.",
     },
     onDrop: {
       control: false,
       description:
-        "Called with the files dropped anywhere on the body. Nothing is filtered and nothing is highlighted",
+        "Called with the files dropped anywhere on the body, which is itself a drop target. Nothing is filtered and nothing is highlighted — see `DragAndDrop`.",
     },
     onDragOverEmpty: {
       control: false,
       description:
-        "Called on every drag over the body, with a flag saying whether a drag was already active",
+        "Called on every drag-over of the body, with a drag-active flag that is one render behind.",
     },
     onDragLeaveEmpty: {
       control: false,
-      description: "Called when a drag leaves the body",
+      description: "Called when a drag leaves the body.",
     },
     secondaryActiveOperations: {
       control: "object",
       description:
-        "Background operations (copy, move, delete…) shown in the floating progress button. Any non-empty list makes the button appear",
+        "Background operations shown in the progress button. Its length is one of the three that decide whether the button appears.",
       table: {
         defaultValue: { summary: "[]" },
       },
@@ -255,7 +273,7 @@ const meta = {
     primaryOperationsArray: {
       control: "object",
       description:
-        "Upload operations shown in the progress button's own panel. Any non-empty list makes the button appear",
+        "Upload operations shown in the progress button's own panel.",
       table: {
         defaultValue: { summary: "[]" },
       },
@@ -263,7 +281,7 @@ const meta = {
     pluginOperations: {
       control: "object",
       description:
-        "Operations contributed by plugins, listed with the background ones. Any non-empty list makes the button appear",
+        "Operations contributed by plugins, merged into the background operations of the progress button.",
       table: {
         defaultValue: { summary: "[]" },
       },
@@ -271,96 +289,92 @@ const meta = {
     secondaryOperationsCompleted: {
       control: "boolean",
       description:
-        "Whether the background operations have finished, for the button's completed look",
+        "Whether the background operations have finished, for the progress button's completed state.",
     },
     primaryOperationsCompleted: {
       control: "boolean",
-      description: "Whether the uploads have finished",
+      description: "Whether the panel operations — uploads — have finished.",
     },
     pluginOperationsCompleted: {
       control: "boolean",
-      description: "Whether the plugin operations have finished",
+      description:
+        "Whether the plugin operations have finished, for the progress button's completed state.",
     },
     secondaryOperationsStopped: {
       control: "boolean",
       description:
-        "Whether the background operations were stopped rather than finished",
+        "Whether the background operations were stopped rather than finished.",
     },
     secondaryOperationsAlert: {
       control: "boolean",
       description:
-        "Puts the progress button in its alert look for a failed background operation",
+        "Puts the progress button in its alert state for a failed background operation.",
     },
     primaryOperationsAlert: {
       control: "boolean",
       description:
-        "Puts the progress button in its alert look for a failed upload",
+        "Puts the progress button in its alert state for a failed upload.",
     },
     pluginOperationsAlert: {
       control: "boolean",
       description:
-        "Puts the progress button in its alert look for a failed plugin operation",
+        "Puts the progress button in its alert state for a failed plugin operation.",
     },
     primaryOperationsCanceled: {
       control: "boolean",
-      description: "Whether the uploads were cancelled",
+      description: "Whether the uploads were cancelled.",
     },
     needErrorChecking: {
       control: "boolean",
       description:
-        "Makes the progress button check its operations for errors before showing them as complete",
+        "Makes the progress button check its operations for errors before reporting them complete.",
     },
     pluginShowCancelButton: {
       control: "boolean",
       description:
-        "Shows the progress button's cancel control whatever the operations say",
+        "Forces the progress button's cancel control on, whatever the operations say.",
     },
     mainButtonVisible: {
       control: "boolean",
       description:
-        "Whether a main action button is on screen, which moves the progress button clear of it",
-    },
-    onOpenUploadPanel: {
-      control: false,
-      description:
-        "Called when the progress button asks to open the upload panel",
+        "Whether the main button is on screen, which moves the progress button clear of it.",
     },
     cancelUpload: {
       control: false,
       description:
-        "Called by the progress button's cancel control while an upload is running",
+        "Called by the progress button's cancel control while an upload is running.",
     },
     clearSecondaryProgressData: {
       control: false,
-      description: "Called to clear a finished background operation",
+      description: "Clears a finished background operation.",
     },
     clearPrimaryProgressData: {
       control: false,
-      description: "Called to clear a finished upload",
+      description: "Clears a finished upload operation.",
     },
     cancelSecondaryOperationById: {
       control: false,
-      description:
-        "Called with an operation type and id to cancel one background operation",
+      description: "Cancels one background operation by id.",
     },
     dragging: {
       control: "boolean",
       description:
-        "Whether the host is dragging its own items, which switches the progress button to a drop preview",
+        "Whether a drag of the host's own items is in progress, which the progress button uses for its drop-preview state.",
     },
     dropTargetPreview: {
       control: "text",
       description:
-        "Name of the folder a dragged item would land in, shown by the progress button's drop preview",
+        "Name of the folder a dragged item would land in, shown by the progress button.",
     },
     clearDropPreviewLocation: {
       control: false,
-      description: "Called to clear that drop preview",
+      description:
+        "Called by the progress button when its drop preview ends, so the host can forget the target folder.",
     },
     startDropPreview: {
       control: false,
       description:
-        "Passing it at all makes the progress button appear even with no operations, so a drag can show its drop preview",
+        "Its mere presence makes the progress button appear, even with no operations, so that a drag can show its drop preview.",
     },
   },
 } satisfies Meta<typeof Section>;
@@ -369,10 +383,13 @@ type Story = StoryObj<ComponentProps<typeof Section>>;
 
 export default meta;
 
-const COLUMN_STORAGE_NAME = "section-story-columns";
-const COLUMN_INFO_PANEL_STORAGE_NAME = "section-story-columns-info";
-
 const noop = () => {};
+
+const part = (root: HTMLElement, selector: string) =>
+  root.querySelector<HTMLElement>(selector);
+
+const rect = (root: HTMLElement, selector: string) =>
+  (part(root, selector) as HTMLElement).getBoundingClientRect();
 
 const mockNavigationItems = [
   { id: "1", title: "Documents", isRootRoom: false },
@@ -415,51 +432,7 @@ const mockViewSettings = [
   { id: "2", label: "List", value: "row", icon: <ViewRowsReactSvg /> },
 ];
 
-const mockColumns = [
-  {
-    key: "name",
-    title: "Name",
-    resizable: true,
-    enable: true,
-    default: true,
-    sortBy: SortByFieldName.Name,
-    minWidth: 210,
-    onChange: noop,
-    onClick: noop,
-  },
-  {
-    key: "type",
-    title: "Type",
-    enable: true,
-    resizable: true,
-    sortBy: SortByFieldName.Type,
-    onChange: noop,
-    onClick: noop,
-  },
-  {
-    key: "tags",
-    title: "Tags",
-    enable: true,
-    resizable: true,
-    sortBy: SortByFieldName.Tags,
-    withTagRef: true,
-    onChange: noop,
-    onClick: noop,
-  },
-];
-
-const mockFiles = [
-  { name: "Annual Report 2025.docx", type: "Document", tags: "Finance" },
-  { name: "Q4 Budget.xlsx", type: "Spreadsheet", tags: "Finance" },
-  { name: "Team Presentation.pptx", type: "Presentation", tags: "Marketing" },
-  { name: "Logo Design.png", type: "Image", tags: "Design" },
-  { name: "Meeting Notes.docx", type: "Document", tags: "General" },
-  { name: "Product Roadmap.pdf", type: "PDF", tags: "Product" },
-  { name: "User Research.docx", type: "Document", tags: "UX" },
-  { name: "Sprint Backlog.xlsx", type: "Spreadsheet", tags: "Engineering" },
-  { name: "Brand Guidelines.pdf", type: "PDF", tags: "Marketing" },
-  { name: "Architecture Diagram.png", type: "Image", tags: "Engineering" },
-];
+const mockFiles = storyFiles;
 
 const NavigationHeader = ({
   device = DeviceType.desktop,
@@ -470,20 +443,16 @@ const NavigationHeader = ({
     title="My Documents"
     isRootFolder={false}
     canCreate
-    showText
     isDesktop={device === DeviceType.desktop}
-    isRoom={false}
     withMenu
     showTitle
     showRootFolderTitle
     showNavigationButton={false}
     isInfoPanelVisible={false}
-    isCurrentFolderInfo={false}
     currentDeviceType={device}
     navigationItems={mockNavigationItems}
     onClickFolder={noop}
     onBackToParentFolder={noop}
-    clearTrash={noop}
     getContextOptionsFolder={() => [
       { key: "rename", label: "Rename" },
       { key: "delete", label: "Delete" },
@@ -493,8 +462,7 @@ const NavigationHeader = ({
       { key: "create", label: "Create folder" },
     ]}
     toggleInfoPanel={noop}
-    hideInfoPanel={noop}
-    showFolderInfo={noop}
+    hideInfoPanel
     onPlusClick={noop}
     withLogo={false}
     burgerLogo=""
@@ -569,43 +537,83 @@ const FilterContent = ({
   />
 );
 
-const TableContent = () => {
-  const containerRef = useRef<HTMLDivElement>(null);
+const sortField: Record<string, keyof StoryFile> = {
+  AZ: "name",
+  Type: "type",
+  Tags: "tags",
+};
 
-  const rows = mockFiles.map((file) => (
-    <TableRow key={`row-${file.name}`}>
-      <TableCell>{file.name}</TableCell>
-      <TableCell>{file.type}</TableCell>
-      <TableCell>{file.tags}</TableCell>
-    </TableRow>
-  ));
+// A files table as a page holds it: the story keeps the selection, the sort
+// and the hidden columns, the table only reports them.
+const TableContent = () => {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const pinnedHeight = useSectionPinnedHeight(node);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [sort, setSort] = useState<DataTableSort>();
+
+  const columns = useMemo(
+    () =>
+      storyFileColumns({
+        isChecked: (file) => selected.includes(file.name),
+        onSelect: (file, checked) =>
+          setSelected((prev) =>
+            checked
+              ? [...prev, file.name]
+              : prev.filter((name) => name !== file.name),
+          ),
+      }).map((column) => ({ ...column, visible: !hidden.includes(column.id) })),
+    [selected, hidden],
+  );
+
+  const rows = useMemo(() => {
+    if (!sort) return mockFiles;
+    const field = sortField[sort.key];
+    const sorted = [...mockFiles].sort((a, b) =>
+      a[field].localeCompare(b[field]),
+    );
+    return sort.desc ? sorted.reverse() : sorted;
+  }, [sort]);
+
+  const getRowProps = useCallback(
+    (file: StoryFile): DataTableRowState => ({
+      checked: selected.includes(file.name),
+    }),
+    [selected],
+  );
 
   return (
-    <TableContainer forwardedRef={containerRef} useReactWindow={false}>
-      <TableHeader
-        containerRef={containerRef}
-        columns={mockColumns}
-        columnStorageName={COLUMN_STORAGE_NAME}
-        columnInfoPanelStorageName={COLUMN_INFO_PANEL_STORAGE_NAME}
-        sectionWidth={800}
-        useReactWindow={false}
-        showSettings
-        sortingVisible
-        sorted
+    <div
+      ref={setNode}
+      style={
+        {
+          // Below what the section pins, and the row strips reaching into the
+          // scroll body's 20px start gutter.
+          "--data-table-header-top": `${pinnedHeight}px`,
+          "--data-table-bleed-start": "20px",
+        } as React.CSSProperties
+      }
+    >
+      <DataTable
+        columns={columns}
+        rows={rows}
+        getRowKey={(file) => file.name}
+        getRowProps={getRowProps}
+        sort={sort}
+        onSortChange={(key) =>
+          setSort((prev) => ({
+            key,
+            desc: prev?.key === key ? !prev.desc : false,
+          }))
+        }
+        onColumnVisibilityChange={(id, visible) =>
+          setHidden((prev) =>
+            visible ? prev.filter((x) => x !== id) : [...prev, id],
+          )
+        }
+        ariaLabel="Files"
       />
-      <TableBody
-        columnStorageName={COLUMN_STORAGE_NAME}
-        columnInfoPanelStorageName={COLUMN_INFO_PANEL_STORAGE_NAME}
-        fetchMoreFiles={async () => {}}
-        filesLength={mockFiles.length}
-        hasMoreFiles={false}
-        itemCount={mockFiles.length}
-        itemHeight={50}
-        useReactWindow={false}
-      >
-        {rows}
-      </TableBody>
-    </TableContainer>
+    </div>
   );
 };
 
@@ -623,10 +631,16 @@ const sectionLabelStyle: React.CSSProperties = {
   pointerEvents: "none",
 };
 
-export const Default: Story = {
-  render: (args) => (
-    <div style={{ width: "100%", height: "600px" }}>
-      <Section {...args}>
+const DefaultPage = (args: ComponentProps<typeof Section>) => {
+  const device = useWindowDevice();
+  const isDesktop = device === DeviceType.desktop;
+
+  return (
+    <div style={{ display: "flex", width: "100%", height: "600px" }}>
+      <Section
+        {...args}
+        currentDeviceType={isDesktop ? args.currentDeviceType : device}
+      >
         <Section.SectionHeader>
           <div
             style={{
@@ -634,7 +648,7 @@ export const Default: Story = {
               border: "2px dashed #2196F3",
               borderRadius: "4px",
               position: "relative",
-              background: "white",
+              background: "var(--background-color)",
               zIndex: 202,
             }}
           >
@@ -642,12 +656,12 @@ export const Default: Story = {
               style={{
                 ...sectionLabelStyle,
                 color: "#2196F3",
-                backgroundColor: "#E3F2FD",
+                backgroundColor: "light-dark(#E3F2FD, #132a3d)",
               }}
             >
               Header
             </span>
-            <NavigationHeader />
+            <NavigationHeader device={device} />
           </div>
         </Section.SectionHeader>
         <Section.SectionFilter>
@@ -657,7 +671,7 @@ export const Default: Story = {
               border: "2px dashed #FF9800",
               borderRadius: "4px",
               position: "relative",
-              background: "white",
+              background: "var(--background-color)",
               zIndex: 202,
             }}
           >
@@ -665,18 +679,17 @@ export const Default: Story = {
               style={{
                 ...sectionLabelStyle,
                 color: "#FF9800",
-                backgroundColor: "#FFF3E0",
+                backgroundColor: "light-dark(#FFF3E0, #3d2a14)",
               }}
             >
               Filter
             </span>
-            <FilterContent />
+            <FilterContent device={device} />
           </div>
         </Section.SectionFilter>
         <Section.SectionBody>
           <div
             style={{
-              marginLeft: "-20px",
               marginTop: "8px",
               border: "2px dashed #4CAF50",
               borderRadius: "4px",
@@ -687,29 +700,58 @@ export const Default: Story = {
               style={{
                 ...sectionLabelStyle,
                 color: "#4CAF50",
-                backgroundColor: "#E8F5E9",
+                backgroundColor: "light-dark(#E8F5E9, #1b3320)",
               }}
             >
               Body
             </span>
-            <TableContent />
+            {isDesktop ? <TableContent /> : <ListContent />}
           </div>
         </Section.SectionBody>
         <Section.SectionFooter>{null}</Section.SectionFooter>
       </Section>
     </div>
-  ),
+  );
+};
+
+export const Default: Story = {
+  render: (args) => <DefaultPage {...args} />,
   args: {
     currentDeviceType: DeviceType.desktop,
     withBodyScroll: true,
     settingsStudio: false,
     isInfoPanelAvailable: false,
   },
+  play: async ({ canvasElement }) => {
+    if (deviceFor(window.innerWidth) !== DeviceType.desktop) {
+      const body = part(canvasElement, ".section-body") as HTMLElement;
+      await expect(within(body).getByText("My Documents")).toBeVisible();
+      await expect(part(body, ".section-body_filter")).not.toBeNull();
+      return;
+    }
+    const sticky = part(
+      canvasElement,
+      ".section-sticky-container",
+    ) as HTMLElement;
+    // Header and filter are pinned above the scrolling body.
+    const header = part(sticky, ".section-header_header") as HTMLElement;
+    await expect(within(header).getByText("My Documents")).toBeVisible();
+    const filter = part(sticky, ".section-header_filter") as HTMLElement;
+    await expect(
+      within(filter).getByPlaceholderText("Search..."),
+    ).toBeVisible();
+    await expect(getComputedStyle(sticky).position).toBe("sticky");
+    const scroll = part(canvasElement, ".section-scroll") as HTMLElement;
+    await expect(within(scroll).getByText("Annual Report 2025")).toBeVisible();
+    await expect(part(canvasElement, "#InfoPanelWrapper")).toBeNull();
+  },
   parameters: {
+    layout: "fullscreen",
+    noPadding: true,
     docs: {
       description: {
         story:
-          "A whole page: breadcrumbs in the header, a search and filter bar under it and a table in the body, each outlined and labelled so you can see where the section puts its slots. Scroll the table to see the header and the filter stay pinned; change any other prop live in the Controls panel below.",
+          "A whole page with each slot outlined and labelled: breadcrumbs in the header, a filter bar under it, a table in the body. The header and the filter stay pinned while the table scrolls.",
       },
       source: {
         code: `<Section currentDeviceType={DeviceType.desktop} withBodyScroll settingsStudio={false}>
@@ -791,10 +833,18 @@ const runningOperation: Operation[] = [
   },
 ];
 
-export const WithInfoPanel: Story = {
-  render: (args) => (
+const renderInfoPanel = (args: ComponentProps<typeof Section>) => {
+  const [, updateArgs] = useArgs();
+
+  return (
     <PageFrame>
-      <Section {...args}>
+      <Section
+        {...args}
+        setInfoPanelWidth={(value) => {
+          args.setInfoPanelWidth?.(value);
+          updateArgs({ infoPanelWidth: value });
+        }}
+      >
         <Section.SectionHeader>
           <NavigationHeader />
         </Section.SectionHeader>
@@ -804,28 +854,51 @@ export const WithInfoPanel: Story = {
         {infoPanelSlots}
       </Section>
     </PageFrame>
-  ),
+  );
+};
+
+export const WithInfoPanel: Story = {
+  name: "With info panel",
+  render: renderInfoPanel,
   args: {
     currentDeviceType: DeviceType.desktop,
     withBodyScroll: true,
     settingsStudio: false,
     canDisplay: true,
     isInfoPanelVisible: true,
+    isInfoPanelResizable: true,
+    infoPanelWidth: 400,
+  },
+  play: async ({ canvasElement }) => {
+    const panel = part(canvasElement, "#InfoPanelWrapper") as HTMLElement;
+    await expect(panel).toBeVisible();
+    await expect(
+      within(panel).getByText("Document · 42 KB · modified yesterday"),
+    ).toBeVisible();
+    // Beside the section, on its right.
+    await expect(panel.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      rect(canvasElement, "#section").right - 1,
+    );
   },
   parameters: {
     docs: {
       description: {
         story:
-          "A details panel beside the listing, for the properties of the selected item without leaving the page. It shows only while both `canDisplay` and `isInfoPanelVisible` are on; switch either off in the Controls panel below to close it.",
+          "A details panel beside the listing, for the properties of the selected item without leaving the page. It shows only while both `canDisplay` and `isInfoPanelVisible` are on. Its inner edge drags it wider or narrower (`isInfoPanelResizable`), and a double click restores 400px.",
       },
       source: {
-        code: `<div style={{ display: "flex", height: 600 }}>
+        code: `const [width, setWidth] = useState(400);
+
+<div style={{ display: "flex", height: 600 }}>
   <Section
     currentDeviceType={DeviceType.desktop}
     withBodyScroll
     settingsStudio={false}
     canDisplay
     isInfoPanelVisible
+    isInfoPanelResizable
+    infoPanelWidth={width}
+    setInfoPanelWidth={setWidth}
   >
     <Section.SectionHeader>
       <Navigation title="My Documents" />
@@ -846,17 +919,23 @@ export const WithInfoPanel: Story = {
   },
 };
 
-// A resize drag writes its width back into the control.
-const renderChatPanel = (args: ComponentProps<typeof Section>) => {
-  const [, updateArgs] = useArgs();
+// A resize drag keeps its width in the story's own state: writing it into the
+// args re-renders the story, which clears the spies a play is checking.
+const ChatPanelStory = (args: ComponentProps<typeof Section>) => {
+  const [width, setWidth] = useState(args.chatPanelWidth);
+
+  useEffect(() => {
+    setWidth(args.chatPanelWidth);
+  }, [args.chatPanelWidth]);
 
   return (
     <PageFrame>
       <Section
         {...args}
+        chatPanelWidth={width}
         setChatPanelWidth={(value) => {
           args.setChatPanelWidth?.(value);
-          updateArgs({ chatPanelWidth: value });
+          setWidth(value);
         }}
       >
         <Section.SectionHeader>
@@ -879,7 +958,8 @@ const renderChatPanel = (args: ComponentProps<typeof Section>) => {
 };
 
 export const WithChatPanel: Story = {
-  render: renderChatPanel,
+  name: "With chat panel",
+  render: (args) => <ChatPanelStory {...args} />,
   args: {
     currentDeviceType: DeviceType.desktop,
     withBodyScroll: true,
@@ -889,11 +969,35 @@ export const WithChatPanel: Story = {
     isChatPanelResizable: true,
     chatPanelWidth: 400,
   },
+  play: async ({ args, canvasElement }) => {
+    const panel = part(canvasElement, "#ChatPanelWrapper") as HTMLElement;
+    await expect(within(panel).getByText("Chat")).toBeVisible();
+    await expect(getComputedStyle(panel).width).toBe("400px");
+
+    // Dragging the inner edge to the left widens the panel; the width is
+    // reported once, on release. The drag measures the panel's content box,
+    // not its rect with the 1px border, so it lands on exactly 440.
+    const resizer = within(panel).getByTestId("chat-panel-resizer");
+    const x = resizer.getBoundingClientRect().left + 2;
+    fireEvent.pointerDown(resizer, { button: 0, clientX: x });
+    fireEvent.pointerMove(window, { clientX: x - 40 });
+    await expect(getComputedStyle(panel).width).toBe("440px");
+    await expect(args.setChatPanelWidth).not.toHaveBeenCalled();
+    fireEvent.pointerUp(window);
+    await expect(args.setChatPanelWidth).toHaveBeenCalledTimes(1);
+    await expect(args.setChatPanelWidth).toHaveBeenLastCalledWith(440);
+
+    // A grab released without moving commits nothing.
+    const x2 = resizer.getBoundingClientRect().left + 2;
+    fireEvent.pointerDown(resizer, { button: 0, clientX: x2 });
+    fireEvent.pointerUp(window);
+    await expect(args.setChatPanelWidth).toHaveBeenCalledTimes(1);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "A chat docked beside the listing, so a conversation about the files stays open while you work with them. Drag its inner edge to make it wider or narrower (`isChatPanelResizable`); the new width arrives when you release the mouse (`setChatPanelWidth`).",
+          "A chat docked beside the listing, so a conversation about the files stays open beside them. Its inner edge drags it wider or narrower (`isChatPanelResizable`), and `setChatPanelWidth` gets the width on release.",
       },
       source: {
         code: `const [width, setWidth] = useState(400);
@@ -926,6 +1030,7 @@ export const WithChatPanel: Story = {
 };
 
 export const WithBanner: Story = {
+  name: "With banner",
   render: (args) => (
     <PageFrame>
       <Section {...args}>
@@ -955,11 +1060,26 @@ export const WithBanner: Story = {
     settingsStudio: false,
     scrollableBanner: false,
   },
+  play: async ({ canvasElement }) => {
+    const banner = part(canvasElement, ".section-banner") as HTMLElement;
+    await expect(
+      within(banner).getByText(
+        "Scheduled maintenance tonight from 22:00 to 23:00.",
+      ),
+    ).toBeVisible();
+    // Above the header and outside the scrolling body.
+    await expect(banner.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      rect(canvasElement, ".section-header_header").top + 1,
+    );
+    await expect(
+      (part(canvasElement, ".section-scroll") as HTMLElement).contains(banner),
+    ).toBe(false);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "A notice above the header that stays in view while the table scrolls (`Section.SectionBanner`). Switch `scrollableBanner` on in the Controls panel below to put it at the top of the listing instead, where it scrolls away under the header.",
+          "A notice above the header that stays in view while the table scrolls (`Section.SectionBanner`). With `scrollableBanner` it sits at the top of the listing instead and scrolls away under the header.",
       },
       source: {
         code: `<Section
@@ -989,6 +1109,7 @@ const submenuItems = [
 ];
 
 export const WithSubmenu: Story = {
+  name: "With submenu",
   render: (args) => (
     <PageFrame>
       <Section {...args}>
@@ -1008,6 +1129,18 @@ export const WithSubmenu: Story = {
     currentDeviceType: DeviceType.desktop,
     withBodyScroll: true,
     settingsStudio: false,
+  },
+  play: async ({ canvasElement }) => {
+    // Pinned with the header, under it.
+    const sticky = part(
+      canvasElement,
+      ".section-sticky-container",
+    ) as HTMLElement;
+    const tabs = part(sticky, ".section-tabs") as HTMLElement;
+    await expect(within(tabs).getByText("Recent")).toBeVisible();
+    await expect(tabs.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      rect(sticky, ".section-header_header").bottom - 1,
+    );
   },
   parameters: {
     docs: {
@@ -1037,6 +1170,7 @@ export const WithSubmenu: Story = {
 };
 
 export const WithOperationsProgress: Story = {
+  name: "With operations progress",
   render: (args) => (
     <PageFrame>
       <Section {...args}>
@@ -1056,11 +1190,20 @@ export const WithOperationsProgress: Story = {
     secondaryActiveOperations: runningOperation,
     secondaryOperationsCompleted: false,
   },
+  play: async ({ canvasElement, userEvent }) => {
+    const button = part(canvasElement, ".layout-progress-bar") as HTMLElement;
+    await expect(button).toBeVisible();
+    // Hovering it lists what is running.
+    await userEvent.hover(button);
+    await waitFor(() =>
+      expect(screen.getByText("Copying 3 items")).toBeVisible(),
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "A round progress button in the bottom corner, so a long copy or upload stays visible while the user goes on working (`secondaryActiveOperations`). Hover it to read what is running; an empty list hides it again.",
+          "A round progress button in the bottom corner, so a long copy or upload stays visible while the user works on (`secondaryActiveOperations`). On hover it says what is running; an empty list hides it.",
       },
       source: {
         code: `<Section
@@ -1084,12 +1227,16 @@ export const WithOperationsProgress: Story = {
   },
 };
 
+const onBodyUpload = fn();
+const onBodyCreate = fn();
+
 const getBodyContextModel = () => [
-  { key: "upload", label: "Upload file", onClick: fn() },
-  { key: "create", label: "New folder", onClick: fn() },
+  { key: "upload", label: "Upload file", onClick: onBodyUpload },
+  { key: "create", label: "New folder", onClick: onBodyCreate },
 ];
 
 export const WithContextMenu: Story = {
+  name: "With context menu",
   render: (args) => (
     <PageFrame>
       <Section {...args}>
@@ -1108,6 +1255,33 @@ export const WithContextMenu: Story = {
     settingsStudio: false,
     getContextModel: getBodyContextModel,
   },
+  beforeEach: () => {
+    onBodyUpload.mockClear();
+    onBodyCreate.mockClear();
+  },
+  play: async ({ canvas, userEvent }) => {
+    // A right click outside the body opens nothing.
+    await userEvent.pointer({
+      keys: "[MouseRight]",
+      target: canvas.getByText("My Documents"),
+    });
+    await expect(
+      screen.queryByRole("menuitem", { name: "Upload file" }),
+    ).toBeNull();
+
+    await userEvent.pointer({
+      keys: "[MouseRight]",
+      target: canvas.getByText("Meeting Notes.docx"),
+    });
+    const upload = await screen.findByRole("menuitem", { name: "Upload file" });
+    await waitFor(() => expect(upload).toBeVisible());
+    await expect(
+      screen.getByRole("menuitem", { name: "New folder" }),
+    ).toBeVisible();
+    await userEvent.click(upload);
+    await expect(onBodyUpload).toHaveBeenCalledTimes(1);
+    await expect(onBodyCreate).not.toHaveBeenCalled();
+  },
   parameters: {
     noPadding: true,
     docs: {
@@ -1115,7 +1289,7 @@ export const WithContextMenu: Story = {
       story: { inline: false, height: "626px" },
       description: {
         story:
-          "A menu of page-wide actions on a right click anywhere in the body, for what applies to the folder rather than to one file (`getContextModel`). Right click the list to open it.",
+          "A menu of page-wide actions on a right click anywhere in the body, for what applies to the folder rather than to one file (`getContextModel`).",
       },
       source: {
         code: `<Section
@@ -1140,6 +1314,7 @@ export const WithContextMenu: Story = {
 };
 
 export const OnTablet: Story = {
+  name: "On a tablet",
   render: (args) => (
     <PageFrame height={640}>
       <Section {...args}>
@@ -1162,12 +1337,25 @@ export const OnTablet: Story = {
     withBodyScroll: true,
     settingsStudio: false,
   },
+  play: async ({ canvasElement }) => {
+    // The header stays pinned; the filter moves into the scrolling body.
+    const sticky = part(
+      canvasElement,
+      ".section-sticky-container",
+    ) as HTMLElement;
+    await expect(part(sticky, ".section-header_header")).not.toBeNull();
+    await expect(part(sticky, ".section-header_filter")).toBeNull();
+    const filter = part(canvasElement, ".section-body_filter") as HTMLElement;
+    await expect(
+      (part(canvasElement, ".section-body") as HTMLElement).contains(filter),
+    ).toBe(true);
+  },
   parameters: {
     noPadding: true,
     docs: {
       description: {
         story:
-          "The page in a tablet-width window: the header stays pinned, while the filter bar moves into the listing and scrolls with it, leaving more room for the rows (`currentDeviceType`).",
+          "The page in a tablet-width window (`currentDeviceType`). The header stays pinned, and the filter bar moves into the listing and scrolls with it.",
       },
       source: {
         code: `<Section
@@ -1191,6 +1379,7 @@ export const OnTablet: Story = {
 };
 
 export const OnPhone: Story = {
+  name: "On a phone",
   render: (args) => (
     <PageFrame height={640}>
       <Section {...args}>
@@ -1213,12 +1402,20 @@ export const OnPhone: Story = {
     withBodyScroll: true,
     settingsStudio: false,
   },
+  play: async ({ canvasElement }) => {
+    // Nothing is pinned: header and filter both scroll with the body.
+    await expect(part(canvasElement, ".section-sticky-container")).toBeNull();
+    const body = part(canvasElement, ".section-body") as HTMLElement;
+    const header = part(body, ".section-body_header") as HTMLElement;
+    await expect(within(header).getByText("My Documents")).toBeVisible();
+    await expect(part(body, ".section-body_filter")).not.toBeNull();
+  },
   parameters: {
     noPadding: true,
     docs: {
       description: {
         story:
-          "The page on a phone: the header and the filter bar both move into the listing and the whole page scrolls, so the rows get the full height of the screen (`currentDeviceType`).",
+          "The page on a phone (`currentDeviceType`). The header and the filter bar move into the listing, and the whole page scrolls, so the rows get the full height.",
       },
       source: {
         code: `<Section
@@ -1242,6 +1439,7 @@ export const OnPhone: Story = {
 };
 
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: (args) => (
     <div dir="rtl">
       <PageFrame>
@@ -1269,6 +1467,13 @@ export const RightToLeft: Story = {
     </div>
   ),
   globals: { direction: "rtl" },
+  play: async ({ canvasElement }) => {
+    // The info panel opens on the left of the section.
+    const panel = rect(canvasElement, "#InfoPanelWrapper");
+    await expect(panel.right).toBeLessThanOrEqual(
+      rect(canvasElement, "#section").left + 1,
+    );
+  },
   args: {
     currentDeviceType: DeviceType.desktop,
     withBodyScroll: true,
@@ -1283,7 +1488,7 @@ export const RightToLeft: Story = {
       story: { inline: false, height: "626px" },
       description: {
         story:
-          "The page in a right-to-left interface: the info panel opens on the left, its border moves to its right edge, and the table's columns run from the right.",
+          "The page in a right-to-left interface. The info panel opens on the left with its border on its right edge, and the table's columns run from the right.",
       },
       source: {
         code: `<div dir="rtl">
@@ -1316,6 +1521,7 @@ export const RightToLeft: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: (args) => (
     <div
       style={
@@ -1324,18 +1530,19 @@ export const CssCustomization: Story = {
           width: "100%",
           height: "600px",
           // === Section — pinned header strip ===
-          "--section-bg": "#e6f3fb",
+          "--section-bg": "light-dark(#e6f3fb, #16303e)",
           "--section-header-size": "56px",
           "--section-footer-margin": "24px",
           // === Info panel ===
-          "--info-panel-background": "#f5fbff",
+          "--info-panel-background": "light-dark(#f5fbff, #132530)",
           "--info-panel-border-color": "#0082c9",
           "--info-panel-width": "300px",
           // === Chat panel ===
-          "--chat-panel-background": "#fff8e6",
+          "--chat-panel-background": "light-dark(#fff8e6, #3a2f12)",
           "--chat-panel-border-color": "#c98a00",
           "--chat-panel-width": "300px",
-          "--chat-panel-drop-overlay-background": "#fff1cc",
+          "--chat-panel-drop-overlay-background":
+            "light-dark(#fff1cc, #4a3a12)",
           "--chat-panel-drop-border-color": "#c98a00",
           "--chat-panel-drop-inset-top": "72px",
         } as React.CSSProperties
@@ -1374,26 +1581,41 @@ export const CssCustomization: Story = {
     isChatPanelVisible: true,
     chatPanelDropTargetLabel: "Drop here to attach",
   },
+  play: async ({ canvasElement }) => {
+    const info = part(canvasElement, "#InfoPanelWrapper") as HTMLElement;
+    // The width goes to the panel inside the wrapper.
+    const infoPanel = info.firstElementChild as HTMLElement;
+    await expect(getComputedStyle(infoPanel).width).toBe("300px");
+    await expect(getComputedStyle(infoPanel).backgroundColor).toBe(
+      "rgb(245, 251, 255)",
+    );
+    const chat = part(canvasElement, "#ChatPanelWrapper") as HTMLElement;
+    await expect(getComputedStyle(chat).width).toBe("300px");
+    await expect(getComputedStyle(chat).backgroundColor).toBe(
+      "rgb(255, 248, 230)",
+    );
+    await expect(within(chat).getByText("Drop here to attach")).toBeVisible();
+  },
   parameters: {
     docs: {
       description: {
-        story: `The variables are listed under CSS variables on this page. The example sets every desktop one on a wrapper around one section with both panels open: the blue strip is the pinned header, the pale blue column is the info panel and the yellow one is the chat panel, with its drop frame on. Navigation, Filter and the table have variables of their own, documented in their stories and set on the same wrapper.`,
+        story: `Both panels styled from a wrapper: a blue header strip, a pale blue info panel, and a yellow chat panel with its drop frame. Both panels are 300px wide. Navigation, Filter and the table have variables of their own, documented on their pages.`,
       },
       source: {
         code: `<div
   style={{
     display: "flex",
     height: 600,
-    "--section-bg": "#e6f3fb",
+    "--section-bg": "light-dark(#e6f3fb, #16303e)",
     "--section-header-size": "56px",
     "--section-footer-margin": "24px",
-    "--info-panel-background": "#f5fbff",
+    "--info-panel-background": "light-dark(#f5fbff, #132530)",
     "--info-panel-border-color": "#0082c9",
     "--info-panel-width": "300px",
-    "--chat-panel-background": "#fff8e6",
+    "--chat-panel-background": "light-dark(#fff8e6, #3a2f12)",
     "--chat-panel-border-color": "#c98a00",
     "--chat-panel-width": "300px",
-    "--chat-panel-drop-overlay-background": "#fff1cc",
+    "--chat-panel-drop-overlay-background": "light-dark(#fff1cc, #4a3a12)",
     "--chat-panel-drop-border-color": "#c98a00",
     "--chat-panel-drop-inset-top": "72px",
   }}

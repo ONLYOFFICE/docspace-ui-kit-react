@@ -1,4 +1,5 @@
 import type React from "react";
+import { useId } from "react";
 import classNames from "classnames";
 import { Loader, LoaderTypes } from "../loader";
 import { Tooltip } from "../tooltip";
@@ -56,7 +57,11 @@ export const Button = (props: React.PropsWithChildren<ButtonProps>) => {
 
   const buttonStyle = minWidth ? { ...style, minWidth } : style;
 
-  const tooltipId = tooltipText ? (id ?? "button-tooltip") : undefined;
+  // Each button renders its own <Tooltip>, and a tooltip opens for every
+  // anchor carrying its id -- so a shared fallback made hovering one button
+  // open the tooltips of all of them.
+  const autoTooltipId = useId();
+  const tooltipId = tooltipText ? (id ?? autoTooltipId) : undefined;
 
   return (
     <>
@@ -69,16 +74,16 @@ export const Button = (props: React.PropsWithChildren<ButtonProps>) => {
         disabled={isDisabled || isLoading}
         data-testid={testId}
         data-size={size}
-        aria-label={label}
-        aria-disabled={isDisabled ? "true" : undefined}
-        aria-busy={isLoading ? "true" : undefined}
+        aria-label={rest["aria-label"] ?? label}
+        aria-disabled={isDisabled ? "true" : rest["aria-disabled"]}
+        aria-busy={isLoading ? "true" : rest["aria-busy"]}
         style={buttonStyle}
         data-tooltip-id={tooltipId}
         data-tooltip-content={tooltipText}
       >
         {isLoading ? (
           <Loader
-            id={id}
+            isDecorative
             className={classNames(styles.loader, "loader", {
               [styles.primary]: primary,
             })}

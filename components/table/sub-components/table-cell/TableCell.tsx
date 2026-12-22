@@ -2,9 +2,14 @@ import React from "react";
 import classNames from "classnames";
 import equal from "fast-deep-equal/react";
 
+import {
+  groupRoleWhenNamed,
+  pickAriaProps,
+} from "../../../../utils/aria-props";
 import { TableCellProps } from "../../Table.types";
 import styles from "./TableCell.module.scss";
 
+/** @deprecated Use DataTable instead. */
 const TableCell = React.memo((props: TableCellProps) => {
   const {
     className,
@@ -32,6 +37,8 @@ const TableCell = React.memo((props: TableCellProps) => {
 
   return (
     <div
+      {...pickAriaProps(props)}
+      role={groupRoleWhenNamed(props)}
       data-testid={cellTestId}
       className={classes}
       ref={forwardedRef}

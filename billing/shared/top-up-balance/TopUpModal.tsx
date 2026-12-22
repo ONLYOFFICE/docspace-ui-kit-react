@@ -11,14 +11,12 @@ import TopUpButtons from "./sub-components/TopUpButtons";
 import AutomaticPaymentsBlock from "./sub-components/AutoPayments";
 import { AmountProvider } from "../../wallet/context";
 import styles from "./styles/TopUpModal.module.scss";
-import { useApi } from "../../../providers/api";
 import type { DateTime } from "luxon";
 import { usePaymentStore } from "../../store/PaymentStoreProvider";
 
 type TopUpModalProps = {
   visible: boolean;
   onClose: (isTopUp: boolean) => void;
-  isEditAutoPayment?: boolean;
   headerProps?: {
     isBackButton: boolean;
     onBackClick: () => void;
@@ -34,7 +32,6 @@ const TopUpModal = (props: TopUpModalProps) => {
   const {
     visible,
     onClose,
-    isEditAutoPayment,
     headerProps,
     recommendedAmount,
     amount,
@@ -42,12 +39,11 @@ const TopUpModal = (props: TopUpModalProps) => {
     serviceName,
   } = props;
 
-  const { paymentApi } = useApi();
   const store = usePaymentStore();
 
   const {
     fetchBalance,
-    fetchTransactionHistory,
+    refreshTransactionHistory,
     cardLinked,
     accountLink,
     walletCodeCurrency: currency,
@@ -63,15 +59,8 @@ const TopUpModal = (props: TopUpModalProps) => {
 
   const [isLoading, setIsLoading] = useState(false);
 
-  const topUpDeposit = async (amount: number, currency: string) => {
-    const res = await paymentApi.topUpDeposit({
-      topUpDepositRequestDto: { amount, currency },
-    });
-    return res?.data?.response as unknown as string;
-  };
-
   const onFetchHistory = async () => {
-    await fetchTransactionHistory?.(serviceName);
+    await refreshTransactionHistory(serviceName);
   };
 
   return (
@@ -107,7 +96,6 @@ const TopUpModal = (props: TopUpModalProps) => {
 
             {wasFirstTopUp && walletCustomerEmail ? (
               <AutomaticPaymentsBlock
-                isEditAutoPayment={isEditAutoPayment!}
                 isDisabled={isLoading || walletCustomerStatusNotActive}
               />
             ) : null}
@@ -122,7 +110,7 @@ const TopUpModal = (props: TopUpModalProps) => {
             setIsLoading={setIsLoading}
             isLoading={isLoading}
             isDisabled={walletCustomerStatusNotActive}
-            onTopUpBalance={topUpDeposit}
+            onTopUpBalance={store.topUpByAmount}
             afterTopUp={afterTopUp}
           />
         </ModalDialog.Footer>

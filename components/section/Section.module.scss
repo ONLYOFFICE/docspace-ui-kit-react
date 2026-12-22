@@ -153,6 +153,7 @@
   --info-panel-width-v: var(--info-panel-width, 400px);
   --info-panel-tablet-width-v: var(--info-panel-tablet-width, 480px);
 
+  position: relative;
   height: 100%;
   width: var(--info-panel-width-v);
   background-color: var(--info-panel-bg-v);
@@ -266,26 +267,53 @@
 // the border itself, and paints the border in the accent colour while hovered
 // or dragged. `inset-block` leaves the panel header grabbable too — the handle
 // spans the full height, matching how the border reads.
-.chatPanelResizer {
-  --chat-panel-resizer-hover-v: var(
-    --chat-panel-resizer-hover-color,
-    var(--accent-main)
-  );
-
+@mixin edge-resizer($hover-color) {
   position: absolute;
   inset-block: 0;
   inset-inline-start: -3px;
   width: 6px;
   z-index: 2;
   cursor: ew-resize;
+  // The drag is handled in script; without this a finger on the edge pans
+  // or scrolls the page instead.
+  touch-action: none;
   // The visible affordance is the panel border, redrawn on this element so a
   // hover never shifts layout.
   border-inline-start: 1px solid transparent;
 
   &:hover,
   &:active {
-    border-inline-start-color: var(--chat-panel-resizer-hover-v);
+    border-inline-start-color: $hover-color;
   }
+
+  // Six pixels are enough for a mouse, not for a finger: widen the area that
+  // takes the touch without moving the line that marks the edge.
+  @media (pointer: coarse) {
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline: -5px;
+    }
+  }
+}
+
+.chatPanelResizer {
+  --chat-panel-resizer-hover-v: var(
+    --chat-panel-resizer-hover-color,
+    var(--accent-main)
+  );
+
+  @include edge-resizer(var(--chat-panel-resizer-hover-v));
+}
+
+.infoPanelResizer {
+  --info-panel-resizer-hover-v: var(
+    --info-panel-resizer-hover-color,
+    var(--accent-main)
+  );
+
+  @include edge-resizer(var(--info-panel-resizer-hover-v));
 }
 
 // Applied to `body` for the duration of a resize drag: keeps the resize cursor
@@ -429,10 +457,6 @@
       outline: none;
       @include paddingStyles;
 
-      &:has(.chat-container:not([style*="display: none"])) {
-        padding-block: 0;
-      }
-
       .section-wrapper {
         display: flex;
         flex-direction: column;
@@ -503,6 +527,13 @@
       // height and letting the inner viewport scroll.
       flex: 1 1 0;
       min-height: 0;
+    }
+
+    // The chat reaches the body's top and bottom edges. Read from the prop,
+    // not from :has(.chat-container): that one re-ran on every row a list in
+    // the body mounted.
+    :global(.section-wrapper-content) {
+      padding-block: 0;
     }
   }
 
@@ -629,14 +660,6 @@
   }
 }
 
-// .withTabs {
-//   top: 114px;
-
-//   @include mixins.mobile {
-//     top: calc(106px + var(--nav-offset, 0));
-//   }
-// }
-
 .sectionContainer {
   // The background the portal theme names, with the kit's own value behind it.
   // Declared as a separate token rather than as `--section-header-bg` itself:
@@ -759,10 +782,10 @@
   }
 
   // Opt-in (stickyTableHeader): the desktop SectionFilter renders inside the
-  // scroll body as a sticky element below the scrollable banner, and the table
-  // header pins below it via `position: sticky` (instead of `position: fixed`),
-  // so the header tracks the filter natively with no host JS. The host supplies
-  // the resting pin offset (section header height + filter height) via the
+  // scroll body as a sticky element below the scrollable banner, and the
+  // DataTable's sticky header (`.table-container_header`) pins below it, so the
+  // header tracks the filter natively with no host JS. The host supplies the
+  // resting pin offset (section header height + filter height) via the
   // `--section-filter-bottom` CSS variable. Default consumers never match this.
   &.stickyTableHeader {
     :global(.section-body_sticky-filter) {
@@ -799,270 +822,20 @@
       // --section-filter-height); resolved natively against #sectionScroll,
       // no JS measurement.
       top: var(--section-filter-bottom, 0);
-      // Back in normal flow (vs fixed): span the grid and ignore the
-      // imperative fixed-mode pixel width that TableHeader sets.
       width: 100% !important;
     }
 
-    // The grid's default `margin-top: -25px` tucks a *fixed* (out-of-flow)
-    // header that sits at the grid's own top. Here the header is `sticky`, so
-    // it stays IN flow and occupies its own 39px. The negative margin would
-    // slide it up under the in-body filter (hiding the column titles until
-    // scroll), so cancel it.
+    // A host may raise its table 25px into the body's top padding, where the
+    // section's own pinned header would end; under the in-body filter that
+    // would slide the column titles under it, so the table stays in place.
     :global(.table-container) {
       margin-top: 0;
     }
 
-    // The 40px spacer TableHeader renders to reserve room for the out-of-flow
-    // *fixed* header. A sticky header is IN flow and reserves its own height, so
-    // the spacer is pure double-counting here — remove it. It carries only a
-    // CSS-module class (no global class), so match it by attribute substring,
-    // the same way ModelSettingsTable does.
-    :global([class*="emptyTableContainer"]) {
+    // The deprecated Table's header reserves 40px for a fixed header with a
+    // spacer; a sticky header reserves its own height, so the spacer goes.
+    :global(.table-container_header-spacer) {
       display: none;
-    }
-  }
-}
-
-.progressBarContainer {
-  position: fixed;
-  inset-inline-end: 24px;
-  bottom: 24px;
-  z-index: 400;
-  opacity: 1;
-  transform: translateY(0);
-  animation: none;
-  transition:
-    opacity 0.3s ease-in-out,
-    transform 0.3s ease-in-out,
-    bottom 0.3s ease-in-out;
-
-  @keyframes hideButton {
-    from {
-      transform: translateY(0);
-    }
-    to {
-      transform: translateY(72px);
-    }
-  }
-
-  @include mixins.tablet-and-below {
-    z-index: 200;
-    bottom: 16px;
-
-    @keyframes hideButton {
-      from {
-        transform: translateY(0);
-      }
-      to {
-        transform: translateY(16px);
-      }
-    }
-
-    &.mainButtonVisible {
-      bottom: 88px;
-
-      @keyframes hideButton {
-        from {
-          transform: translateY(0);
-        }
-        to {
-          transform: translateY(64px);
-        }
-      }
-    }
-  }
-
-  @include mixins.mobile {
-    bottom: 16px;
-    inset-inline-end: 16px;
-
-    &.mainButtonVisible {
-      bottom: 80px;
-    }
-  }
-
-  &.autoHide {
-    animation: hideButton 0.3s ease-in-out 4s forwards;
-
-    &.laterHide {
-      animation-delay: 8s;
-    }
-
-    &.immidiateHide {
-      animation-delay: 1s;
-    }
-  }
-
-  &:not(.autoHide) {
-    opacity: 1;
-    transform: translateY(0);
-    animation: none;
-  }
-
-  .progressBarWrapper {
-    display: none;
-    align-items: center;
-    flex-wrap: wrap;
-
-    padding: 8px 16px;
-    background: var(--background-primary);
-    border-top: 1px solid var(--progress-bar-border);
-    border-bottom: 1px solid var(--progress-bar-border);
-
-    transition:
-      opacity 0.3s ease-out,
-      transform 0.3s ease-out;
-    opacity: 1;
-
-    &.fadeOut {
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    &.isUploading {
-      display: flex;
-    }
-  }
-
-  .progressWrapper {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 4px;
-    width: 100%;
-  }
-
-  .progressHeader {
-    color: var(--text-primary);
-    margin-inline-end: 8px;
-
-    &.withClick {
-      cursor: pointer;
-    }
-  }
-
-  .progressInfoWrapper {
-    display: flex;
-
-    align-items: center;
-    justify-content: space-between;
-
-    svg {
-      path {
-        fill: var(--progress-bar-icon-color) !important;
-      }
-      &:hover {
-        cursor: pointer;
-        path {
-          fill: var(--progress-bar-hover-icon) !important;
-        }
-      }
-    }
-  }
-  .progressMainContainer {
-    display: flex;
-    gap: 8px;
-    width: 100%;
-    align-items: center;
-    div:first-child {
-      position: relative;
-    }
-
-    &.withClick {
-      cursor: pointer;
-    }
-  }
-
-  .progressLoader {
-    margin: auto;
-    width: 12px;
-    height: 12px;
-    border: 2px solid transparent;
-    border-radius: 50%;
-    background-image:
-      linear-gradient(rgb(85, 95, 101), rgb(85, 95, 101)),
-      conic-gradient(
-        from 0.25turn at 50% 30%,
-        rgb(85, 95, 101),
-        10deg,
-        rgb(85, 95, 101),
-        140deg,
-        white
-      );
-    background-origin: border-box;
-    background-clip: content-box, border-box;
-    animation: loader 1.3s linear infinite;
-  }
-
-  @keyframes loader {
-    100% {
-      transform: rotate(360deg);
-    }
-  }
-
-  .infoIcon {
-    // Ancestor, not descendant — see the note on `.header` above.
-    :global(.light) & {
-      --status-icon-color-positive: #{colors.$light-status-positive};
-      --status-icon-color-negative: #{colors.$light-error-status};
-    }
-
-    :global(.dark) & {
-      --status-icon-color-positive: #{colors.$dark-status-positive};
-      --status-icon-color-negative: #{colors.$dark-error-status};
-    }
-
-    position: absolute;
-    width: 12px;
-    height: 12px;
-    inset-inline-start: 20px;
-    top: -7px;
-    left: 9px;
-
-    svg {
-      width: 100%;
-      height: 100%;
-    }
-
-    &.alert {
-      svg {
-        path {
-          fill: var(--status-icon-color-negative) !important;
-        }
-      }
-    }
-
-    &.complete {
-      svg {
-        path {
-          fill: var(--status-icon-color-positive) !important;
-        }
-      }
-    }
-  }
-
-  .labelWrapper {
-    display: flex;
-    align-items: baseline;
-  }
-
-  :global {
-    .layout-progress-bar_wrapper {
-      position: static;
-      width: fit-content;
-      height: fit-content;
-      display: flex;
-      grid-template-columns: 1fr 1fr;
-      flex-direction: row-reverse;
-      align-items: center;
-
-      .layout-progress-bar_close-icon {
-        position: static;
-        width: 24px;
-        height: 24px;
-        margin-inline-end: 8px;
-      }
     }
   }
 }

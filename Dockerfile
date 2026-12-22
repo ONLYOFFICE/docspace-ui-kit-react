@@ -1,4 +1,15 @@
-FROM node:24-bookworm-slim
+# Playwright 1.58's installer hangs unpacking the Chromium archive under
+# Node.js 26 (the download completes, the extraction never does), so the
+# browser is fetched here, on Node.js 24 and the same Debian release, and
+# copied into the image below. The binaries do not depend on the Node.js that
+# downloaded them. The version is read from package.json so the two cannot
+# drift apart.
+FROM node:24-bookworm-slim AS browsers
+COPY package.json /tmp/package.json
+RUN cd /tmp \
+    && npx -y "playwright-core@$(node -p "require('./package.json').devDependencies.playwright")" install chromium
+
+FROM node:26-bookworm-slim
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
@@ -19,7 +30,7 @@ RUN apt-get -y update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install PNPM
-RUN npm install -g pnpm@12.11.2
+RUN npm install -g pnpm@12.29.0
 
 WORKDIR /app
 
@@ -39,9 +50,11 @@ ENV NODE_OPTIONS="--max-old-space-size=8192"
 # container is meant to take from the invocation, not from the image.
 RUN CI=true pnpm install --frozen-lockfile
 
-# Install Playwright browsers
+# Playwright: the browser comes from the `browsers` stage; only the system
+# libraries it needs are installed here, which runs no extraction.
 RUN npm uninstall -g playwright playwright-core @playwright/test
-RUN CI=true pnpm exec playwright install chromium --with-deps
+COPY --from=browsers /root/.cache/ms-playwright /root/.cache/ms-playwright
+RUN CI=true pnpm exec playwright install-deps chromium
 
 # Copy source code. Everything Storybook needs is committed -- locales/en,
 # assets/icons, css/fonts.css and fonts/ -- so the image builds with no

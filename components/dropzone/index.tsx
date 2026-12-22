@@ -9,6 +9,9 @@ import { PreparationPortalProgress } from "../progress-bar/PreparationPortalProg
 import { Badge } from "../badge";
 import { DropDown } from "../drop-down";
 import { IconSizeType } from "../../utils";
+import { consumeKey } from "../../utils/consume-key";
+import { pickAriaProps } from "../../utils/aria-props";
+import { useCommonTranslation } from "../../utils/i18n";
 
 import { DropzoneProps } from "./Dropzone.types";
 import styles from "./Dropzone.module.scss";
@@ -41,7 +44,10 @@ const Dropzone = ({
   iconClassName,
   className,
   loaderClassName,
+  ...rest
 }: DropzoneProps) => {
+  const t = useCommonTranslation();
+  const aria = pickAriaProps(rest);
   const handleDrop = (acceptedFiles: File[]) => {
     if (!onDrop || acceptedFiles.length === 0) return;
 
@@ -72,7 +78,10 @@ const Dropzone = ({
   const dropzoneOptions = {
     maxFiles,
     noClick: isDisabled || isFolderUpload,
-    noKeyboard: isDisabled || isFolderUpload,
+    // Folder mode keeps the area focusable and handles the keys itself
+    // (handleFolderKeyDown), since the library's own handler opens a file
+    // dialog, not a directory picker.
+    noKeyboard: isDisabled,
     noDrag: isDisabled,
     ...(!isFolderUpload && accept ? { accept } : {}),
     onDrop: handleDrop,
@@ -126,6 +135,14 @@ const Dropzone = ({
     }
   };
 
+  const handleFolderKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    consumeKey(e);
+    openFolderDialog();
+  };
+
   const handleFileClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!isDisabled) {
@@ -145,15 +162,41 @@ const Dropzone = ({
   const [isFormatsOpen, setIsFormatsOpen] = React.useState(false);
   const formatsRef = React.useRef<HTMLDivElement>(null);
 
+  // The full list opens from the format line, unless the area is disabled.
+  const canOpenFormats = !!fullExstsText && !isDisabled;
+
   const handleFormatsClick = (e: React.MouseEvent) => {
-    if (fullExstsText) {
+    if (canOpenFormats) {
       e.stopPropagation();
       e.preventDefault();
       setIsFormatsOpen((prev) => !prev);
     }
   };
 
+  const handleFormatsKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!canOpenFormats) return;
+
+    if (e.key === "Enter" || e.key === " ") {
+      // Keep the page from scrolling on Space, and the key from the page's
+      // own hotkeys.
+      e.preventDefault();
+      consumeKey(e);
+      setIsFormatsOpen((prev) => !prev);
+      return;
+    }
+
+    // Consumed whole, keyup included: a dialog around the area closes on an
+    // Escape keyup on window.
+    if (e.key === "Escape" && isFormatsOpen) {
+      consumeKey(e);
+      setIsFormatsOpen(false);
+    }
+  };
+
   const handleFormatsClose = (e: Event, open: boolean) => {
+    // The row toggles the list itself; an event on it is not "outside".
+    if (formatsRef.current?.contains(e.target as Node)) return;
+
     if (!open) {
       setIsFormatsOpen(false);
     }
@@ -182,98 +225,121 @@ const Dropzone = ({
           />
         ) : (
           <Loader
+            isDecorative
             className={classNames(styles.dropzoneLoader, loaderClassName)}
             size="30px"
             type={LoaderTypes.track}
           />
         )
       ) : (
-        <div
-          {...getRootProps({
-            className: styles.dropzone,
-            "aria-label": isFolderUpload
-              ? "Folder upload area"
-              : "File upload area",
-            "data-testid": "dropzone-input-area",
-          })}
-          {...(isFolderUpload ? { onClick: openFolderDialog } : {})}
-        >
-          {isFolderUpload ? (
-            <input
-              ref={folderInputRef}
-              type="file"
-              disabled={isDisabled}
-              style={{ display: "none" }}
-              onChange={handleFolderChange}
-              {...({
-                webkitdirectory: "",
-                directory: "",
-              } as React.InputHTMLAttributes<HTMLInputElement>)}
-              aria-label="Folder input"
-              data-testid="dropzone-input"
-            />
-          ) : (
-            <input
-              disabled={isDisabled}
-              {...getInputProps({
-                "aria-label": "File input",
-                "data-testid": "dropzone-input",
-              })}
-            />
-          )}
-          {icon &&
-            (typeof icon === "string" ? (
-              <img
-                src={icon}
-                alt="Upload"
-                className={classNames(styles.dropzoneIcon, iconClassName)}
-                data-testid="dropzone-icon"
+        // The drop area and the format line are siblings: the area is the
+        // library's role="button", and the line is a button of its own when
+        // it opens the full list, so it may not sit inside the area. The
+        // area still covers the whole box (see .dropzone::before).
+        <div className={styles.dropzoneBody}>
+          <div
+            {...getRootProps({
+              ...aria,
+              className: styles.dropzone,
+              "aria-label":
+                aria["aria-label"] ??
+                (isFolderUpload
+                  ? t("DropzoneFolderArea")
+                  : t("DropzoneFileArea")),
+              "data-testid": "dropzone-input-area",
+            })}
+            {...(isFolderUpload
+              ? { onClick: openFolderDialog, onKeyDown: handleFolderKeyDown }
+              : {})}
+          >
+            {isFolderUpload ? (
+              <input
+                ref={folderInputRef}
+                type="file"
+                disabled={isDisabled}
+                style={{ display: "none" }}
+                onChange={handleFolderChange}
+                {...({
+                  webkitdirectory: "",
+                  directory: "",
+                } as React.InputHTMLAttributes<HTMLInputElement>)}
+                aria-label={t("DropzoneFolderInput")}
+                data-testid="dropzone-input"
               />
             ) : (
-              React.createElement(icon, {
-                className: classNames(styles.dropzoneIcon, iconClassName),
-                "data-testid": "dropzone-icon",
-              } as React.SVGProps<SVGSVGElement>)
-            ))}
-          <div
-            className={styles.dropzoneLink}
-            data-testid="dropzone-text"
-            aria-live="polite"
-            aria-relevant="additions removals"
-          >
-            <Link
-              className={classNames(styles.dropzoneLink, {
-                [styles.main]: true,
-              })}
-              data-testid="dropzone-main-text"
-              color="accent"
-              onClick={isFolderUpload ? openFolderDialog : handleFileClick}
+              <input
+                disabled={isDisabled}
+                {...getInputProps({
+                  "aria-label": t("DropzoneFileInput"),
+                  "data-testid": "dropzone-input",
+                })}
+              />
+            )}
+            {icon &&
+              (typeof icon === "string" ? (
+                <img
+                  src={icon}
+                  alt=""
+                  className={classNames(styles.dropzoneIcon, iconClassName)}
+                  data-testid="dropzone-icon"
+                />
+              ) : (
+                React.createElement(icon, {
+                  className: classNames(styles.dropzoneIcon, iconClassName),
+                  "data-testid": "dropzone-icon",
+                } as React.SVGProps<SVGSVGElement>)
+              ))}
+            <div
+              className={styles.dropzoneLink}
+              data-testid="dropzone-text"
+              aria-live="polite"
+              aria-relevant="additions removals"
             >
-              {linkMainText}
-            </Link>
-            <span
-              className={classNames(styles.dropzoneLink, {
-                [styles.secondary]: true,
-              })}
-              data-testid="dropzone-secondary-text"
-            >
-              {linkSecondaryText}
-            </span>
+              <Link
+                className={classNames(styles.dropzoneLink, {
+                  [styles.main]: true,
+                })}
+                data-testid="dropzone-main-text"
+                color="accent"
+                onClick={isFolderUpload ? openFolderDialog : handleFileClick}
+                // The area around it is the keyboard's button already: the
+                // link stays a pointer target, not a second Tab stop inside it.
+                tabIndex={-1}
+              >
+                {linkMainText}
+              </Link>
+              <span
+                className={classNames(styles.dropzoneLink, {
+                  [styles.secondary]: true,
+                })}
+                data-testid="dropzone-secondary-text"
+              >
+                {linkSecondaryText}
+              </span>
+            </div>
           </div>
           {!isFolderUpload && (
             <div
               ref={formatsRef}
               className={classNames(styles.dropzoneExsts, {
-                [styles.clickable]: !!fullExstsText,
+                [styles.clickable]: canOpenFormats,
               })}
               data-testid="dropzone-file-types"
-              aria-label="Supported file types"
+              {...(fullExstsText
+                ? {
+                    role: "button",
+                    tabIndex: isDisabled ? -1 : 0,
+                    "aria-expanded": isFormatsOpen,
+                    "aria-disabled": isDisabled || undefined,
+                    onKeyDown: handleFormatsKeyDown,
+                  }
+                : { "aria-label": t("DropzoneFileTypes") })}
               onClick={handleFormatsClick}
             >
               <div
                 className={classNames(styles.dropzoneExstsTextContainer, {
                   [styles.isOpen]: isFormatsOpen,
-                  [styles.clickable]: !!fullExstsText,
+                  [styles.clickable]: canOpenFormats,
                 })}
               >
                 <span className={styles.dropzoneExstsText}>{exstsText}</span>
@@ -303,6 +369,7 @@ const Dropzone = ({
                     directionY="bottom"
                     withBackdrop={false}
                     isDefaultMode={false}
+                    eventTypes={["click"]}
                   >
                     <div className={styles.dropzoneFormatsContent}>
                       {fullExstsText}

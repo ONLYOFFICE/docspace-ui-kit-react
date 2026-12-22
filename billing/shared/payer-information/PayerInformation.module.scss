@@ -13,21 +13,10 @@
   margin-inline-end: 16px;
 }
 
-.infoContainer {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-  padding-top: 4px;
-}
-
-.loaderContainer {
-  .refreshDataLoader {
-    height: 16px;
-  }
-}
-
 .wrapper {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   height: max-content;
   display: grid;
   grid-template-columns: 1fr;
@@ -49,20 +38,45 @@
   }
 }
 
-.accountLink {
-  cursor: pointer;
-  text-decoration: underline;
-}
-
 .contactEmail {
   color: var(--payment-error-email);
 }
 
-.refreshData {
-  cursor: pointer;
+.payerEmail {
+  color: var(--payment-text-color);
+}
 
-  &.disabled {
-    cursor: default;
-    color: var(--payment-payer-disable-color);
+.meLabel {
+  flex: none;
+  white-space: nowrap;
+  padding-inline-start: 4px;
+  color: var(--info-panel-me-label-color);
+}
+
+// The growing text column keeps the link at the row's end until it has to wrap below.
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 8px;
+}
+
+.changeInStripe {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.externalIcon {
+  flex-shrink: 0;
+
+  path {
+    fill: currentColor;
   }
 }

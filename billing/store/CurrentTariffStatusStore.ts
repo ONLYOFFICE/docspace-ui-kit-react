@@ -13,7 +13,12 @@ import {
   isValidDate,
   now,
 } from "../../utils/date";
-import { daysUntil } from "../utils/common";
+import {
+  daysUntil,
+  getIsGracePeriod,
+  getIsGracePeriodRestricted,
+  getIsTariffRestricted,
+} from "../utils/common";
 import { TOTAL_SIZE } from "../constants";
 import { isDocsConnectService } from "../utils/docs-connect";
 import type { TCustomerInfo, TWalletServiceQuota } from "../types";
@@ -92,8 +97,7 @@ class CurrentTariffStatusStore {
   };
 
   get isGracePeriod() {
-    // TariffState.Delay = 2
-    return (this.portalTariffStatus?.state as unknown as number) === 2;
+    return getIsGracePeriod(this.portalTariffStatus);
   }
 
   get isPaidPeriod() {
@@ -104,6 +108,18 @@ class CurrentTariffStatusStore {
   get isNotPaidPeriod() {
     // TariffState.NotPaid = 3
     return (this.portalTariffStatus?.state as unknown as number) === 3;
+  }
+
+  get isRestricted() {
+    return getIsTariffRestricted(this.portalTariffStatus);
+  }
+
+  get isGracePeriodRestricted() {
+    return getIsGracePeriodRestricted(this.portalTariffStatus);
+  }
+
+  get isGracePeriodUnrestricted() {
+    return this.isGracePeriod && !this.isRestricted;
   }
 
   get customerId() {

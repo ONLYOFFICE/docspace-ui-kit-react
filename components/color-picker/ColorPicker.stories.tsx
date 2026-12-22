@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ComponentProps, CSSProperties } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, waitFor } from "storybook/test";
 
 import { globalColors } from "../../providers/theme";
 
@@ -18,7 +19,7 @@ const meta = {
     appliedColor: {
       control: "color",
       description:
-        "Hex color the picker starts on. It is read once, on mount, so a later change does not move the pointers",
+        "Colour the picker starts on, as a hex string. It is read once, on mount — changing it afterwards does not move the picker.",
       table: {
         defaultValue: { summary: "globalColors.lightBlueMain" },
       },
@@ -26,51 +27,70 @@ const meta = {
     isPickerOnly: {
       control: "boolean",
       description:
-        'Draws a "Custom" title and a closing cross above the picker and drops the hex field and both buttons',
+        "`true` draws a header with a title and a closing cross, and no hex field or buttons: the drop-down shape. `false` draws the hex field and the apply/cancel pair, and no header.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     applyButtonLabel: {
       control: "text",
-      description: "Label for the apply button",
+      description:
+        'Text of the apply button. Left out, the kit\'s own translation of "Apply" (`Common:ApplyButton`) is used.',
       table: {
-        defaultValue: { summary: "Apply" },
+        defaultValue: { summary: 't("Common:ApplyButton")' },
       },
     },
     cancelButtonLabel: {
       control: "text",
-      description: "Label for the cancel button",
+      description:
+        'Text of the cancel button. Left out, the kit\'s own translation of "Cancel" (`Common:CancelButton`) is used.',
       table: {
-        defaultValue: { summary: "Cancel" },
+        defaultValue: { summary: 't("Common:CancelButton")' },
       },
     },
     hexCodeLabel: {
       control: "text",
-      description: "Label for the hex code input field",
+      description:
+        "Caption before the hex field, and the field's accessible name. It is not translated for you.",
       table: {
         defaultValue: { summary: "Hex code" },
       },
     },
+    ariaLabel: {
+      control: "text",
+      description:
+        "Accessible name of the picker's group. It is not translated for you.",
+      table: {
+        defaultValue: { summary: "Color picker" },
+      },
+    },
+    closeButtonLabel: {
+      control: "text",
+      description:
+        "Accessible name of the closing cross drawn in `isPickerOnly` mode. It is not translated for you.",
+      table: {
+        defaultValue: { summary: "Close color picker" },
+      },
+    },
     onApply: {
       description:
-        "Called with the chosen hex color when the apply button is clicked",
+        "Called with the chosen colour when the apply button is clicked.",
     },
     onClose: {
       description:
-        "Called by the cancel button, and by the closing cross in picker-only mode; the picker does not hide itself",
+        "Called by the cancel button, the closing cross and Escape; unmounting the picker is yours. Without it, Escape is left to the page.",
     },
     handleChange: {
       description:
-        "Called with the hex color on every pointer move and every valid hex code typed",
+        "Called on every move of the saturation square and on every hex keystroke.",
     },
     className: {
       control: "text",
-      description: "Class name added to the outermost element",
+      description: "Applied to the outermost element.",
     },
     id: {
       control: "text",
-      description: "Id of the outermost element",
+      description: "Applied to the outermost element.",
     },
   },
 } satisfies Meta<typeof ColorPicker>;
@@ -78,6 +98,18 @@ const meta = {
 type Story = StoryObj<ComponentProps<typeof ColorPicker>>;
 
 export default meta;
+
+type PlayContext = Parameters<NonNullable<Story["play"]>>[0];
+
+// Replaces the hex field's code; the field reports only a complete one.
+const typeHex = async ({ canvas, userEvent }: PlayContext, hex: string) => {
+  const input = canvas.getByLabelText("Hex code:");
+  await userEvent.clear(input);
+  await userEvent.type(input, hex);
+  return input;
+};
+
+const onPickerOnlyClose = fn().mockName("onClose");
 
 export const Default: Story = {
   render: (args) => <ColorPicker {...args} />,
@@ -87,15 +119,40 @@ export const Default: Story = {
     applyButtonLabel: "Apply",
     cancelButtonLabel: "Cancel",
     hexCodeLabel: "Hex code",
-    onClose: () => console.log("Close clicked"),
-    onApply: (color) => console.log("Apply clicked with color:", color),
-    handleChange: (color) => console.log("Color changed to:", color),
+    onClose: fn(),
+    onApply: fn(),
+    handleChange: fn(),
+  },
+  play: async (context) => {
+    const { args, canvas, userEvent } = context;
+    // A named group: it claims no dialog role it would not live up to.
+    await expect(
+      canvas.getByRole("group", { name: "Color picker" }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("dialog")).toBeNull();
+
+    // A complete hex code moves the picker and is reported.
+    await typeHex(context, "00ff00");
+    await waitFor(() =>
+      expect(args.handleChange).toHaveBeenLastCalledWith("#00ff00"),
+    );
+
+    // Apply hands over the chosen color; Cancel only reports the close.
+    await userEvent.click(canvas.getByRole("button", { name: "Apply" }));
+    await expect(args.onApply).toHaveBeenCalledWith("#00ff00");
+    await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+    await expect(args.onClose).toHaveBeenCalledTimes(1);
+
+    // Escape is the keyboard's cancel.
+    canvas.getByLabelText("Hex code:").focus();
+    await userEvent.keyboard("{Escape}");
+    await expect(args.onClose).toHaveBeenCalledTimes(2);
   },
   parameters: {
     docs: {
       description: {
         story:
-          "The full picker a settings form shows: drag either pointer or type a hex code, then apply or cancel. Change any other prop live in the Controls panel below.",
+          "The full picker a settings form shows: the square, the hue strip, the hex field, and the apply and cancel buttons.",
       },
       source: {
         code: `<ColorPicker
@@ -114,18 +171,29 @@ const PickerOnlyTemplate = () => {
     <ColorPicker
       isPickerOnly
       appliedColor={globalColors.lightBlueMain}
-      handleChange={(color) => console.log("Color changed:", color)}
+      handleChange={fn()}
+      onClose={onPickerOnlyClose}
     />
   );
 };
 
 export const PickerOnly: Story = {
+  name: "Picker only",
   render: () => <PickerOnlyTemplate />,
+  play: async ({ canvas, userEvent }) => {
+    // A title and a cross; no hex field and no buttons.
+    await expect(canvas.getByTestId("color-picker-title")).toBeVisible();
+    await expect(canvas.queryByTestId("color-picker-hex-input")).toBeNull();
+    await expect(canvas.queryByTestId("color-picker-buttons")).toBeNull();
+
+    await userEvent.click(canvas.getByTestId("color-picker-close"));
+    await expect(onPickerOnlyClose).toHaveBeenCalledTimes(1);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          'The compact shape for a drop-down: a "Custom" title and a closing cross above the square and the strip, with no hex field and no buttons (`isPickerOnly`). The caller reads the color from `handleChange` and hides the picker from `onClose`.',
+          'The compact shape for a drop-down (`isPickerOnly`): a "Custom" title and a closing cross, with no hex field and no buttons. The caller reads the colour from `handleChange`.',
       },
       source: {
         code: `<ColorPicker isPickerOnly appliedColor="#4781D1" />`,
@@ -142,19 +210,33 @@ const CustomLabelsTemplate = () => {
       applyButtonLabel="Save Color"
       cancelButtonLabel="Discard"
       hexCodeLabel="Color Code"
-      onApply={(color) => console.log("Saved:", color)}
-      onClose={() => console.log("Discarded")}
+      onApply={fn()}
+      onClose={fn()}
     />
   );
 };
 
 export const CustomLabels: Story = {
+  name: "Custom labels",
   render: () => <CustomLabelsTemplate />,
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: "Save Color" }),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Discard" })).toBeVisible();
+    await expect(
+      canvas.getByTestId("color-picker-hex-label"),
+    ).toHaveTextContent("Color Code:");
+    // The caption is the field's name.
+    await expect(canvas.getByLabelText("Color Code:")).toBe(
+      canvas.getByTestId("color-picker-hex-input"),
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "The component translates none of its texts, so a caller passes its own for the buttons and the hex caption (`applyButtonLabel`, `cancelButtonLabel`, `hexCodeLabel`).",
+          "Button texts and a hex caption set by the caller (`applyButtonLabel`, `cancelButtonLabel`, `hexCodeLabel`). Left out, the buttons are translated by the kit, and the caption stays English.",
       },
       source: {
         code: `<ColorPicker
@@ -182,7 +264,7 @@ const LiveColorReadoutTemplate = () => {
           setColor(newColor);
           console.log("Applied color:", newColor);
         }}
-        onClose={() => console.log("Closed")}
+        onClose={fn()}
       />
       <p style={{ margin: 0, fontSize: "12px" }}>
         Current color: <strong>{color}</strong>
@@ -192,12 +274,20 @@ const LiveColorReadoutTemplate = () => {
 };
 
 export const LiveColorReadout: Story = {
+  name: "Live colour readout",
   render: () => <LiveColorReadoutTemplate />,
+  play: async (context) => {
+    // The caller's copy follows every change before anything is applied.
+    await typeHex(context, "123abc");
+    await waitFor(() =>
+      expect(context.canvas.getByText("#123abc")).toBeVisible(),
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Drag a pointer or type a hex code and watch the line under the picker follow: the caller keeps its own copy of the color from every change (`handleChange`), which is how it previews a color before it is applied. The picker keeps its own state, so the caller cannot move the pointers by changing `appliedColor` afterwards.",
+          "A line under the picker that shows the colour as it changes (`handleChange`). The caller keeps its own copy, which is how it previews a colour before it is applied.",
       },
       source: {
         code: `const [color, setColor] = useState("#4781D1");
@@ -219,19 +309,25 @@ const PresetColorTemplate = () => {
     <ColorPicker
       isPickerOnly={false}
       appliedColor="#FF0000"
-      onApply={(color) => console.log("Applied:", color)}
-      onClose={() => console.log("Closed")}
+      onApply={fn()}
+      onClose={fn()}
     />
   );
 };
 
 export const PresetColor: Story = {
+  name: "Starting colour",
   render: () => <PresetColorTemplate />,
+  play: async ({ canvas }) => {
+    // The hex field opens on the saved color.
+    const input = canvas.getByLabelText("Hex code:") as HTMLInputElement;
+    await expect(input.value.toLowerCase()).toBe("#ff0000");
+  },
   parameters: {
     docs: {
       description: {
         story:
-          'A picker that opens on a color the user saved earlier starts from it: here red (`appliedColor="#FF0000"`), with the hex field showing the same code.',
+          'A picker that opens on a saved colour (`appliedColor="#FF0000"`), with the hex field showing the same code.',
       },
       source: {
         code: `<ColorPicker
@@ -254,16 +350,25 @@ const RightToLeftTemplate = () => {
         applyButtonLabel={"\u062a\u0637\u0628\u064a\u0642"}
         cancelButtonLabel={"\u0625\u0644\u063a\u0627\u0621"}
         hexCodeLabel={"\u0631\u0645\u0632 \u0627\u0644\u0644\u0648\u0646"}
-        onApply={(color) => console.log("Applied:", color)}
-        onClose={() => console.log("Closed")}
+        onApply={fn()}
+        onClose={fn()}
       />
     </div>
   );
 };
 
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: () => <RightToLeftTemplate />,
   globals: { direction: "rtl" },
+  play: async () => {
+    // Under RTL the apply button sits to the right of cancel.
+    const apply = screen.getByTestId("color-picker-apply");
+    const cancel = screen.getByTestId("color-picker-cancel");
+    await expect(apply.getBoundingClientRect().left).toBeGreaterThan(
+      cancel.getBoundingClientRect().left,
+    );
+  },
   parameters: {
     noPadding: true,
     docs: {
@@ -271,7 +376,7 @@ export const RightToLeft: Story = {
       story: { inline: false, height: "418px" },
       description: {
         story:
-          'The picker in a right-to-left layout with Arabic texts: the picker moves to the right edge, the hex caption and code align right and the apply button sits to the right of cancel, while the square and the strip keep their left-to-right gradients. The wrapper carries `dir="rtl"`; the direction also comes from the theme\'s `interfaceDirection` (the Direction toolbar).',
+          "The picker in a right-to-left layout with Arabic texts. The hex caption and code align right, and apply sits to the right of cancel. The square and the strip keep their left-to-right gradients.",
       },
       source: {
         code: `<div dir="rtl">
@@ -324,20 +429,27 @@ const CssCustomizationTemplate = () => {
         applyButtonLabel="Apply"
         cancelButtonLabel="Cancel"
         hexCodeLabel="Hex code"
-        onApply={() => {}}
-        onClose={() => {}}
-        handleChange={() => {}}
+        onApply={fn()}
+        onClose={fn()}
+        handleChange={fn()}
       />
     </div>
   );
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: () => <CssCustomizationTemplate />,
+  play: async ({ canvas }) => {
+    const input = getComputedStyle(canvas.getByLabelText("Hex code:"));
+    await expect(input.borderTopColor).toBe("rgb(0, 130, 201)");
+    await expect(input.backgroundColor).toBe("rgb(240, 248, 255)");
+    await expect(input.height).toBe("36px");
+  },
   parameters: {
     docs: {
       description: {
-        story: `Every overridable variable set on one wrapper -- the variables are listed under CSS variables on this page. The button variables reach the apply and cancel pair through the same wrapper; hover either button to see its hover background.`,
+        story: `A picker under a wrapper that sets every overridable variable. The button variables reach the apply and cancel pair through the same wrapper.`,
       },
       source: {
         code: `<div

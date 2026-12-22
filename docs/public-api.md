@@ -41,7 +41,7 @@ still be breaking. `docs/plugin-surface.json` records that surface name by name;
 
 | Module                        | Contents                                    | Notes                                                                                                                                                                                                        |
 | ----------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `components`                  | 98 component folders                        | The bulk of the value. Includes the generic `selector` component (distinct from `selectors/`)                                                                                                                |
+| `components`                  | 99 component folders                        | The bulk of the value. Includes the generic `selector` component (distinct from `selectors/`). `table` is deprecated; `data-table` replaces it — see below                                                   |
 | `utils`                       | Helpers re-exported from `utils/index.ts`   | The barrel only. `utils/socket` is **not** public — see below                                                                                                                                                |
 | `hooks`                       | 11 hooks                                    | Barrelled in `hooks/index.ts` and exported from the root. `useViewEffect` is a default export, re-exported by name                                                                                           |
 | `context`                     | `ThemeContext`, `InterfaceDirectionContext` |                                                                                                                                                                                                              |
@@ -88,6 +88,21 @@ Two things fell out of closing it:
   a plugin author found it, not a check. They are re-exported by name now (663 → 668), and
   `components/barrel.test.ts` fails when a folder's default export is not reachable from the
   barrel under some name.
+
+### `Table` deprecated, `DataTable` beside it — `components/data-table`
+
+`DataTable`, the successor of `Table`, was built beside it and kept out of the barrel while the
+portal moved its lists to it. Once every table in the portal ran on it, `DataTable` joined
+`components/index.ts`, and `Table` stayed there marked `@deprecated`: removing `TableContainer`,
+`TableHeader`, `TableBody`, `TableRow`, `TableCell` and `TTableColumn` would break the plugin API,
+which waits for a major version. `InfiniteLoader`'s `table` layout and the theme's
+`tableContainer` are deprecated with it. `TableGroupMenu` is not a table — it is the bar a section
+header shows while rows are selected — so it moved to `components/table-group-menu` under the same
+names, and the old `components/table` paths re-export it.
+
+Its one dependency of its own, `@tanstack/react-virtual` (MIT, with `@tanstack/virtual-core`),
+is in `dependencies` and stays external in `dist`: only
+`components/data-table/hooks/useRowVirtualizer` imports it.
 
 ### Not public, and why — the two that look like they should be
 
@@ -152,16 +167,17 @@ The `exports` map therefore declares them, and the build emits them. The distinc
 editorial, not mechanical — which is why it has to be written down here rather than enforced by
 resolution alone.
 
-| Module            | Client imports | Why not public API                                                                                      |
-| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------- |
-| `ai-agent`        | 80             | Depends on `@onlyoffice/ai-chat`, an optional peer the consumer installs from npm — see below           |
-| `billing`         | 68             | Portal tariff/payment flows; depends on the API layer and MobX stores                                   |
-| `selectors`       | 70             | Data-driven pickers (People, Room, Files, Groups, MCPServers, AIAgent) built on the API layer and MobX  |
-| `uploader`        | 7              | Depends on `selectors/Files` and `providers/api`                                                        |
-| `document-editor` | 2              | Wrapper around `@onlyoffice/document-editor-react`; external consumers should use that package directly |
-| `api`             | —              | Portal REST client                                                                                      |
-| `providers/api`   | —              | Portal API provider; sole importer of `axios`                                                           |
-| `utils/socket`    | —              | See above                                                                                               |
+| Module            | Client imports | Why not public API                                                                                                                                                                                                                                                      |
+| ----------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ai-agent`        | 80             | Depends on `@onlyoffice/ai-chat`, an optional peer the consumer installs from npm — see below                                                                                                                                                                           |
+| `billing`         | 68             | Portal tariff/payment flows; depends on the API layer and MobX stores                                                                                                                                                                                                   |
+| `selectors`       | 70             | Data-driven pickers (People, Room, Files, Groups, MCPServers, AIAgent) built on the API layer and MobX                                                                                                                                                                  |
+| `uploader`        | 7              | Depends on `selectors/Files` and `providers/api`                                                                                                                                                                                                                        |
+| `media-viewer`    | 9              | Viewer for portal media files; decryption and the PDF script come from the consumer. The `media-viewer` entry exports both components, `getPlaylist` and the types; the client also reaches `MediaViewer.utils` and `sub-components/ViewerLoader` by their own subpaths |
+| `document-editor` | 2              | Wrapper around `@onlyoffice/document-editor-react`; external consumers should use that package directly                                                                                                                                                                 |
+| `api`             | —              | Portal REST client                                                                                                                                                                                                                                                      |
+| `providers/api`   | —              | Portal API provider; sole importer of `axios`                                                                                                                                                                                                                           |
+| `utils/socket`    | —              | See above                                                                                                                                                                                                                                                               |
 
 **Two of them are in the root barrel**: `index.ts` exports `uploader` and `billing` alongside
 the public modules, so they are portal-internal by tiering and public by resolution — and, since
@@ -240,7 +256,7 @@ after the switch, not to delete it with the blocker.
 
 ### `peerDependencies`, required
 
-`react`, `react-dom` (relaxed to `^19.0.0`), plus **`i18next` and `react-i18next`** — imported
+`react`, `react-dom` (`^19.2.0`: the kit calls `useEffectEvent`, which earlier 19.x lacks), plus **`i18next` and `react-i18next`** — imported
 by `providers/translation`, and stateful, so a second copy in the consumer's tree breaks
 translation silently. Peer, never bundled.
 
@@ -265,7 +281,7 @@ document said they were, and they were declared for a while: the LLM vendor SDKs
 assistant-ui packages, codemirror, radix and the rest. They were removed again, because nothing
 in this package imports them and pnpm installs neither peers nor optional peers — so declaring
 them satisfied nothing and only duplicated a list nobody kept in sync. `ai-chat` declares its
-own peers; supplying them is the consuming app's job, and the DocSpace client carries the list
+own peers; supplying them is the consuming app's job, and the ONLYOFFICE Apps client carries the list
 in its `pnpm-workspace.yaml` catalog for the apps that render the AI agent.
 
 ### The 15 packages nobody imported — resolved

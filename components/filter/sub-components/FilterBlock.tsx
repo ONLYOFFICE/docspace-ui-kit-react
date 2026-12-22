@@ -10,9 +10,19 @@ import { Button, ButtonSize } from "../../button";
 import { ModalDialog, ModalDialogType } from "../../modal-dialog";
 import { IconButton } from "../../icon-button";
 import { useCommonTranslation } from "../../../utils/i18n";
+import { consumeKey } from "../../../utils/consume-key";
 import styles from "../Filter.module.scss";
-import { FilterBlockProps, TGroupItem, TItem } from "../Filter.types";
 import {
+  CustomItemRenderProps,
+  FilterBlockProps,
+  TCustomItem,
+  TCustomItemValue,
+  TGroupItem,
+  TItem,
+  TRenderCustomItem,
+} from "../Filter.types";
+import {
+  focusSelectorOpener,
   removeGroupManagerFilterValueIfNeeded,
   syncGroupManagerCheckBox,
 } from "../Filter.utils";
@@ -35,6 +45,7 @@ const FilterBlock = ({
   isContactsGuestsPage,
   disableThirdParty,
   renderSelector,
+  renderCustomItem,
 }: FilterBlockProps) => {
   const t = useCommonTranslation();
   const [showSelector, setShowSelector] = React.useState<{
@@ -46,6 +57,11 @@ const FilterBlock = ({
     type: null,
     group: null,
   });
+
+  const [customPanel, setCustomPanel] = React.useState<{
+    group: FilterGroups;
+    render: TRenderCustomItem;
+  } | null>(null);
 
   const [filterData, setFilterData] = React.useState<TItem[]>([]);
   const [filterValues, setFilterValues] = React.useState<TGroupItem[]>([]);
@@ -358,6 +374,71 @@ const FilterBlock = ({
     setShowSelector((val) => ({ ...val, show: false }));
   }, []);
 
+  // The selector step closed - on a pick, its arrow or Escape - and the list
+  // that held the focus went with it: back to the tag that opens it.
+  const selectorWasShownRef = React.useRef(false);
+  React.useEffect(() => {
+    const wasShown = selectorWasShownRef.current;
+    selectorWasShownRef.current = showSelector.show;
+    if (wasShown && !showSelector.show && showSelector.group)
+      focusSelectorOpener(showSelector.group);
+  }, [showSelector.show, showSelector.group]);
+
+  // Escape on the selector step goes back to the filter, as its arrow does.
+  // The dialog closes on an Escape keyup and would take the whole filter with
+  // it, so the key is consumed.
+  React.useEffect(() => {
+    if (!showSelector.show) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      consumeKey(e);
+      onArrowClick();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showSelector.show, onArrowClick]);
+
+  const changeCustomValue = React.useCallback(
+    (group: FilterGroups, value: TCustomItemValue | null) => {
+      setFilterValues((values) => {
+        const rest = values.filter((item) => item.group !== group);
+
+        return value
+          ? [...rest, { group, key: value.key, label: value.label }]
+          : rest;
+      });
+    },
+    [],
+  );
+
+  const closeCustomPanel = React.useCallback(() => setCustomPanel(null), []);
+
+  // Rebuilt on every render and handed to the nested step as well, so a step
+  // that stays open reads the pending value as it is now, not as it was.
+  const getCustomItemProps = React.useCallback(
+    (group: FilterGroups): CustomItemRenderProps => {
+      const value = filterValues.find((v) => v.group === group);
+
+      return {
+        group,
+        value:
+          value && !Array.isArray(value.key)
+            ? { key: `${value.key}`, label: value.label }
+            : undefined,
+        onChange: (next) => changeCustomValue(group, next),
+        openPanel: (render) => setCustomPanel({ group, render }),
+        closePanel: closeCustomPanel,
+        closeFilter: hideFilterBlock,
+      };
+    },
+    [filterValues, changeCustomValue, closeCustomPanel, hideFilterBlock],
+  );
+
+  const renderCustom = React.useCallback(
+    (item: TCustomItem) => renderCustomItem?.(getCustomItemProps(item.group)),
+    [renderCustomItem, getCustomItemProps],
+  );
+
   const selectOption = React.useCallback(
     (items: { id?: string | number; label?: string }[]) => {
       setShowSelector((val) => ({
@@ -443,7 +524,8 @@ const FilterBlock = ({
       visible
       onClose={hideFilterBlock}
       withBodyScroll
-      containerVisible={showSelector.show}
+      containerVisible={showSelector.show || !!customPanel}
+      aria-label={filterHeader}
       data-testid="filter_modal_dialog"
     >
       {showSelector.show && renderSelector ? (
@@ -455,10 +537,19 @@ const FilterBlock = ({
               onBackClick: onArrowClick,
               onCloseClick: hideFilterBlock,
               selectorLabel,
+              group: showSelector.group ?? undefined,
               isRooms,
               userId,
               disableThirdParty,
             })}
+          </div>
+        </ModalDialog.Container>
+      ) : null}
+
+      {customPanel ? (
+        <ModalDialog.Container>
+          <div className={styles.filterBlock}>
+            {customPanel.render(getCustomItemProps(customPanel.group))}
           </div>
         </ModalDialog.Container>
       ) : null}
@@ -478,6 +569,7 @@ const FilterBlock = ({
                 className="close-button"
                 iconNode={<ClearReactSvgUrl />}
                 onClick={onClearFilter}
+                ariaLabel={t("ClearFilter")}
                 isClickable
                 isFill
                 dataTestId="filter_clear_button"
@@ -513,6 +605,7 @@ const FilterBlock = ({
                     changeFilterValue={changeFilterValue}
                     showSelector={changeShowSelector}
                     withMultiItems={item.withMultiItems || false}
+                    renderCustom={renderCustom}
                   />
                 );
               })}

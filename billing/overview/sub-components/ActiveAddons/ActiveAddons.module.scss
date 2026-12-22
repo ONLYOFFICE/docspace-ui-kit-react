@@ -1,0 +1,112 @@
+.addonsBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.addonsList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.addonGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+.addonRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 8px;
+}
+
+.addonRowWithHint {
+  gap: 4px;
+}
+
+.addonRowMain {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.addonName {
+  min-width: 0;
+}
+
+.addonUsage {
+  display: flex;
+  align-items: baseline;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.addonUsageGroup {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.addonMuted {
+  color: var(--payment-secondary-text-color);
+}
+
+.addonBar {
+  display: flex;
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--payment-spend-track-color);
+}
+
+.addonBarFill {
+  height: 100%;
+
+  & + & {
+    margin-inline-start: 2px;
+  }
+}
+
+.addonBarQuota {
+  background: var(--payment-credit-color);
+}
+
+.addonBarAiTools {
+  background: var(--payment-addon-ai-tools-color);
+}
+
+.addonBarAiSearch {
+  background: var(--payment-addon-ai-search-color);
+}
+
+.addonLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--payment-secondary-text-color);
+}
+
+.addonLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.addonLegendDot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.addonLegendAmount {
+  font-weight: 600;
+  color: var(--payment-text-color);
+}

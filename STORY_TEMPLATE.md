@@ -114,6 +114,9 @@ export const VariantStory: Story = {
 10. [ ] **Wrapper** - Use a layout wrapper for stories with multiple items
 11. [ ] **Story order** - `Default` first, `CssCustomization` last; `RightToLeft`, when present, right before it
 12. [ ] **`CssCustomization` has no table** - It demonstrates the variables; the README's `## CSS variables` lists them
+13. [ ] **Text length** - `description.story` and `argTypes` descriptions within the limits of `.claude/rules/doc-writing.md`, none restating its prop's name (`pnpm check:readme --only <folder>` warns)
+14. [ ] **Text that works off Storybook** - no story description names a Storybook panel or asks the reader to hover or click; its first sentence says what the picture shows, since the API site uses it as the alt text (`W_LIVE_ONLY_TEXT`)
+15. [ ] **Shown names** - a story whose export reads like code has a plain `name` ("Loading", not "Is Loading Buttons")
 
 ## Where the description lives
 
@@ -135,21 +138,26 @@ What stays in the story is what a README cannot hold: the canvases, the controls
 `argTypes` descriptions, each story's `description.story` saying why it exists, and
 `source.code`.
 
-One exception: a story file whose own folder has no README — the table's parts, the
+One exception: a story file whose own folder has no README — `GroupMenuItem`, the
 skeletons, `ArticleItem` — keeps a one-sentence `description.component`, because its Docs page
 has nothing else to show. It names the parent page that describes the part in full, and the
 facts live in the parent README.
 
 ## Story Naming Conventions
 
-| Pattern             | Example                                         |
-| ------------------- | ----------------------------------------------- |
-| Default interactive | `Default`                                       |
-| Size variants       | `Sizes` or `SmallSize`, `LargeSize`             |
-| State variants      | `DisabledState`, `LoadingState`, `HoveredState` |
-| Type/style variants | `PrimaryButtons`, `SecondaryButtons`            |
-| Feature demos       | `WithIcon`, `WithTooltip`, `WithCallback`       |
-| Direction           | `RightToLeft` (never `RTL`)                     |
+The export name is the story's id: the screenshot baselines in `__tests__/` and the API site's
+picture files are keyed by it, so an existing export is never renamed. What Storybook and the site
+show is the story's `name`, plain words for the state, set whenever the export's spaced-out form
+reads like code (`IsLoadingButtons` -> "Is Loading Buttons").
+
+| Pattern             | Export                                          | Shown name (`name`)         |
+| ------------------- | ----------------------------------------------- | --------------------------- |
+| Default interactive | `Default`                                       | -- (already reads well)     |
+| Size variants       | `Sizes` or `SmallSize`, `LargeSize`             | "Sizes", "Small"            |
+| State variants      | `DisabledState`, `LoadingState`, `HoveredState` | "Disabled", "Loading"       |
+| Type/style variants | `PrimaryButtons`, `SecondaryButtons`            | "Primary", "Secondary"      |
+| Feature demos       | `WithIcon`, `WithTooltip`, `WithCallback`       | "With icon", "With tooltip" |
+| Direction           | `RightToLeft` (never `RTL`)                     | "Right to left"             |
 
 ## Pictures for the API site
 
@@ -167,13 +175,13 @@ Seven, and they are the same seven a README's `category` may hold. The two must 
 - `Interactive elements` - Button, IconButton, Link, Tag, etc.
 - `Form controls` - FieldContainer, TextInput, Textarea, ComboBox, Checkbox, Slider, etc.
 - `Overlays` - ModalDialog, Aside, DropDown, ContextMenu, Tooltip, etc.
-- `Data display` - Badge, Avatar, Text, Card, Table, Tiles, etc.
+- `Data display` - Badge, Avatar, Text, Card, DataTable, Tiles, etc.
 - `Layout` - Section, Article, Portal, Scrollbar, etc.
 - `Navigation` - Navigation, Paging, Tabs, Filter, etc.
 - `Feedback` - Toast, Snackbar, Loader, ProgressBar, skeletons, etc.
 
 A story title may also use one of these grouping sections, which keep a family together in
-the sidebar and count as their category above: `Table` and `Tiles` and `Rows` (Data
+the sidebar and count as their category above: `Tiles` and `Rows` (Data
 display), `Layout components` (Layout), `Status components` and `Skeletons` (Feedback).
 
 ## How to Use This With Claude Code

@@ -128,20 +128,126 @@ describe("FloatingButton", () => {
       const button = screen.getByTestId("floating-button");
 
       expect(button).toHaveAttribute("data-role", "button");
-      expect(button).toHaveAttribute(
-        "aria-label",
-        `${defaultProps.icon} button`,
-      );
+      expect(button).toHaveAttribute("aria-label", "Upload");
     });
 
-    it("is keyboard accessible", () => {
+    it("is a keyboard-operable button when it has onClick", () => {
       const onClick = vi.fn();
       renderComponent(<FloatingButton {...defaultProps} onClick={onClick} />);
 
-      const button = screen.getByTestId("floating-button");
-      fireEvent.keyPress(button, { key: "Enter", code: 13, charCode: 13 });
+      const button = screen.getByRole("button", { name: "Upload" });
+      expect(button).toHaveAttribute("tabindex", "0");
 
-      expect(onClick).toHaveBeenCalledTimes(0);
+      fireEvent.keyDown(button, { key: "Enter" });
+      fireEvent.keyDown(button, { key: " " });
+
+      expect(onClick).toHaveBeenCalledTimes(2);
+    });
+
+    it("is not a button without onClick", () => {
+      renderComponent(<FloatingButton {...defaultProps} />);
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("is named by the translated operation of its icon without label", () => {
+      const { rerender } = renderComponent(
+        <FloatingButton icon={FloatingButtonIcons.refresh} />,
+      );
+      expect(screen.getByTestId("floating-button")).toHaveAttribute(
+        "aria-label",
+        "Update",
+      );
+
+      rerender(<FloatingButton icon={FloatingButtonIcons.markAsRead} />);
+      expect(screen.getByTestId("floating-button")).toHaveAttribute(
+        "aria-label",
+        "Mark as read",
+      );
+
+      rerender(<FloatingButton icon={FloatingButtonIcons.other} />);
+      expect(screen.getByTestId("floating-button")).toHaveAttribute(
+        "aria-label",
+        "In progress",
+      );
+    });
+
+    it("takes its name from label", () => {
+      renderComponent(
+        <FloatingButton {...defaultProps} onClick={vi.fn()} label="Uploads" />,
+      );
+      expect(
+        screen.getByRole("button", { name: "Uploads" }),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps a passed aria-* on the circle, its aria-label over label", () => {
+      renderComponent(
+        <FloatingButton
+          {...defaultProps}
+          onClick={vi.fn()}
+          label="Uploads"
+          aria-label="Uploading 3 files"
+          aria-describedby="upload-hint"
+        />,
+      );
+      const button = screen.getByRole("button", { name: "Uploading 3 files" });
+      expect(button).toHaveAttribute("aria-describedby", "upload-hint");
+      expect(
+        screen.getByRole("progressbar", { name: "Uploading 3 files" }),
+      ).not.toHaveAttribute("aria-describedby");
+    });
+
+    it("reports the percent through a progress bar", () => {
+      const { rerender } = renderComponent(
+        <FloatingButton {...defaultProps} percent={45} />,
+      );
+      const bar = screen.getByRole("progressbar", { name: "Upload" });
+      expect(bar).toHaveAttribute("aria-valuenow", "45");
+
+      rerender(<FloatingButton {...defaultProps} percent={undefined} />);
+      expect(bar).not.toHaveAttribute("aria-valuenow");
+
+      rerender(<FloatingButton {...defaultProps} completed />);
+      expect(bar).toHaveAttribute("aria-valuenow", "100");
+    });
+
+    // The portal starts every operation at percent 0 and many never report
+    // a value in between: 0 has to keep the spinner, or they look stalled.
+    it("spins the ring at percent 0, as for an unknown progress", () => {
+      renderComponent(<FloatingButton {...defaultProps} percent={0} />);
+      const ring = screen.getByTestId("floating-button-progress")
+        .firstElementChild as HTMLElement;
+      expect(ring.style.getPropertyValue("--percent-percentage")).toBe("");
+      expect(screen.getByRole("progressbar")).not.toHaveAttribute(
+        "aria-valuenow",
+      );
+    });
+
+    it("draws an arc for the first percent above 0", () => {
+      renderComponent(<FloatingButton {...defaultProps} percent={1} />);
+      const ring = screen.getByTestId("floating-button-progress")
+        .firstElementChild as HTMLElement;
+      expect(ring.style.getPropertyValue("--percent-percentage")).toBe("1%");
+    });
+
+    it("gives the cancel cross a name and a real button", () => {
+      const clear = vi.fn();
+      renderComponent(
+        <FloatingButton
+          {...defaultProps}
+          showCancelButton
+          clearUploadedFilesHistory={clear}
+        />,
+      );
+      const cancel = screen.getByRole("button", { name: "Cancel" });
+      expect(cancel).toHaveAttribute("type", "button");
+      fireEvent.click(cancel);
+      expect(clear).toHaveBeenCalledTimes(1);
+    });
+
+    it("treats an iconUrl image as decorative", () => {
+      renderComponent(<FloatingButton iconUrl="/icon.svg" />);
+      expect(document.querySelector("img")).toHaveAttribute("alt", "");
     });
   });
 });

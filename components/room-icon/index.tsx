@@ -8,11 +8,11 @@ import PlusSvgUrl from "../../assets/icons/16/button.plus.react.svg";
 import TemplateRoomIcon from "../../assets/template-room-icon.react.svg";
 
 import { useClickOutside, getTextColor } from "../../utils";
+import { groupRoleWhenNamed, pickAriaProps } from "../../utils/aria-props";
+import { useCommonTranslation } from "../../utils/i18n";
 import { ROOM_ACTION_KEYS } from "../../constants";
 
-import { useInterfaceDirection, useTheme } from "../../context";
-
-import { globalColors } from "../../providers/theme";
+import { useInterfaceDirection } from "../../context";
 
 import { DropDown } from "../drop-down";
 import { DropDownItem } from "../drop-down-item";
@@ -37,6 +37,7 @@ const RoomIcon = ({
   badgeIconNode,
   badgeIconColor,
   onBadgeClick,
+  badgeLabel,
   className,
   withEditing,
   hoverSrc,
@@ -48,16 +49,35 @@ const RoomIcon = ({
   tooltipId,
   isTemplate = false,
   dataTestId,
+  ...rest
 }: RoomIconProps) => {
+  const t = useCommonTranslation();
   const [correctImage, setCorrectImage] = React.useState(true);
   const [openEditLogo, setOpenLogoEdit] = React.useState(false);
+  const fileInputId = `${React.useId()}-room-icon-file`;
 
-  const onToggleOpenEditLogo = () => setOpenLogoEdit(!openEditLogo);
+  // The logo menu is drawn by the pencil, the plus of the empty state and
+  // the hover overlay; with none of them, or with no entries, there is no
+  // menu to open.
+  const hasMenu =
+    !!model?.length &&
+    ((!isTemplate && !!isEmptyIcon) ||
+      (!!hoverSrc && !isArchive) ||
+      (!!withEditing && !isArchive));
+
+  // The only toggle: the outer element's click handler. The buttons inside
+  // stop their own click so it is not counted twice.
+  const onToggleOpenEditLogo = () => {
+    if (hasMenu) setOpenLogoEdit((open) => !open);
+  };
+
+  const onEditButtonClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    onToggleOpenEditLogo();
+  };
 
   const iconRef = React.useRef<HTMLDivElement>(null);
   const inputFilesElement = React.useRef<HTMLInputElement>(null);
-
-  const { isBase } = useTheme();
 
   const onInputClick = () => {
     if (inputFilesElement.current) {
@@ -92,7 +112,10 @@ const RoomIcon = ({
       isDefaultMode={false}
     >
       {model?.map((option) => {
-        const optionOnClickAction = () => {
+        const optionOnClickAction = (e?: React.SyntheticEvent) => {
+          // The entry sits inside the tile; its click must not reach the
+          // tile's toggle and open the menu again.
+          e?.stopPropagation();
           setOpenLogoEdit(false);
           if (option.key === ROOM_ACTION_KEYS.CREATE_EDIT_ROOM_UPLOAD) {
             return option.onClick(inputFilesElement);
@@ -139,11 +162,12 @@ const RoomIcon = ({
   const coverSize = +size.replace("px", "") * 0.625;
   const textColor = color && getTextColor(`#${color}`, 202);
 
+  // A logo object with no colour of its own whose image failed to load:
+  // the initials are drawn on no background, so they are painted black.
   const isWrongImage =
     !correctImage &&
-    imgSrc &&
-    typeof imgSrc !== "string" &&
-    logo &&
+    !!imgSrc &&
+    !!logo &&
     typeof logo !== "string" &&
     !logo?.color;
 
@@ -152,16 +176,6 @@ const RoomIcon = ({
       className={classNames("room-title", styles.roomTitle)}
       noSelect
       data-testid="room-title"
-      style={
-        {
-          "--room-icon-text-color":
-            isBase && isWrongImage
-              ? globalColors.black
-              : !isBase && !isArchive
-                ? `#${color}`
-                : textColor,
-        } as React.CSSProperties
-      }
     >
       {roomTitle}
     </Text>
@@ -173,6 +187,8 @@ const RoomIcon = ({
   return (
     <>
       <div
+        {...pickAriaProps(rest)}
+        role={groupRoleWhenNamed(rest)}
         ref={iconRef}
         className={classNames(
           {
@@ -180,7 +196,6 @@ const RoomIcon = ({
             [styles.withEditing]: withEditing,
             [styles.isEmptyIcon]: isEmptyIcon,
             [styles.isArchive]: isArchive,
-            [styles.wrongImage]: isWrongImage,
           },
           className,
           styles.roomIcon,
@@ -199,6 +214,7 @@ const RoomIcon = ({
         data-has-editing={withEditing}
         data-is-template={isTemplate}
         data-is-empty={isEmptyIcon}
+        data-is-wrong-image={isWrongImage || undefined}
         onClick={onToggleOpenEditLogo}
       >
         {isTemplate ? (
@@ -212,7 +228,7 @@ const RoomIcon = ({
               <img
                 className={classNames([imgClassName, "room-image"])}
                 src={imgSrc}
-                alt="room icon"
+                alt={title}
               />
             ) : (
               <ReactSVG
@@ -238,7 +254,8 @@ const RoomIcon = ({
                 className="open-plus-logo-icon"
                 size={12}
                 iconNode={<PlusSvgUrl />}
-                onClick={onToggleOpenEditLogo}
+                onClick={onEditButtonClick}
+                ariaLabel={t("EditButton")}
                 isFill
               />
               {dropdownElement}
@@ -258,11 +275,6 @@ const RoomIcon = ({
             <div className="room-background hover-class" />
             <ReactSVG
               className={classNames("room-icon-cover", styles.roomIconCover)}
-              style={
-                {
-                  "--room-icon-text-color": isBase ? textColor : `#${color}`,
-                } as React.CSSProperties
-              }
               src={imgSrc}
               data-testid="room-icon-cover"
             />
@@ -275,7 +287,7 @@ const RoomIcon = ({
               "not-selectable",
             ])}
             src={imgSrc as string}
-            alt="room icon"
+            alt={title}
             data-testid="room-icon-image"
           />
         )}
@@ -283,13 +295,12 @@ const RoomIcon = ({
         {hoverSrc && !isArchive ? (
           <div
             className={classNames(styles.roomIconContainer)}
-            onClick={onToggleOpenEditLogo}
             data-testid="hover-container"
           >
             <img
               className={styles.roomIconHover}
               src={hoverSrc}
-              alt="room icon hover"
+              alt=""
               data-testid="hover-image"
             />
             {dropdownElement}
@@ -307,6 +318,7 @@ const RoomIcon = ({
             <IconButton
               data-tooltip-id={tooltipId}
               onClick={onBadgeClick}
+              ariaLabel={badgeLabel}
               iconName={badgeUrl}
               iconNode={badgeIconNode}
               size={isBigSize ? 28 : 12}
@@ -327,7 +339,8 @@ const RoomIcon = ({
           </div>
         ) : null}
 
-        {withEditing && !isArchive ? (
+        {/* The empty state's plus already opens the menu, in this corner. */}
+        {withEditing && !isArchive && !(isEmptyIcon && !isTemplate) ? (
           <div
             className={classNames(styles.editWrapper, styles.size20, {
               [styles.rtl]: isRTL,
@@ -338,7 +351,8 @@ const RoomIcon = ({
               className="open-edit-logo-icon"
               size={12}
               iconNode={<EditPenSvgUrl />}
-              onClick={onToggleOpenEditLogo}
+              onClick={onEditButtonClick}
+              ariaLabel={t("EditButton")}
               isFill
             />
             {dropdownElement}
@@ -347,7 +361,7 @@ const RoomIcon = ({
       </div>
       {onChangeFile ? (
         <input
-          id="customFileInput"
+          id={fileInputId}
           data-testid="customFileInput"
           className="custom-file-input"
           type="file"

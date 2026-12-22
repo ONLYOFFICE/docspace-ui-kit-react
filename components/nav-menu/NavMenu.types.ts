@@ -7,12 +7,21 @@ export type NavMenuLinkData = {
   state?: unknown;
 };
 
+/**
+ * How the clicked entry was drawn. A link entry's own click already changes
+ * the route through `LinkRouter`, so an `onClick` that navigates as well
+ * should do so only when `isLink` is false.
+ */
+export type NavMenuClickMeta = {
+  isLink: boolean;
+};
+
 export type NavSubItem = {
   id: string;
   label: string;
   icon?: string;
   iconNode?: React.ReactNode;
-  onClick?: (item: NavSubItem) => void;
+  onClick?: (item: NavSubItem, meta?: NavMenuClickMeta) => void;
   linkData?: NavMenuLinkData;
   /**
    * Render a thin separator line above this sub-item. Used to group related
@@ -37,7 +46,10 @@ export type NavMenuItem = {
    * modal instead of navigating, so the sub-menu shouldn't toggle behind it.
    * Any other return value (incl. a promise) keeps the default behavior.
    */
-  onClick?: (item: NavMenuItem) => void | boolean | Promise<void>;
+  onClick?: (
+    item: NavMenuItem,
+    meta?: NavMenuClickMeta,
+  ) => void | boolean | Promise<void>;
   children?: NavSubItem[];
   showBadge?: boolean;
   labelBadge?: string | number;
@@ -65,7 +77,7 @@ export type NavMenuGroup = {
   items: NavMenuItem[];
 };
 
-export type NavMenuProps = {
+export type NavMenuProps = React.AriaAttributes & {
   /** The sections of the menu, in order. A group with a `label` renders it as a caption above its items. */
   groups: NavMenuGroup[];
   /** Id of the item or sub-item that is currently open. It highlights that entry and, through an effect, expands the section it belongs to. */
@@ -82,4 +94,6 @@ export type NavMenuProps = {
   iconOnly?: boolean;
   /** Gives each section its own chevron and leaves the item body to navigation. Several sections may then be open at once. */
   withExpandControl?: boolean;
+  /** Leaves the open sections open when another entry becomes active. A click on a section always runs its `onClick` and opens it; only a chevron that never navigates shuts it. Without it the active section replaces the open one. */
+  keepExpanded?: boolean;
 };

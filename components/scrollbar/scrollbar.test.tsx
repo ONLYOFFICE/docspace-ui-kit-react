@@ -18,6 +18,17 @@ describe("<Scrollbar />", () => {
     expect(screen.getByTestId("scrollbar")).toBeInTheDocument();
   });
 
+  it("drops a cleared paddingInlineEnd", () => {
+    const { container, rerender } = render(
+      <Scrollbar paddingInlineEnd="40px">Some content</Scrollbar>,
+    );
+    const written = '[style*="--scrollbar-padding-inline-end"]';
+    expect(container.querySelector(written)).not.toBeNull();
+
+    rerender(<Scrollbar>Some content</Scrollbar>);
+    expect(container.querySelector(written)).toBeNull();
+  });
+
   it("accepts and applies className", () => {
     render(<Scrollbar className="test-class">Content</Scrollbar>);
     expect(screen.getByTestId("scrollbar")).toHaveClass("test-class");
@@ -118,8 +129,15 @@ describe("<Scrollbar />", () => {
         <CustomScrollbar
           disableTrackYMousewheelScrolling
           scrollerProps={{
-            renderer: ({ elementRef, ...rest }) => (
-              <div {...rest} ref={elementRef} data-testid="scroller" />
+            // The library hands the renderer its `key` among the props; spread,
+            // React warns, so it is passed on its own as Scrollbar.tsx does.
+            renderer: ({ elementRef, key, ...rest }) => (
+              <div
+                key={key}
+                {...rest}
+                ref={elementRef}
+                data-testid="scroller"
+              />
             ),
           }}
         >

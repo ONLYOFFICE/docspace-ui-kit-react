@@ -17,6 +17,8 @@
   --payment-backgroud-color-warning: #{$gray-light};
   --payment-text-color: #{$light-gray-dark};
   --payment-credit-color: #{$light-status-positive};
+  --payment-addon-ai-tools-color: var(--payment-accent-color);
+  --payment-addon-ai-search-color: #{$blue-light-mid};
   --payment-icon-background: #{$gray-light-mid};
   --payment-icon-color: #{$light-gray-dark};
   --payment-dialog-text: #{$gray};
@@ -72,6 +74,8 @@
   --payment-backgroud-color-warning: #{$dark-gray-light};
   --payment-text-color: #{$dark-gray-dark};
   --payment-credit-color: #{$dark-status-positive};
+  --payment-addon-ai-tools-color: var(--payment-accent-color);
+  --payment-addon-ai-search-color: #{$blue-light-mid};
   --payment-icon-background: #{$gray-dark-mid};
   --payment-icon-color: #{$dark-gray-dark};
   --payment-dialog-text: #{$gray-dark};

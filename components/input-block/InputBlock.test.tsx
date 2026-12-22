@@ -70,6 +70,22 @@ describe("<InputBlock />", () => {
     expect(onIconClick).toHaveBeenCalled();
   });
 
+  // It used to default to -1, which took every SearchInput and PasswordInput
+  // built on it out of the tab order unless the caller passed tabIndex={0}.
+  it("is in the tab order when tabIndex is not given", () => {
+    const { container } = render(<InputBlock {...defaultProps} />);
+
+    expect(container.querySelector("input")).not.toHaveAttribute("tabindex");
+  });
+
+  it("passes an explicit tabIndex through", () => {
+    const { container } = render(
+      <InputBlock {...defaultProps} tabIndex={-1} />,
+    );
+
+    expect(container.querySelector("input")).toHaveAttribute("tabindex", "-1");
+  });
+
   it("handles disabled state correctly", () => {
     const { container } = render(<InputBlock {...defaultProps} isDisabled />);
 
@@ -158,6 +174,16 @@ describe("<InputBlock />", () => {
     expect(input).toHaveAttribute("maxLength", maxLength.toString());
   });
 
+  it("passes the input props it does not name on to the input", () => {
+    render(
+      <InputBlock {...defaultProps} inputMode="decimal" aria-label="Amount" />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Amount" });
+    expect(input).toHaveAttribute("inputmode", "decimal");
+    expect(screen.getByTestId("input-block")).not.toHaveAttribute("aria-label");
+  });
+
   it("handles custom className correctly", () => {
     const customClass = "custom-input-block";
     render(<InputBlock {...defaultProps} className={customClass} />);
@@ -172,5 +198,21 @@ describe("<InputBlock />", () => {
 
     const inputBlock = screen.getByTestId("input-block");
     expect(inputBlock).toHaveStyle(customStyle);
+  });
+
+  // ARIA prohibits a name on an element with no role: the icon is a button
+  // only with onIconClick, and only then does it carry the name.
+  it("names the icon only when it is a button", () => {
+    const { container, rerender } = render(
+      <InputBlock
+        {...defaultProps}
+        onIconClick={undefined}
+        iconAriaLabel="Search"
+      />,
+    );
+    expect(container.querySelector('[aria-label="Search"]')).toBeNull();
+
+    rerender(<InputBlock {...defaultProps} iconAriaLabel="Search" />);
+    expect(screen.getByRole("button", { name: "Search" })).toBeInTheDocument();
   });
 });

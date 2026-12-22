@@ -25,23 +25,23 @@ Path-scoped detail that does not belong here, loaded when the matching files are
 | Rule                     | Covers                                                                                                                                                                                                                           |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `plugin-api.md`          | the root barrel **is** the DocSpace plugin UI API; the portal shim, subpath imports that throw, and the `agent-skills` skill that documents it                                                                                   |
-| `component-authoring.md` | folder layout, props and JSDoc, `ref` as a prop, stories, what `vitest.config.ts` actually collects                                                                                                                              |
+| `component-authoring.md` | folder layout, props and JSDoc, `ref` as a prop, stories, what `vitest.config.mts` actually collects                                                                                                                             |
 | `theming.md`             | which layer a `var(--x)` comes from, undefined tokens failing silently, RTL                                                                                                                                                      |
 | `packaging.md`           | `exports`, `publishConfig`, ESM-only dist, dependency placement, per-module CSS, `"use client"`                                                                                                                                  |
 | `live-portal.md`         | how anything here talks to a real DocSpace: `useApi()`'s clients, the provider Storybook already mounts, `.env` and the portal switcher, whose identity a key runs as, and why every committed screen must render with no portal |
 | `source-checks.md`       | the client-side checks that used to cover this source (hex, ASCII, indentation, assets, deps, licence headers), why none of them run here now, and AGPL-3.0-only without per-file headers                                        |
 | `cross-platform.md`      | why every command has to run on Windows too, what `package.json` scripts may not contain, and why `path.sep` does not make an id POSIX                                                                                           |
 | `vscode-tasks.md`        | the three layers behind the status-bar buttons in `ui-kit.code-workspace`                                                                                                                                                        |
+| `doc-writing.md`         | how long a README's lead and bullets, a prop's JSDoc and a story's text run, what order they say things in, what they leave to the generated tables; the `W_*` style warnings `check:readme` prints                              |
 | `product-naming.md`      | DocSpace is now ONLYOFFICE Apps: what to rename in user-facing text, which names stay, and the grep that finds leftovers                                                                                                         |
+| `css-selectors.md`       | selectors that restyle the whole page: no `[class*=…]` / `[style*=…]` (checked by `pnpm check:css-selectors`), where a `:has()` may sit, and how to find such a rule with a trace                                                |
 
 ## Tech Stack
 
-- **React 19** (peer dependency)
-- **TypeScript 5** (strict mode, `tsconfig.json`)
 - **Rollup** — library build (`rollup.config.mjs`), **ESM only** (`dist/esm`, `dist/types`);
   there is no CJS output
-- **Storybook 10** — component documentation and visual development
-- **Vitest** — unit and component tests
+- **Vitest** — unit and component tests in jsdom (`unit` project), plus every story
+  rendered in Chromium through `@storybook/addon-vitest` (`storybook` project)
 - **Biome** — linting only. Its **formatter is disabled**
   (`biome.json`: `formatter.enabled: false`); formatting is Prettier, via `pnpm format`
   (`--check`) and `pnpm format:fix` (`--write`). The repository **has** been formatted:
@@ -56,17 +56,19 @@ Path-scoped detail that does not belong here, loaded when the matching files are
 - **SCSS Modules** — styling (`*.module.scss` per component); theming via CSS
   custom properties
 - **Lefthook** — git hooks. Pre-commit and pre-merge-commit rewrite the staged files
-  with Prettier (`stage_fixed`); pre-push runs `format:gate`, `lint`, `tsc`, `test`,
-  `build` and `verify:package`, in that order and stopping at the first failure
-  (`priority` + `piped` — lefthook otherwise sorts commands alphabetically and runs
-  them all). `format:gate` fixes the files it finds and still fails the push, because
-  a pre-push hook cannot rewrite the commits being pushed
-- **pnpm** — package manager
+  with Prettier (`stage_fixed`). Pre-push is a list of `jobs`, run in order and stopping
+  at the first failure (`piped`): `format:gate`; then `lint`, `tsc` and the README and
+  surface checks side by side; then `test:changed` — only the unit tests a change can
+  reach, or all of them when the setup, mocks, locales, lockfile or config changed; then `build`
+  and `verify:package`, **only when the pushed commits touch the build's own code**
+  (`scripts/build-untouched.mjs`). CI runs everything in full. Prettier and `tsc`
+  cache in `node_modules/.cache`. `format:gate` fixes the files it finds and still fails
+  the push, because a pre-push hook cannot rewrite the commits being pushed
 
 ## Repository Structure
 
 ```
-components/          — 98 UI components, each in its own folder:
+components/          — 99 UI components, each in its own folder:
                         <name>/
                           index.ts
                           <Name>.tsx
@@ -74,15 +76,8 @@ components/          — 98 UI components, each in its own folder:
                           <Name>.module.scss (optional)
                           <Name>.stories.tsx
                           <Name>.test.tsx (optional)
-constants/           — Shared constants
-context/             — React contexts (ThemeContext, InterfaceDirectionContext)
-enums/               — Shared enumerations
 errors/              — Error page components (401, 403, 404, etc.)
-hooks/               — 11 custom React hooks (barrelled in hooks/index.ts)
 providers/           — theme, translation, error-boundary (public) and api (portal-only)
-styles/              — Global SCSS styles, mixins, variables
-types/               — Shared TypeScript types
-utils/               — Utility functions (cookie, date, device, email, i18n, etc.)
 assets/              — SVG icons as React components (*.react.svg); assets/icons/ is
                        committed and refreshed from public/images/icons by copy-images.js
 
@@ -105,8 +100,8 @@ scripts/             — copy-locales, copy-images, verify-package, and the
                        build pipeline steps (normalize-types, finalize-dist, check-dist)
 .storybook/          — Storybook configuration
 test/                — Test setup and mocks
-__tests__/           — Playwright visual-regression specs (94, run against Storybook);
-                       not run in CI
+__tests__/           — Playwright specs (107, run against Storybook), visual regression
+                       plus a few functional ones (data-table); not run in CI
 locales/en/          — COMMITTED, so the package builds standalone. Other languages are
                        gitignored and produced on demand by `pnpm sync-locales`
 index.ts             — Main library entry point
@@ -123,9 +118,6 @@ Playwright output (playwright-report/, test-results/), and the API-site output: 
 ## Common Commands
 
 ```bash
-# Install dependencies
-pnpm install
-
 # Library build: rollup -> tsc declarations -> normalize types -> per-directory
 # package.json markers -> assemble dist/styles.css -> assert no bundled
 # dependencies, no non-index chunks, no lost "use client"
@@ -136,34 +128,18 @@ pnpm build
 # npm-packed tarball has no exports/main at all.
 pnpm verify:package
 
-# Watch mode build
-pnpm build:watch
-
-# Storybook development server (port 6006)
-pnpm storybook
-
-# Build Storybook static
-pnpm storybook-build
-
-# Run tests
+# Run tests (the jsdom `unit` project; what CI runs)
 pnpm test
 
-# Tests with UI
-pnpm test:ui
+# Only the unit tests the branch's changes reach (what pre-push runs)
+pnpm test:changed
 
-# Tests with coverage
-pnpm test:coverage
+# The whole pre-push gate, by hand, exactly as lefthook runs it
+pnpm gate
 
-# Lint
-pnpm lint
-pnpm lint:fix
-
-# Format
-pnpm format
-pnpm format:fix
-
-# TypeScript check
-pnpm tsc
+# Render every story in Chromium and run its play function (the `storybook`
+# project; CI's "Story tests" job runs it)
+pnpm test:stories
 
 # Refresh non-English locales, css/fonts.css and fonts/ from a DocSpace client
 # checkout. Run by hand, never part of build/test. Needs DOCSPACE_CLIENT_ROOT
@@ -202,7 +178,6 @@ applies. Three levels, fastest first:
 ## Coding Conventions
 
 - **TypeScript**: strict mode; no `any`; explicit types on all exported symbols
-- **Component file**: `ComponentName.tsx` + `ComponentName.types.ts` + `index.ts`
 - **Theming**: SCSS Modules with CSS custom properties (`var(--token)`); the
   provider stamps `data-theme`/`data-dir` on `<html>`; no hardcoded colors or
   sizes; use CSS logical properties + mixins from `styles/mixins/_direction.scss`
@@ -213,11 +188,9 @@ applies. Three levels, fastest first:
 - **`ref` as a prop**: React 19, so `ref?: React.Ref<HTMLElement>` in the props type. Do not
   add `forwardRef` to new components; the 20 that still use it are legacy
 - **Accessibility**: WCAG 2.1 AA — `aria-*` attributes, keyboard navigation, focus management
-- **Formatting**: Prettier (`.prettierrc.yaml`) — 80-char line width, double quotes,
-  trailing commas, 2-space indent, LF. Biome's formatter is off and configures none of this
 - **Tests**: Vitest + React Testing Library, setup in `test/setup.ts`
 - **Stories**: every component must have a story. It may live in a subdirectory rather
-  than beside `index.ts` — `table`, `rows` and `tiles` all do — so check recursively
+  than beside `index.ts` — `rows`, `tiles` and `table-group-menu` all do — so check recursively
   before concluding one is missing. Every component folder has one now, `theme-provider`
   included.
 

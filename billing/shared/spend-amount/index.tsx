@@ -15,6 +15,8 @@ type SpendAmountProps = {
   className?: string;
   fontSize?: string;
   fontWeight?: number;
+  prefix?: string;
+  exactInTooltip?: boolean;
 };
 
 /**
@@ -28,16 +30,23 @@ const SpendAmount = ({
   className,
   fontSize = "13px",
   fontWeight = 600,
+  prefix = "",
+  exactInTooltip = false,
 }: SpendAmountProps) => {
   const { walletCodeCurrency, formatWalletCurrency, language } =
     usePaymentStore();
 
   const amountCurrency = currency || walletCodeCurrency;
+  const isBelowMinimum = amount > 0 && amount < MIN_DISPLAYED_AMOUNT;
 
-  if (amount <= 0 || amount >= MIN_DISPLAYED_AMOUNT)
+  const label = isBelowMinimum
+    ? `${prefix}<${formatWalletCurrency(MIN_DISPLAYED_AMOUNT, 2, amountCurrency)}`
+    : `${prefix}${formatWalletCurrency(amount, 2, amountCurrency)}`;
+
+  if (!isBelowMinimum && !exactInTooltip)
     return (
       <Text fontSize={fontSize} fontWeight={fontWeight} className={className}>
-        {formatWalletCurrency(amount, 2, amountCurrency)}
+        {label}
       </Text>
     );
 
@@ -49,7 +58,7 @@ const SpendAmount = ({
         className={className}
         data-tooltip-id={tooltipId}
       >
-        {`<${formatWalletCurrency(MIN_DISPLAYED_AMOUNT, 2, amountCurrency)}`}
+        {label}
       </Text>
       <Tooltip
         id={tooltipId}

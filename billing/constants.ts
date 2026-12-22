@@ -1,10 +1,15 @@
 export const MANAGER = "manager";
 export const ADMIN = "admin";
+export const ADMIN_WALLET = "adminwallet";
+export const ADMIN_WALLET_YEAR = "adminwalletyear";
+export const WALLET_TARIFF_QUOTA_ID = -14;
+export const WALLET_YEAR_TARIFF_QUOTA_ID = -19;
 export const TOTAL_SIZE = "total_size";
 export const ROOM = "room";
 export const YEAR_KEY = "year";
 export const BACKUP_SERVICE = "backup";
 export const AI_TOOLS = "ai-tools";
+export const AI_TOOLS_BYOK = "ai-tools-byok";
 export const AI_ENUM = "aitools";
 export const AI_SEARCH = "ai-search";
 export const AI_SEARCH_ENUM = "aisearch";

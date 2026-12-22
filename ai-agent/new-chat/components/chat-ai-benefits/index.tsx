@@ -1,6 +1,8 @@
 import React from "react";
 
-import AiChatReactSvg from "../../../../assets/icons/16/ai-chat.react.svg";
+import AgentsIcon from "../../../../assets/icons/16/catalog.ai-agents-bot.react.svg";
+import KnowledgeBasesIcon from "../../../../assets/icons/16/catalog.knowledge-bases.react.svg";
+import DocumentIcon from "../../../../assets/icons/16/file.react.svg";
 import PriceIcon from "../../../../assets/icons/16/price.react.svg";
 import WalletIcon from "../../../../assets/icons/16/wallet.react.svg";
 
@@ -15,7 +17,7 @@ const OPENROUTER_PRICING_URL = "https://openrouter.ai/models";
 
 /**
  * What a SaaS portal gets once AI chat is activated: the intro line plus the
- * three-row card shown under the description of the chat activation screen.
+ * card shown under the description of the chat activation screen.
  * Standalone portals bring their own AI service, so the pricing/wallet rows do
  * not apply there and the screen omits this block entirely.
  */
@@ -34,9 +36,23 @@ export const ChatAiBenefits = ({ serviceFeePercent }: ChatAiBenefitsProps) => {
 
       <ul className={styles.list}>
         <li className={styles.item}>
-          <AiChatReactSvg className={styles.icon} />
+          <DocumentIcon className={styles.icon} />
           <Text as="span" fontSize="12px" fontWeight="600" lineHeight="16px">
             {t("AIChatBenefitWorkWithContent")}
+          </Text>
+        </li>
+
+        <li className={styles.item}>
+          <AgentsIcon className={styles.icon} />
+          <Text as="span" fontSize="12px" fontWeight="600" lineHeight="16px">
+            {t("AIChatBenefitAgentsAndSkillSets")}
+          </Text>
+        </li>
+
+        <li className={styles.item}>
+          <KnowledgeBasesIcon className={styles.icon} />
+          <Text as="span" fontSize="12px" fontWeight="600" lineHeight="16px">
+            {t("AIChatBenefitKnowledgeBases")}
           </Text>
         </li>
 

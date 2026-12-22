@@ -28,15 +28,15 @@
 
 - **TypeScript-first** - Full type definitions included out of the box
 - **Color system** - Built-in `globalColors` palette with named color tokens for light and dark UI states
-- **Interactive docs** - Every component is documented with [Storybook](https://storybook.js.org/) stories and controls
+- **Interactive docs** - Every component is documented with [Storybook](https://storybook.js.org) stories and controls
 - **Tree-shakeable** - ESM only, one module per source file; import only what you use
-- **Well-tested** - Components are tested with [Vitest](https://vitest.dev/) and [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/)
-- **Modern tooling** - Built with Rollup, linted and formatted with [Biome](https://biomejs.dev/)
+- **Well-tested** - Components are tested with [Vitest](https://vitest.dev) and [React Testing Library](https://testing-library.com/docs/react-testing-library/intro)
+- **Modern tooling** - Built with Rollup, linted and formatted with [Biome](https://biomejs.dev)
 
 ## Requirements
 
-- React ^19.0.0
-- React DOM ^19.0.0
+- React ^19.2.0
+- React DOM ^19.2.0
 
 ## Installation
 
@@ -58,7 +58,7 @@ pnpm build && pnpm pack
 pnpm add file:../path/to/onlyoffice-apps-ui-kit-<version>.tgz
 ```
 
-**Peer dependencies:** four are required — `react` and `react-dom` ^19.0.0, plus `i18next`
+**Peer dependencies:** four are required — `react` and `react-dom` ^19.2.0, plus `i18next`
 and `react-i18next`, which the translated components need and which break silently if a
 second copy ends up in the tree. Fifteen more are optional and only matter to the modules
 that use them: `mobx` / `mobx-react` and `react-router` for the portal-coupled modules,
@@ -212,6 +212,7 @@ import {
   ContextMenuButton,
   ContextMenuButtonDisplayType,
 } from "@onlyoffice/apps-ui-kit/components/context-menu-button";
+import { DataTable } from "@onlyoffice/apps-ui-kit/components/data-table";
 import { DatePicker } from "@onlyoffice/apps-ui-kit/components/date-picker";
 import { DateTimePicker } from "@onlyoffice/apps-ui-kit/components/date-time-picker";
 import { DragAndDrop } from "@onlyoffice/apps-ui-kit/components/drag-and-drop";
@@ -294,14 +295,7 @@ import { Slider } from "@onlyoffice/apps-ui-kit/components/slider";
 import { SnackBar } from "@onlyoffice/apps-ui-kit/components/snackbar";
 import { StatusMessage } from "@onlyoffice/apps-ui-kit/components/status-message";
 import { TabItem } from "@onlyoffice/apps-ui-kit/components/tab-item";
-import {
-  TableContainer,
-  TableBody,
-  TableRow,
-  TableHeader,
-  TableGroupMenu,
-  TableCell,
-} from "@onlyoffice/apps-ui-kit/components/table";
+import { TableGroupMenu } from "@onlyoffice/apps-ui-kit/components/table-group-menu";
 import { Tabs, TabsTypes } from "@onlyoffice/apps-ui-kit/components/tabs";
 import { Tag } from "@onlyoffice/apps-ui-kit/components/tag";
 import { Tags } from "@onlyoffice/apps-ui-kit/components/tags";
@@ -436,6 +430,7 @@ import type { TFile, TFolder, TUser, TFileSecurity, TFolderSecurity, TRoomSecuri
 | [ComboBox](./components/combobox/README.md)                           | Combo box combining text input with dropdown list, supporting search and custom styling                                         |
 | [ContextMenu](./components/context-menu/README.md)                    | Context menu for displaying contextual actions with submenus, headers, toggles, and hotkeys                                     |
 | [ContextMenuButton](./components/context-menu-button/README.md)       | Button for displaying context menu actions on list items with dropdown support                                                  |
+| [DataTable](./components/data-table/README.md)                        | Columnar list whose header and rows share one grid, with sortable, resizable and hideable columns                               |
 | [DatePicker](./components/date-picker/README.md)                      | Date picker input component for selecting dates                                                                                 |
 | [DateTimePicker](./components/date-time-picker/README.md)             | Combined date and time input component                                                                                          |
 | [DragAndDrop](./components/drag-and-drop/README.md)                   | File drag-and-drop handler for upload operations                                                                                |
@@ -494,7 +489,7 @@ import type { TFile, TFolder, TUser, TFileSecurity, TFolderSecurity, TRoomSecuri
 | SnackBar                                                              | Toast notification component for temporary messages and alerts                                                                  |
 | [StatusMessage](./components/status-message/README.md)                | Animated status message component for displaying error and warning messages                                                     |
 | [TabItem](./components/tab-item/README.md)                            | Tab navigation component with active states, multi-select, and disabled state support                                           |
-| TableContainer                                                        | Modular table with body, row, header, group menu, and cell sub-components                                                       |
+| [TableGroupMenu](./components/table-group-menu/README.md)             | Toolbar that takes a section header's place while items are selected                                                            |
 | [Tabs](./components/tabs/README.md)                                   | Tab container component with primary/secondary themes, sticky positioning, and content management                               |
 | [Tag](./components/tag/README.md)                                     | Tag component for displaying virtual room tags                                                                                  |
 | [Tags](./components/tags/README.md)                                   | Container component for displaying multiple tags                                                                                |
@@ -952,7 +947,7 @@ everything works out of the box.
 
 > `css/fonts.css` and `fonts/` are vendored here too, for the same reason: Storybook
 > imports the stylesheet, so a fresh clone has to have it. `pnpm sync-locales` (with
-> `DOCSPACE_CLIENT_ROOT` pointing at a DocSpace client checkout) refreshes them along
+> `DOCSPACE_CLIENT_ROOT` pointing at a checkout of the ONLYOFFICE Apps client) refreshes them along
 > with the non-English locales — run it when the upstream fonts or strings change.
 
 ### Line endings (Windows: one-time migration)
@@ -1052,7 +1047,7 @@ pnpm test:e2e:docker:clear         # drop the image
 differ between macOS and Linux, so a baseline taken on the host fails everywhere else. The
 image carries the same fonts and the same pinned Chromium for everyone.
 
-Both the report layout and the reporters match the DocSpace client's packages: `dot` for the
+Both the report layout and the reporters match the ONLYOFFICE Apps client's packages: `dot` for the
 console, an HTML report and `test-results.json`, all under `playwright-report/`.
 
 ```bash
@@ -1097,8 +1092,9 @@ pnpm format:fix     # Prettier - rewrite files
 ```
 
 Linting is Biome and formatting is Prettier: Biome's own formatter is disabled in
-`biome.json`. Only `lint`, `tsc` and `test` run on pre-push and in CI, so formatting is
-not enforced by any gate.
+`biome.json`. Both run on pre-push and in CI, along with `tsc` and the tests. Pre-push
+(`pnpm gate` runs it by hand) checks only the tests a change reaches, and builds and
+packs only when the build's own code changed; CI runs everything in full.
 
 ## Useful Links
 

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn } from "storybook/test";
 
 import { ActionButton } from ".";
 
@@ -24,17 +25,18 @@ const meta = {
   argTypes: {
     label: {
       control: "text",
-      description: "Text of the button; anything passed as children is dropped",
+      description:
+        "Text of the button. Anything else you pass as `children` is dropped.",
     },
     icon: {
       control: false,
       description:
-        "Icon node drawn at 12px before the label and filled with the text colour",
+        "Icon node rendered before the label text. It is drawn at 12px and filled with the text colour.",
     },
     as: {
       control: false,
       description:
-        "Element or component to render instead of a button; its props are then accepted",
+        "Element or component to render instead of a `<button>`; its props are then accepted and type-checked.",
       table: {
         defaultValue: { summary: "button" },
       },
@@ -42,7 +44,7 @@ const meta = {
     className: {
       control: "text",
       description:
-        "Class applied to the rendered element after the component's own",
+        "Applied to the rendered element, after the component's own class.",
     },
     disabled: {
       control: "boolean",
@@ -56,6 +58,7 @@ const meta = {
   },
   args: {
     label: "Clear filter",
+    onClick: fn(),
   },
 } satisfies Meta<typeof ActionButton>;
 
@@ -64,11 +67,24 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
   render: (args) => <ActionButton {...args} />,
+  play: async ({ args, canvas, userEvent }) => {
+    const button = canvas.getByRole("button", { name: "Clear filter" });
+
+    // A native button: Tab reaches it, Enter and Space press it.
+    await userEvent.tab();
+    await expect(button).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard(" ");
+    await expect(args.onClick).toHaveBeenCalledTimes(2);
+
+    await userEvent.click(button);
+    await expect(args.onClick).toHaveBeenCalledTimes(3);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "The plain text button for a secondary action; click it to see \`onClick\` in the Actions panel, and change any other prop live in the Controls panel below.",
+          "The plain text button for a secondary action, such as clearing a filter. A click, Enter or Space calls \`onClick\`.",
       },
       source: {
         code: `<ActionButton label="Clear filter" onClick={handleClick} />`,
@@ -78,8 +94,14 @@ export const Default: Story = {
 };
 
 export const WithIcon: Story = {
+  name: "With icon",
   args: {
     icon: <FilterIcon />,
+  },
+  play: async ({ canvas }) => {
+    // The icon sits before the label; the label alone names the button.
+    const button = canvas.getByRole("button", { name: "Clear filter" });
+    await expect(button.firstElementChild?.querySelector("svg")).not.toBeNull();
   },
   parameters: {
     docs: {
@@ -95,10 +117,18 @@ export const WithIcon: Story = {
 };
 
 export const AsLink: Story = {
+  name: "As a link",
   args: {
     as: "a",
     href: "#",
     label: "Go to page",
+  },
+  play: async ({ canvas }) => {
+    // as="a" renders a real link that takes href.
+    await expect(
+      canvas.getByRole("link", { name: "Go to page" }),
+    ).toHaveAttribute("href", "#");
+    await expect(canvas.queryByRole("button")).toBeNull();
   },
   parameters: {
     docs: {
@@ -114,9 +144,16 @@ export const AsLink: Story = {
 };
 
 export const DisabledState: Story = {
+  name: "Disabled",
   args: {
     icon: <FilterIcon />,
     disabled: true,
+  },
+  play: async ({ args, canvas }) => {
+    const button = canvas.getByRole("button", { name: "Clear filter" });
+    await expect(button).toBeDisabled();
+    // A disabled button takes no pointer events, so the click is not tried.
+    await expect(args.onClick).not.toHaveBeenCalled();
   },
   parameters: {
     docs: {

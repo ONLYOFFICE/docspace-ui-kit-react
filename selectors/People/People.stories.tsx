@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, waitFor } from "storybook/test";
 
 import { Toast } from "../../components/toast";
 import { toastr } from "../../components/toast/sub-components/Toastr";
@@ -8,6 +9,7 @@ import type { PeopleSelectorProps } from "./PeopleSelector.types";
 import type { TAccessRight, TSelectorItem } from "../../components/selector";
 
 import { withPortalGate } from "../../.storybook/decorators/PortalGate";
+import { DEMO_LARGE_ROOM_ID } from "../../.storybook/mocks/fixtures/people";
 
 type StoryArgs = {
   // Layout
@@ -42,7 +44,6 @@ type StoryArgs = {
   // Aside
   useAside?: boolean;
   withoutBackground?: boolean;
-  withBlur?: boolean;
 
   // Cancel button
   withCancelButton?: boolean;
@@ -233,11 +234,6 @@ import PeopleSelector from "@onlyoffice/apps-ui-kit/selectors/People";
       description: "Remove the background overlay in Aside mode",
       table: { defaultValue: { summary: "false" } },
     },
-    withBlur: {
-      control: "boolean",
-      description: "Apply blur effect to the Aside backdrop",
-      table: { defaultValue: { summary: "false" } },
-    },
 
     // Cancel button
     withCancelButton: {
@@ -284,6 +280,40 @@ export default meta;
 
 type Story = StoryObj<StoryArgs>;
 
+type PlayContext = Parameters<NonNullable<Story["play"]>>[0];
+
+const row = (label: string) => {
+  const found = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-testid^="selector-item-"]'),
+  ).find((item) => item.textContent?.includes(label));
+  if (!found) throw new Error(`No row labelled ${label}`);
+  return found;
+};
+
+const shown = (label: string) =>
+  waitFor(() => expect(row(label)).toBeVisible(), { timeout: 3000 });
+
+// Rows arrive a few at a time; wait for the one to click.
+const pick = async (label: string, userEvent: PlayContext["userEvent"]) =>
+  userEvent.click(await waitFor(() => row(label), { timeout: 3000 }));
+
+const submitted = (args: StoryArgs) =>
+  (
+    (args.onSubmit as ReturnType<typeof fn>).mock.calls[0][0] as TSelectorItem[]
+  ).map((item) => item.label);
+
+// The demo portal's members; its guests are listed only on their own tab.
+const picksAMember = async (
+  args: StoryArgs,
+  userEvent: PlayContext["userEvent"],
+) => {
+  await shown("Alex Morgan");
+  await expect(screen.queryByText("Daniel Kim")).toBeNull();
+  await pick("Kenji Sato", userEvent);
+  await userEvent.click(screen.getByTestId("selector_submit_button"));
+  await expect(submitted(args)).toEqual(["Kenji Sato"]);
+};
+
 const Template = (props: StoryArgs) => (
   <div
     style={{
@@ -301,20 +331,25 @@ const Template = (props: StoryArgs) => (
 
 export const Default: Story = {
   render: (args: StoryArgs) => <Template {...args} />,
+  play: async ({ args, userEvent }: PlayContext) => {
+    await picksAMember(args, userEvent);
+    await userEvent.click(screen.getByTestId("aside_header_close_icon_button"));
+    await expect(args.headerProps?.onCloseClick).toHaveBeenCalledTimes(1);
+  },
   args: {
     withHeader: true,
     headerProps: {
       headerLabel: "Select Member",
-      onCloseClick: () => {},
+      onCloseClick: fn(),
     },
     isMultiSelect: false,
-    onSubmit: (items) => {
+    onSubmit: fn((items: TSelectorItem[]) => {
       const label = items[0]?.label;
       toastr.success(`Selected: ${label}`);
-    },
-    onClose: () => {
+    }),
+    onClose: fn(() => {
       toastr.info("Selector closed");
-    },
+    }),
   },
   parameters: {
     docs: {
@@ -338,26 +373,54 @@ export const Default: Story = {
 export const MultiSelectWithTabs: Story = {
   tags: ["!autodocs"],
   render: (args: StoryArgs) => <Template {...args} />,
+  play: async ({ args, userEvent }: PlayContext) => {
+    await shown("Alex Morgan");
+    await pick("Kenji Sato", userEvent);
+
+    // Without a roomId the Groups tab lists the portal's groups -- and only
+    // them, no people. The selection carries across tabs.
+    await userEvent.click(screen.getByText("Groups"));
+    await shown("Marketing");
+    await expect(row("Legal")).toBeVisible();
+    await waitFor(() => expect(screen.queryByText("Alex Morgan")).toBeNull());
+    await expect(screen.queryByText("Daniel Kim")).toBeNull();
+    await pick("Marketing", userEvent);
+
+    // The guests have a tab of their own.
+    await userEvent.click(screen.getByText("Guests"));
+    await shown("Daniel Kim");
+    await expect(screen.queryByText("Alex Morgan")).toBeNull();
+    await pick("Daniel Kim", userEvent);
+
+    await userEvent.click(screen.getByTestId("selector_submit_button"));
+    await expect(submitted(args)).toEqual([
+      "Kenji Sato",
+      "Marketing",
+      "Daniel Kim",
+    ]);
+    await userEvent.click(screen.getByTestId("selector_cancel_button"));
+    await expect(args.onCancel).toHaveBeenCalledTimes(1);
+  },
   args: {
     withHeader: true,
     headerProps: {
       headerLabel: "Add Members",
-      onCloseClick: () => {},
+      onCloseClick: fn(),
     },
     isMultiSelect: true,
     withGroups: true,
     withGuests: true,
     withCancelButton: true,
     cancelButtonLabel: "Cancel",
-    onSubmit: (items) => {
+    onSubmit: fn((items: TSelectorItem[]) => {
       toastr.success(`Selected ${items.length} item(s)`);
-    },
-    onCancel: () => {
+    }),
+    onCancel: fn(() => {
       toastr.info("Cancelled");
-    },
-    onClose: () => {
+    }),
+    onClose: fn(() => {
       toastr.info("Selector closed");
-    },
+    }),
   },
   parameters: {
     docs: {
@@ -387,42 +450,68 @@ export const MultiSelectWithTabs: Story = {
 export const AsideMode: Story = {
   tags: ["!autodocs"],
   render: (args: StoryArgs) => <Template {...args} />,
+  play: async ({ args, userEvent }: PlayContext) => {
+    await picksAMember(args, userEvent);
+  },
   args: {
     useAside: true,
     withoutBackground: false,
-    withBlur: false,
     withHeader: true,
     headerProps: {
       headerLabel: "Select Member",
-      onCloseClick: () => {},
+      onCloseClick: fn(),
     },
     isMultiSelect: false,
-    onSubmit: (items) => {
+    onSubmit: fn((items: TSelectorItem[]) => {
       const label = items[0]?.label;
       toastr.success(`Selected: ${label}`);
-    },
-    onClose: () => {
+    }),
+    onClose: fn(() => {
       toastr.info("Selector closed");
-    },
+    }),
   },
   parameters: {
     docs: {
       description: {
         story:
           "Renders the selector inside an Aside panel with a backdrop overlay. " +
-          "Use `withBlur` to apply a blur effect and `withoutBackground` to remove the overlay.",
+          "`withoutBackground` removes the overlay.",
       },
       source: {
         code: `<PeopleSelector
   useAside
   withoutBackground={false}
-  withBlur={false}
   withHeader
   headerProps={{ headerLabel: "Select Member", onCloseClick: () => setOpen(false) }}
   isMultiSelect={false}
   onSubmit={(items) => console.log("selected", items[0])}
   onClose={() => setOpen(false)}
 />`,
+      },
+    },
+  },
+};
+
+export const LargeRoom: Story = {
+  tags: ["!autodocs"],
+  render: (args: StoryArgs) => <Template {...args} />,
+  args: {
+    roomId: DEMO_LARGE_ROOM_ID,
+    withHeader: true,
+    headerProps: {
+      headerLabel: "Contacts",
+      onCloseClick: fn(),
+    },
+    isMultiSelect: true,
+    onSubmit: fn(),
+    onClose: fn(),
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A room on a portal with 327 people, more than one page of 100: " +
+          "scrolling past the first page loads the next one.",
       },
     },
   },

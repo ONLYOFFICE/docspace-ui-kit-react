@@ -1,6 +1,7 @@
 import type { CSSProperties, ComponentProps } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
 
 import { Heading, HeadingLevel, HeadingSize } from ".";
 
@@ -28,7 +29,7 @@ const meta = {
       },
       options: HEADING_LEVELS,
       description:
-        "Which heading element is rendered, `h1` through `h6`. It changes only the element, not the size: an `h3` can be the largest text on the page",
+        "Which heading element is rendered, `h1` through `h6`. It is the semantics only: the size comes from `size`, so a `h3` can be the largest thing on the page.",
       table: {
         defaultValue: { summary: "h1" },
       },
@@ -37,7 +38,7 @@ const meta = {
       control: "select",
       options: Object.values(HeadingSize),
       description:
-        "One of five preset sizes, from 15px (`xsmall`) to 27px (`xlarge`). Has no effect while `type` is set",
+        "One of the five preset sizes, 15px to 27px. Ignored while `type` is set, which brings a size of its own.",
       table: {
         defaultValue: { summary: "medium" },
       },
@@ -46,7 +47,7 @@ const meta = {
       control: "select",
       options: ["header", "menu", "content"],
       description:
-        "Bold preset that replaces `size`: `content` 18px, `menu` 23px, `header` 28px, each with a 50px line height. Unset, the heading follows `size`",
+        "Portal-sized preset that replaces `size`: `content` 18px, `menu` 23px, `header` 28px, each with a 50px line height.",
     },
     color: {
       control: "color",
@@ -96,7 +97,8 @@ const meta = {
     },
     children: {
       control: "text",
-      description: "Heading text",
+      description:
+        "Title the heading shows; phrasing content only, as in any `h1`–`h6`",
     },
     id: {
       control: "text",
@@ -117,6 +119,8 @@ const meta = {
 type Story = StoryObj<ComponentProps<typeof Heading>>;
 
 export default meta;
+
+const styleOf = (el: HTMLElement) => getComputedStyle(el);
 
 const Wrapper = (props: { children: React.ReactNode }) => {
   return (
@@ -139,11 +143,15 @@ export const Default: Story = {
     size: HeadingSize.large,
     children: "Default Heading",
   },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("heading", { level: 1, name: "Default Heading" }),
+    ).toBeVisible();
+  },
   parameters: {
     docs: {
       description: {
-        story:
-          "A large `h1`, the title of a page or panel; change the level, size, type or any other prop live in the Controls panel below.",
+        story: "A large `h1`, the title of a page or panel.",
       },
       source: {
         code: `<Heading level={HeadingLevel.h1} size={HeadingSize.large}>
@@ -235,11 +243,19 @@ const CustomStyledTemplate = () => {
 
 export const Levels: Story = {
   render: () => <LevelsTemplate />,
+  play: async ({ canvas }) => {
+    // Each level is its own element, all at the same size.
+    const sizes = [1, 2, 3, 4, 5, 6].map((level) => {
+      const heading = canvas.getByRole("heading", { level });
+      return styleOf(heading).fontSize;
+    });
+    await expect(new Set(sizes).size).toBe(1);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Six headings, `h1` through `h6`, all at the same medium size: the level decides the element a screen reader builds the page outline from, not how large the text looks (`level`).",
+          "Six headings, `h1` through `h6`, all at the same medium size (`level`). The level decides the element in the page outline, not how large the text looks.",
       },
       source: {
         code: `<Heading level={HeadingLevel.h1}>H1 Heading</Heading>
@@ -255,6 +271,15 @@ export const Levels: Story = {
 
 export const Sizes: Story = {
   render: () => <SizesTemplate />,
+  play: async ({ canvas }) => {
+    // 15px to 27px, growing with each step.
+    const sizes = canvas
+      .getAllByRole("heading")
+      .map((heading) => Number.parseFloat(styleOf(heading).fontSize));
+    await expect(sizes[0]).toBe(15);
+    await expect(sizes[4]).toBe(27);
+    await expect([...sizes].sort((a, b) => a - b)).toEqual(sizes);
+  },
   parameters: {
     docs: {
       description: {
@@ -274,11 +299,20 @@ export const Sizes: Story = {
 
 export const Types: Story = {
   render: () => <TypesTemplate />,
+  play: async ({ canvas }) => {
+    const [, header, menu, content] = canvas.getAllByRole("heading");
+    await expect(styleOf(header).fontSize).toBe("28px");
+    await expect(styleOf(menu).fontSize).toBe("23px");
+    await expect(styleOf(content).fontSize).toBe("18px");
+    for (const heading of [header, menu, content]) {
+      await expect(styleOf(heading).lineHeight).toBe("50px");
+    }
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "**Default Type** has no `type` and follows `size`; **Header Type** is 28px at weight 600, **Menu Type** 23px bold and **Content Type** 18px bold, all three on a 50px line height, for titles that must line up with a 50px row (`type`).",
+          "The three `type` presets beside a heading without one, which follows `size`. **Header Type** is 28px at 600, **Menu Type** 23px bold, **Content Type** 18px bold, all on a 50px line.",
       },
       source: {
         code: `<Heading level={HeadingLevel.h1}>Default Type</Heading>
@@ -291,12 +325,18 @@ export const Types: Story = {
 };
 
 export const TruncatedHeading: Story = {
+  name: "Truncated",
   render: () => <TruncatedTemplate />,
+  play: async ({ canvas }) => {
+    const heading = canvas.getByRole("heading", { level: 2 });
+    await expect(styleOf(heading).textOverflow).toBe("ellipsis");
+    await expect(heading.scrollWidth).toBeGreaterThan(heading.clientWidth);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "A long title in a 250px column stays on one line and ends with an ellipsis, for headers that must not wrap; without a bounded parent the heading grows instead (`truncate`).",
+          "A long title in a 250px column, held on one line and cut with an ellipsis (`truncate`). Without a bounded parent the heading grows instead.",
       },
       source: {
         code: `<div style={{ width: 250 }}>
@@ -310,7 +350,16 @@ export const TruncatedHeading: Story = {
 };
 
 export const CustomStyled: Story = {
+  name: "Custom colour and style",
   render: () => <CustomStyledTemplate />,
+  play: async ({ canvas }) => {
+    await expect(styleOf(canvas.getByText("Blue Heading")).color).toBe(
+      "rgb(0, 0, 255)",
+    );
+    await expect(styleOf(canvas.getByText("Italic Heading")).fontStyle).toBe(
+      "italic",
+    );
+  },
   parameters: {
     docs: {
       description: {
@@ -327,6 +376,7 @@ export const CustomStyled: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: () => (
     <div
       style={
@@ -352,10 +402,29 @@ export const CssCustomization: Story = {
       </Heading>
     </div>
   ),
+  play: async ({ canvas }) => {
+    const custom = styleOf(canvas.getByText("Custom Heading"));
+    await expect(custom.color).toBe("rgb(123, 79, 191)");
+    await expect(custom.fontSize).toBe("22px");
+    await expect(custom.lineHeight).toBe("40px");
+    await expect(styleOf(canvas.getByText("Plain Heading")).fontWeight).toBe(
+      "800",
+    );
+    await expect(styleOf(canvas.getByText("Menu Heading")).fontSize).toBe(
+      "26px",
+    );
+    await expect(styleOf(canvas.getByText("Header Heading")).fontSize).toBe(
+      "32px",
+    );
+  },
   parameters: {
     docs: {
       description: {
-        story: `Every overridable variable set on one wrapper -- the variables are listed under CSS variables on this page. **Custom Heading** (\`type="content"\`) shows the colour, \`--heading-size-content\` and \`--heading-lh\`; **Plain Heading** has no \`type\` and is there for \`--heading-weight\`; **Menu Heading** and **Header Heading** show \`--heading-size-menu\` and \`--heading-size-header\`.`,
+        story: `Four headings under a wrapper that sets every overridable variable:
+
+- **Custom Heading** (\`type="content"\`) — the colour, \`--heading-size-content\` and \`--heading-lh\`
+- **Plain Heading** — no \`type\`, for \`--heading-weight\`
+- **Menu Heading** and **Header Heading** — \`--heading-size-menu\` and \`--heading-size-header\``,
       },
       source: {
         code: `<div

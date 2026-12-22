@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, screen, waitFor, within } from "storybook/test";
 
 import CatalogFolderReactSvgUrl from "../../assets/icons/16/catalog.folder.react.svg?url";
 import CatalogSharedSvgUrl from "../../assets/icons/16/catalog.shared.outline.svg?url";
@@ -223,43 +224,49 @@ const meta = {
       // The icons are data URIs too long to edit, and they stretch the table.
       control: false,
       description:
-        "The sections of the menu, in order. Each group has an id, an optional caption and its items; an item may carry an icon, a badge, a link target and a list of sub-items",
+        "The sections of the menu, in order. A group with a `label` renders it as a caption above its items.",
     },
     activeItemId: {
       control: "text",
       description:
-        "Id of the item or sub-item that is currently open. It is highlighted, and the section it belongs to opens",
+        "Id of the item or sub-item that is currently open. It highlights that entry and, through an effect, expands the section it belongs to.",
     },
     defaultExpandedId: {
       control: "text",
       description:
-        "Id of the section that is open on the first render. After that the menu opens and shuts sections itself",
+        "Section expanded on the first render. After that the expansion is the component's own state.",
     },
     withAnimation: {
       control: "boolean",
-      description:
-        "Fills the highlight across an entry from its start to its end when the entry is clicked",
+      description: "Plays the sliding highlight when an entry is clicked.",
       table: { defaultValue: { summary: "false" } },
     },
     className: {
       control: "text",
-      description: "Extra class added to the `nav` element",
+      description:
+        "Added after the component's own classes on the `nav` element.",
     },
     LinkRouter: {
       control: false,
       description:
-        "The host's link component. With it, leaf entries that carry `linkData` render as links; without it every entry is a button and `linkData` is ignored",
+        "Your router's link component. Without it `linkData` is ignored and every entry is a `button`.",
     },
     iconOnly: {
       control: "boolean",
       description:
-        "Collapses the menu to a narrow rail of icons: labels, captions and sub-menus are hidden, each label becomes a tooltip, and the active section's sub-items are listed as entries of their own",
+        "Collapsed rail: labels become tooltips, sub-menus are not rendered, and the active section's children are flattened into the list instead.",
       table: { defaultValue: { summary: "false" } },
     },
     withExpandControl: {
       control: "boolean",
       description:
-        "Adds a chevron at the end of every section that opens and shuts it; clicking the item itself then selects it and never shuts it, and several sections can be open at once",
+        "Gives each section its own chevron and leaves the item body to navigation. Several sections may then be open at once.",
+      table: { defaultValue: { summary: "false" } },
+    },
+    keepExpanded: {
+      control: "boolean",
+      description:
+        "Leaves the open sections open when another entry becomes active. A click on a section always runs its `onClick` and opens it; only a chevron that never navigates shuts it. Without it the active section replaces the open one.",
       table: { defaultValue: { summary: "false" } },
     },
   },
@@ -286,12 +293,45 @@ type Story = StoryObj<typeof NavMenu>;
 
 export default meta;
 
+// An entry, a button or a link, by the id it was given.
+const entry = (root: HTMLElement, id: string) =>
+  root.querySelector<HTMLElement>(`[data-item-id="${id}"]`) as HTMLElement;
+
+const isActive = (root: HTMLElement, id: string) =>
+  /active/.test(entry(root, id).className);
+
+// A section's sub-menu is open when its wrapper carries `expanded`.
+const isExpanded = (root: HTMLElement, id: string) => {
+  const subItems = (entry(root, id).closest("li") as HTMLElement).querySelector(
+    ':scope > [class*="subItems"]',
+  );
+  return !!subItems && /expanded/.test(subItems.className);
+};
+
+const nav = (root: HTMLElement) => root.querySelector("nav") as HTMLElement;
+
 export const Default: Story = {
+  name: "Two groups",
+  play: async ({ canvasElement, userEvent }) => {
+    await expect(within(canvasElement).getByText("Enabled Apps")).toBeVisible();
+    await expect(
+      within(canvasElement).getByText("Available Apps"),
+    ).toBeVisible();
+    await expect(isActive(canvasElement, "ai-files")).toBe(true);
+    await expect(entry(canvasElement, "ai-files")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(entry(canvasElement, "shared")).toBeVisible();
+    // A click on the active section does not shut it.
+    await userEvent.click(entry(canvasElement, "ai-files"));
+    await expect(isExpanded(canvasElement, "ai-files")).toBe(true);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "The starting point: two captioned groups, the first section open and active. Change the active entry, collapse the menu to a rail or try any other prop live in the Controls panel below.",
+          "Two captioned groups, the first section open and active: the starting point for an application's sidebar.",
       },
       source: {
         code: `<NavMenu
@@ -305,16 +345,26 @@ export const Default: Story = {
 };
 
 export const NoSubItems: Story = {
+  name: "Without sub-menus",
   args: {
     groups: noChildrenData,
     activeItemId: "files",
     defaultExpandedId: undefined,
   },
+  play: async ({ canvasElement }) => {
+    await expect(isActive(canvasElement, "files")).toBe(true);
+    await expect(isActive(canvasElement, "rooms")).toBe(false);
+    // Plain destinations: buttons with nothing to expand.
+    await expect(entry(canvasElement, "rooms").tagName).toBe("BUTTON");
+    await expect(entry(canvasElement, "rooms")).not.toHaveAttribute(
+      "aria-expanded",
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "For a short menu of plain destinations: one group whose items have no sub-menus, so each entry is a single row with its icon and label.",
+          "One group of plain destinations with no sub-menus, so each entry is a single row with its icon and label.",
       },
       source: {
         code: `<NavMenu
@@ -337,6 +387,7 @@ export const NoSubItems: Story = {
 };
 
 export const ControlledActive: Story = {
+  name: "Selection wired by the host",
   render: (args) => {
     const [activeId, setActiveId] = useState("ai-files");
 
@@ -349,11 +400,29 @@ export const ControlledActive: Story = {
       />
     );
   },
+  play: async ({ canvasElement, userEvent }) => {
+    // The highlight follows the click.
+    await userEvent.click(entry(canvasElement, "favorites"));
+    await expect(isActive(canvasElement, "favorites")).toBe(true);
+    await expect(isActive(canvasElement, "ai-files")).toBe(false);
+    await expect(isExpanded(canvasElement, "ai-files")).toBe(true);
+
+    // A section without a sub-menu shuts the open one.
+    await userEvent.click(entry(canvasElement, "ai-rooms"));
+    await expect(isActive(canvasElement, "ai-rooms")).toBe(true);
+    await waitFor(() =>
+      expect(isExpanded(canvasElement, "ai-files")).toBe(false),
+    );
+    await expect(entry(canvasElement, "ai-files")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "How a host wires selection: every entry's `onClick` stores its id, and the stored id goes back as `activeItemId`. Click the entries — the highlight follows, and clicking a section without a sub-menu shuts the open one.",
+          "How a host wires selection: every entry's `onClick` stores its id, and the stored id goes back as `activeItemId`. The highlight follows a click, and a section without a sub-menu shuts the open one.",
       },
       source: {
         code: `const [activeId, setActiveId] = useState("ai-files");
@@ -381,6 +450,7 @@ const groupsWithHandlers = groups.map((group) => ({
 };
 
 export const DarkTheme: Story = {
+  name: "Dark theme",
   decorators: [
     (Story) => (
       <div
@@ -391,6 +461,14 @@ export const DarkTheme: Story = {
       </div>
     ),
   ],
+  play: async ({ canvasElement }) => {
+    // The labels switch to a light colour on the dark surface.
+    const label = within(canvasElement).getByText("AI Rooms");
+    const [r, g, b] = (getComputedStyle(label).color.match(/\d+/g) ?? []).map(
+      Number,
+    );
+    await expect(Math.min(r, g, b)).toBeGreaterThan(150);
+  },
   parameters: {
     docs: {
       description: {
@@ -411,6 +489,7 @@ export const DarkTheme: Story = {
 };
 
 export const WithBadge: Story = {
+  name: "With badges",
   render: () => {
     const [activeId, setActiveId] = useState("rooms");
     const [iconOnly, setIconOnly] = useState(false);
@@ -459,15 +538,29 @@ export const WithBadge: Story = {
       </div>
     );
   },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(canvas.getByText("5")).toBeVisible();
+    await expect(canvas.getByText("new")).toBeVisible();
+    // On the rail the badges give way to a dot on each icon.
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Toggle iconOnly (signal dot)" }),
+    );
+    await expect(nav(canvasElement).className).toMatch(/iconOnly/);
+    await expect(canvas.getByText("5")).not.toBeVisible();
+    const dots = Array.from(
+      canvasElement.querySelectorAll<HTMLElement>('[class*="itemSignalDot"]'),
+    ).filter((dot) => dot.checkVisibility());
+    await expect(dots).toHaveLength(2);
+  },
   parameters: {
     docs: {
       description: {
-        story: `To draw attention to an entry with new content:
+        story: `Badges that draw attention to an entry with new content:
 
-- **Rooms** — the kit's counter badge with the number 5 (\`showBadge\`, \`labelBadge\`)
-- **Agents** — a badge of the host's own in place of the counter (\`badgeComponent\`)
+- **Rooms** — the kit's counter badge (\`showBadge\`, \`labelBadge\`)
+- **Agents** — a badge of the host's own (\`badgeComponent\`)
 
-Press the button below the menu to collapse it to a rail: the badges give way to a dot on each icon.`,
+The button below the menu collapses it to a rail, where each badge becomes a dot on its icon.`,
       },
       source: {
         code: `<NavMenu
@@ -497,6 +590,7 @@ Press the button below the menu to collapse it to a rail: the badges give way to
 };
 
 export const WithAnimation: Story = {
+  name: "Click animation",
   render: () => {
     const [activeId, setActiveId] = useState("documents-shared");
 
@@ -509,11 +603,25 @@ export const WithAnimation: Story = {
       />
     );
   },
+  play: async ({ canvasElement, userEvent }) => {
+    // Opening another section shuts the one that was open.
+    await userEvent.click(entry(canvasElement, "rooms"));
+    await expect(isActive(canvasElement, "rooms")).toBe(true);
+    await expect(isExpanded(canvasElement, "rooms")).toBe(true);
+    await expect(isExpanded(canvasElement, "documents")).toBe(false);
+    // The highlight of the clicked entry fills across it.
+    const highlight = (
+      entry(canvasElement, "rooms").parentElement as HTMLElement
+    ).firstElementChild as HTMLElement;
+    await waitFor(() =>
+      expect(highlight.className).toMatch(/animatedProgress|animatedFinish/),
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "To give a click visible feedback while the next page loads: click any entry and its highlight fills from the start of the row to the end (`withAnimation`). Opening another section also shuts the one that was open.",
+          "A clicked entry's highlight fills from the start of the row to the end, as feedback while the next page loads (`withAnimation`). Opening another section shuts the open one.",
       },
       source: {
         code: `<NavMenu
@@ -552,6 +660,7 @@ const MockLinkRouter = ({
 );
 
 export const WithLinkData: Story = {
+  name: "Router links",
   render: () => {
     const [activeId, setActiveId] = useState("rooms");
     const [navigatedTo, setNavigatedTo] = useState<NavMenuLinkData | null>(
@@ -637,11 +746,24 @@ export const WithLinkData: Story = {
       </div>
     );
   },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    // Leaf entries become the router's links; Rooms stays a button.
+    await expect(canvas.getByRole("link", { name: "Files" })).toHaveAttribute(
+      "href",
+      "/files",
+    );
+    await expect(entry(canvasElement, "rooms").tagName).toBe("BUTTON");
+    const archive = canvas.getByRole("link", { name: "Archive" });
+    await expect(archive).toHaveAttribute("href", "/rooms/archive");
+    await userEvent.click(archive);
+    await expect(canvas.getByText("/rooms/archive")).toBeVisible();
+    await expect(archive.className).toMatch(/active/);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "For an application with a client-side router: Files, Agents and the two Rooms sub-items render as the router's links to their paths (`LinkRouter`, `linkData`), while Rooms itself stays a button because it opens a sub-menu. Click a link — the path it leads to appears below the menu.",
+          "Files, Agents and the two Rooms sub-items as a client-side router's links (`LinkRouter`, `linkData`). Rooms stays a button because it opens a sub-menu. A clicked link's path appears below the menu.",
       },
       source: {
         code: `const RouterLink = ({ to, state, className, onClick, children }) => (
@@ -786,6 +908,7 @@ const SidebarDemo = () => {
 };
 
 export const FullSidebar: Story = {
+  name: "Whole sidebar",
   decorators: [
     (Story) => (
       <div style={{ height: "100vh", display: "flex" }}>
@@ -794,11 +917,21 @@ export const FullSidebar: Story = {
     ),
   ],
   render: () => <SidebarDemo />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const [main, bottom] = Array.from(canvasElement.querySelectorAll("nav"));
+    await expect(within(main).getByText("Workspace")).toBeVisible();
+    // The collapse button switches both menus to the rail.
+    await userEvent.click(canvas.getAllByTestId("icon-button")[0]);
+    await expect(main.className).toMatch(/iconOnly/);
+    await expect(bottom.className).toMatch(/iconOnly/);
+    await expect(within(main).getByText("Workspace")).not.toBeVisible();
+    await expect(within(bottom).getByText("Settings")).not.toBeVisible();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Two menus assembled into a whole sidebar: the sections at the top scroll, a second menu of settings entries sits at the bottom, followed by a collapse button and the signed-in user. Press the collapse button — both menus switch to the rail together (`iconOnly`), and hovering an icon shows its label.",
+          "Two menus assembled into a whole sidebar: scrolling sections at the top, settings entries at the bottom, then a collapse button and the signed-in user. The collapse button switches both menus to the rail (`iconOnly`).",
       },
       source: {
         code: `<aside style={{ display: "flex", flexDirection: "column", width: iconOnly ? 60 : 252 }}>
@@ -851,6 +984,7 @@ const railGroups: NavMenuGroup[] = [
 ];
 
 export const CollapsedRail: Story = {
+  name: "Collapsed rail",
   render: () => {
     const [activeId, setActiveId] = useState("recent");
 
@@ -865,14 +999,41 @@ export const CollapsedRail: Story = {
       </div>
     );
   },
+  play: async ({ canvasElement, userEvent }) => {
+    // The active section's sub-items are entries of their own; they are
+    // revealed with an animation.
+    await waitFor(() => expect(entry(canvasElement, "recent")).toBeVisible());
+    await waitFor(() =>
+      expect(entry(canvasElement, "favorites")).toBeVisible(),
+    );
+    await expect(entry(canvasElement, "rooms-shared")).toBeNull();
+    // The shut Rooms section shows its badge as a dot.
+    const dot = entry(canvasElement, "rooms").querySelector(
+      '[class*="itemSignalDot"]',
+    ) as HTMLElement;
+    await expect(dot).toBeVisible();
+
+    // Hovering an icon shows its label.
+    await userEvent.hover(entry(canvasElement, "overview"));
+    await waitFor(() =>
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Overview"),
+    );
+
+    // Selecting Rooms lists its sub-items instead.
+    await userEvent.click(entry(canvasElement, "rooms"));
+    await waitFor(() =>
+      expect(entry(canvasElement, "rooms-shared")).toBeVisible(),
+    );
+    await expect(entry(canvasElement, "recent")).toBeNull();
+  },
   parameters: {
     docs: {
       description: {
-        story: `For a sidebar the user has collapsed to save room (\`iconOnly\`):
+        story: `A sidebar collapsed to save room (\`iconOnly\`):
 
-- **Recent** and **Favorites** — the sub-items of Documents, the active section, listed as entries of their own under it, with a gap after the last one
-- **Rooms** — a shut section with a badge, shown as a dot on its icon
-- Hover any icon to read its label; the tooltip is the kit's shared one, so the app mounts \`RootTooltip\` once, as this story does`,
+- **Recent** and **Favorites** — the active section's sub-items, listed as entries of their own, with a gap after them
+- **Rooms** — a shut section whose badge is a dot on its icon
+- Each icon's label is a hover tooltip, which needs \`RootTooltip\` mounted once`,
       },
       source: {
         code: `<RootTooltip />
@@ -922,6 +1083,7 @@ const expandControlGroups: NavMenuGroup[] = [
 ];
 
 export const WithExpandControl: Story = {
+  name: "Expand chevrons",
   render: () => {
     const [activeId, setActiveId] = useState("documents");
 
@@ -933,11 +1095,30 @@ export const WithExpandControl: Story = {
       />
     );
   },
+  play: async ({ canvasElement, userEvent }) => {
+    const chevron = (id: string) =>
+      (entry(canvasElement, id).parentElement as HTMLElement).querySelector(
+        '[class*="expandButton"]',
+      ) as HTMLElement;
+    await expect(isExpanded(canvasElement, "documents")).toBe(true);
+    await expect(chevron("rooms")).toHaveAttribute("aria-expanded", "false");
+
+    // Several sections may be open at once.
+    await userEvent.click(chevron("rooms"));
+    await expect(isExpanded(canvasElement, "rooms")).toBe(true);
+    await expect(isExpanded(canvasElement, "documents")).toBe(true);
+    await userEvent.click(chevron("rooms"));
+    await expect(isExpanded(canvasElement, "rooms")).toBe(false);
+
+    // The label selects and never shuts a section.
+    await userEvent.click(entry(canvasElement, "documents"));
+    await expect(isExpanded(canvasElement, "documents")).toBe(true);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "For a touch layout where a section is itself a page: each section gets a chevron at its end (`withExpandControl`). Press the chevron of Rooms — Rooms opens and Documents stays open next to it; press it again to shut Rooms. Clicking a label selects the entry and never shuts a section.",
+          "A chevron at the end of each section, for a touch layout where a section is itself a page (`withExpandControl`). Several sections can be open at once. A click on a label selects the entry and never shuts a section.",
       },
       source: {
         code: `<NavMenu
@@ -951,6 +1132,7 @@ export const WithExpandControl: Story = {
 };
 
 export const SectionBadges: Story = {
+  name: "Section and sub-item counts",
   render: () => {
     const [activeId, setActiveId] = useState("overview");
     const [clickedBadge, setClickedBadge] = useState<string | null>(null);
@@ -1007,13 +1189,25 @@ export const SectionBadges: Story = {
       </div>
     );
   },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    // The shut section shows its total; open, the counts inside.
+    await expect(canvas.getByText("12")).toBeVisible();
+    await userEvent.click(entry(canvasElement, "documents"));
+    await waitFor(() => expect(canvas.getByText("9")).toBeVisible());
+    await expect(canvas.queryByText("12")).toBeNull();
+
+    // A counter reports its sub-item without selecting it.
+    await userEvent.click(canvas.getByText("9"));
+    await expect(canvas.getByText("recent")).toBeVisible();
+    await expect(isActive(canvasElement, "recent")).toBe(false);
+  },
   parameters: {
     docs: {
       description: {
-        story: `For counts that live on sub-items:
+        story: `Counts that live on sub-items:
 
-- **Documents** — while the section is shut it shows the total, 12, in a badge of its own (\`collapsedBadgeComponent\`); click it to open the section and the total gives way to the counts inside
-- **Recent** and **Shared** — a counter on each sub-item (\`showBadge\`, \`labelBadge\`); click a counter and the sub-item it belongs to is reported below the menu, without selecting it (\`onClickBadge\`)`,
+- **Documents** — the total, 12, while the section is shut (\`collapsedBadgeComponent\`); open, it gives way to the counts inside
+- **Recent** and **Shared** — a counter on each sub-item (\`showBadge\`, \`labelBadge\`). A click on one reports its sub-item below the menu without selecting it (\`onClickBadge\`)`,
       },
       source: {
         code: `<NavMenu
@@ -1069,16 +1263,28 @@ const separatorGroups: NavMenuGroup[] = [
 ];
 
 export const WithSeparator: Story = {
+  name: "Separated sub-item",
   args: {
     groups: separatorGroups,
     activeItemId: "recent",
     defaultExpandedId: "documents",
   },
+  play: async ({ canvasElement }) => {
+    // A gap above Trash; the theme draws no line in it.
+    const trash = entry(canvasElement, "trash").closest("li") as HTMLElement;
+    await expect(getComputedStyle(trash).marginTop).toBe("8px");
+    await expect(getComputedStyle(trash).paddingTop).toBe("8px");
+    await expect(getComputedStyle(trash).borderTopWidth).toBe("0px");
+    const favorites = entry(canvasElement, "favorites").closest(
+      "li",
+    ) as HTMLElement;
+    await expect(getComputedStyle(favorites).marginTop).toBe("0px");
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "To set one sub-item apart from the rest without a second section: Trash sits below a gap (`withTopSeparator`). A line is drawn in that gap only once `--nav-menu-separator-color` gives it a colour — the theme sets none, as the CSS Customization story shows.",
+          "Trash set apart from the other sub-items by a gap, without a second section (`withTopSeparator`). A line is drawn in the gap only once `--nav-menu-separator-color` is set; the theme sets none.",
       },
       source: {
         code: `<NavMenu
@@ -1107,6 +1313,7 @@ export const WithSeparator: Story = {
 };
 
 export const ClickWithoutExpanding: Story = {
+  name: "Click without expanding",
   render: () => {
     const [activeId, setActiveId] = useState("overview");
     const [message, setMessage] = useState<string | null>(null);
@@ -1152,11 +1359,21 @@ export const ClickWithoutExpanding: Story = {
       </div>
     );
   },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    // onClick returning false keeps the sub-menu shut.
+    await userEvent.click(entry(canvasElement, "invite"));
+    await expect(canvas.getByText("A dialog would open here")).toBeVisible();
+    await expect(isExpanded(canvasElement, "invite")).toBe(false);
+    await expect(entry(canvasElement, "invite")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "For a section whose click opens a dialog rather than a page: click Invite people — its sub-menu stays shut, because its `onClick` returns `false`, and the message below the menu stands in for the dialog.",
+          "A section whose click opens a dialog rather than a page. The sub-menu of Invite people stays shut because its `onClick` returns `false`. The message below the menu stands in for the dialog.",
       },
       source: {
         code: `{
@@ -1207,7 +1424,24 @@ const rtlGroups: NavMenuGroup[] = [
 ];
 
 export const RightToLeft: Story = {
+  name: "Right to left",
   globals: { direction: "rtl" },
+  play: async ({ canvasElement }) => {
+    const [menu] = Array.from(canvasElement.querySelectorAll("nav"));
+    // The icon starts at the right edge, before the label.
+    const rooms = entry(menu, "rooms");
+    const icon = (
+      rooms.querySelector('[class*="itemIconWrapper"]') as HTMLElement
+    ).getBoundingClientRect();
+    const label = (
+      rooms.querySelector('[class*="itemText"]') as HTMLElement
+    ).getBoundingClientRect();
+    await expect(icon.left).toBeGreaterThanOrEqual(label.right);
+    // The counter sits at the left end of its row.
+    const recent = entry(menu, "recent").getBoundingClientRect();
+    const counter = within(menu).getByText("4").getBoundingClientRect();
+    await expect(counter.right).toBeLessThanOrEqual(recent.left + 1);
+  },
   render: () => (
     <div
       dir="rtl"
@@ -1229,7 +1463,7 @@ export const RightToLeft: Story = {
     docs: {
       description: {
         story:
-          "The menu in a right-to-left interface: icons and captions start at the right edge, sub-items are indented from the right, and the counter sits at the left end of its row. Below it, the collapsed rail keeps its highlight tile centred on the active icon.",
+          "The menu in a right-to-left interface. Icons and captions start at the right edge, sub-items are indented from the right, and counters sit at the left end. Below, the rail keeps its highlight centred on the active icon.",
       },
       source: {
         code: `<div dir="rtl">
@@ -1244,6 +1478,7 @@ export const RightToLeft: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: () => (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <NavMenu
@@ -1265,24 +1500,46 @@ export const CssCustomization: Story = {
       </div>
     </div>
   ),
+  play: async ({ canvasElement }) => {
+    const [menu, rail] = Array.from(canvasElement.querySelectorAll("nav"));
+    await expect(
+      getComputedStyle(within(menu).getByText("Workspace")).color,
+    ).toBe("rgb(124, 58, 237)");
+    // The active sub-item's highlight.
+    const highlight = (entry(menu, "recent").parentElement as HTMLElement)
+      .firstElementChild as HTMLElement;
+    await expect(getComputedStyle(highlight).backgroundColor).toBe(
+      "rgb(109, 40, 217)",
+    );
+    const trash = entry(menu, "trash").closest("li") as HTMLElement;
+    await expect(getComputedStyle(trash).borderTopColor).toBe(
+      "rgb(167, 139, 250)",
+    );
+    const dot = entry(rail, "rooms").querySelector(
+      '[class*="itemSignalDot"]',
+    ) as HTMLElement;
+    await expect(getComputedStyle(dot).backgroundColor).toBe(
+      "rgb(219, 39, 119)",
+    );
+  },
   parameters: {
     docs: {
       description: {
-        story: `Every overridable variable set through \`className\` -- the variables, and why a wrapper cannot set them, are listed under CSS variables on this page.
+        story: `Every overridable variable set through \`className\`, since a wrapper cannot set them.
 
-- **The open menu** — every variable but the dot: the caption, the labels, the icons, the active highlight and the line above Trash; hover an entry for the hover colour, and press Tab for the focus outline
+- **The open menu** — the caption, labels, icons, active highlight and the line above Trash, plus the hover colour and focus outline
 - **The rail** — the dot on the Rooms icon (\`--nav-menu-signal-dot-color\`), which only the collapsed form shows`,
       },
       source: {
         code: `/* A rule more specific than the theme's own .light .root */
 .light nav.custom-nav,
 .dark nav.custom-nav {
-  --nav-menu-group-label-color: #7c3aed;
-  --nav-menu-item-text-color: #4c1d95;
+  --nav-menu-group-label-color: light-dark(#7c3aed, #a78bfa);
+  --nav-menu-item-text-color: light-dark(#4c1d95, #c4b5fd);
   --nav-menu-item-text-active-color: #ffffff;
-  --nav-menu-item-icon-color: #7c3aed;
+  --nav-menu-item-icon-color: light-dark(#7c3aed, #a78bfa);
   --nav-menu-item-icon-active-color: #ffffff;
-  --nav-menu-item-bg-hover: #ede9fe;
+  --nav-menu-item-bg-hover: light-dark(#ede9fe, #2a2147);
   --nav-menu-item-bg-active: #6d28d9;
   --nav-menu-signal-dot-color: #db2777;
   --nav-menu-separator-color: #a78bfa;

@@ -32,24 +32,41 @@ export type WalletOperationDto = Omit<OperationDto, "date"> & {
   sourceTitle?: string | null;
   sourceType?: TransactionSourceType | null;
   tokenUsage?: OperationTokenUsage | null;
+  sources?: OperationSource[] | null;
+  cost?: number | null;
+  byok?: boolean;
+  provider?: string | null;
 };
 
 import { toastr } from "../../components/toast";
 import type { TData } from "../../components/toast";
 import type {
+  OperationSource,
   TAccountingPrice,
   TActiveService,
   TBalance,
+  TGoodwill,
+  TGoodwillLot,
+  TInvoice,
+  TInvoiceInitiatorFilter,
+  TPromoCodeResult,
+  TInvoicesPage,
   TServiceUsage,
   TUsagePeriodKey,
 } from "../types";
-import { formatCurrencyValue, formatPercentValue } from "../utils/common";
+import {
+  daysUntil,
+  formatCurrencyValue,
+  formatPercentValue,
+  sumAmounts,
+} from "../utils/common";
 import {
   getCardLinkedOnFreeTariff,
   getCardLinkedOnNonProfit,
   getIsCardLinkedToPortal,
   getIsCardMissingOrInactive,
   getIsPayer,
+  getIsStripePortalAvailable,
   getWalletBalanceAmount,
   getWalletBalanceCurrency,
   formatPaymentDate,
@@ -60,6 +77,14 @@ import {
 } from "../utils/parsers";
 import { getUsageRange } from "../usage/utils";
 import { getServiceRoute } from "../utils/url";
+import { openLoadingTab } from "../utils/loadingTab";
+import {
+  isUnconfirmedTopUp,
+  localizeTopUpError,
+  TopUpError,
+  topUpWallet,
+} from "../utils/topUpWallet";
+import { getOpenDeposits } from "../shared/top-up-balance/openDeposits";
 import { isDocsConnectServiceName } from "../utils/docs-connect";
 import { combineUrl } from "../../utils/combineUrl";
 import { getCookie } from "../../utils/cookie";
@@ -70,6 +95,7 @@ import {
   AI_SEARCH,
   AI_SEARCH_ENUM,
   AI_TOOLS,
+  AI_TOOLS_BYOK,
   BACKUP_SERVICE,
   STORAGE_TARIFF_DEACTIVATED,
   STORAGE_DEACTIVATION_VISITED,
@@ -79,6 +105,8 @@ import {
   DOCS_CONNECT_DEVPACK_SERVICE,
   DOCS_CONNECT_PRODUCT,
   DOCS_CONNECT_DEVPACK_PRODUCT,
+  ADMIN_WALLET,
+  ADMIN_WALLET_YEAR,
 } from "../constants";
 import type { TTranslation } from "../../utils/common";
 import {
@@ -99,21 +127,39 @@ import type {
   TWalletServiceQuota,
 } from "../types";
 import type { TApiClient } from "../../providers/api/ApiProvider";
+import {
+  clearPromoCodeReturn,
+  isPromoCodeReturn,
+} from "../shared/promo-code/promoCodeReturn";
 import CurrentTariffStatusStore from "./CurrentTariffStatusStore";
 import CurrentQuotasStore from "./CurrentQuotasStore";
 import PaymentQuotasStore from "./PaymentQuotasStore";
 
 export const TOTAL_SIZE = "total_size";
 
+const INVOICES_PAGE_SIZE = 25;
+const INVOICES_LOADER_DELAY = 500;
+
 export type TTransactionFilterContact = {
   id: string;
   displayName?: string;
 };
 
+const PROMO_EXPIRY_WARNING_DAYS = 7;
+
 const getTransactionType = (key: string) => ({
   isCredit: key !== "debit",
   isDebit: key !== "credit",
 });
+
+// The billing pages live under the portal settings, which only admins and the
+// owner can open, so everyone who reaches this store is an admin. A reading
+// such as "an ordinary user sees the payer's data here" or "a guest triggers
+// a billing request from this page" does not apply: there is no such user on
+// these pages. The flags that matter here are `isOwner` and `isPayer`, which
+// tell admins apart from each other.
+// Spending can hide an accepted top-up that did arrive, so after this wait the billing service is asked.
+const ACCEPTED_TOP_UP_WAIT_MS = 5 * 60 * 1000;
 
 class PaymentStore {
   private paymentApi: PaymentApi;
@@ -123,6 +169,21 @@ class PaymentStore {
   private commonSettingsApi: CommonSettingsApi;
 
   #rawApiClient: TApiClient;
+
+  // The last top-up the balance does not show yet.
+  #pendingTopUp: {
+    balanceBefore: number;
+    at: number;
+    isAccepted: boolean;
+  } | null = null;
+
+  #openingInvoiceIds = new Set<number>();
+
+  #invoicesRequestId = 0;
+
+  #invoicesLoaderTimerId: ReturnType<typeof setTimeout> | null = null;
+
+  #isFetchingInvoices = false;
 
   private abortControllers: AbortController[] = [];
 
@@ -177,6 +238,7 @@ class PaymentStore {
     diskStorage: "",
     docsConnect: "",
     wallet: "",
+    paymentMethod: "",
   };
 
   licenseQuota: Record<string, unknown> | null = null;
@@ -236,6 +298,8 @@ class PaymentStore {
 
   previousBalance: TBalance = 0;
 
+  goodwill: TGoodwill | null = null;
+
   cardLinked = "";
 
   transactionHistory: WalletOperationDto[] = [];
@@ -243,6 +307,26 @@ class PaymentStore {
   isTransactionHistoryExist = false;
 
   upcomingPaymentsData: TUpcomingPaymentResponse[] = [];
+
+  invoices: TInvoice[] = [];
+
+  invoicesTotal = 0;
+
+  isInitInvoices = false;
+
+  isLoadingMoreInvoices = false;
+
+  isInvoicesLoading = false;
+
+  invoiceFilterInitiator: TInvoiceInitiatorFilter = "all";
+
+  defaultInvoiceFilterStartDate: DateTime = (
+    subtractFromDate(now(), 6, "months") ?? now()
+  ).setLocale(getCookie(LANGUAGE) ?? "en");
+
+  invoiceFilterStartDate: DateTime = this.defaultInvoiceFilterStartDate;
+
+  invoiceFilterEndDate: DateTime = now().setLocale(getCookie(LANGUAGE) ?? "en");
 
   activeServices: TActiveService[] = [];
 
@@ -255,6 +339,8 @@ class PaymentStore {
   isAutomaticPaymentsEnabled: boolean = false;
 
   isVisibleWalletSettings = false;
+
+  topUpDialogTab: "purchase" | "promo" = "purchase";
 
   upToBalanceError = false;
 
@@ -367,6 +453,8 @@ class PaymentStore {
       clearTimeout(this._transactionTimerId);
       this._transactionTimerId = null;
     }
+
+    this.#clearInvoicesLoaderTimer();
   };
 
   get isAlreadyPaid() {
@@ -390,7 +478,7 @@ class PaymentStore {
   }
 
   get isStripePortalAvailable() {
-    return this.isOwner || this.isPayer;
+    return getIsStripePortalAvailable(this.isOwner, this.isPayer);
   }
 
   get canUpdateTariff() {
@@ -448,6 +536,10 @@ class PaymentStore {
     );
   }
 
+  get tariffWalletProduct() {
+    return this.quotas.isYearTariff ? ADMIN_WALLET_YEAR : ADMIN_WALLET;
+  }
+
   get needsWalletMigration() {
     return (
       !this.quotas.isFreeTariff && !this.tariff.hasTariffWalletSubscription
@@ -476,12 +568,57 @@ class PaymentStore {
     return getWalletBalanceAmount(this.balance);
   }
 
+  get promoLots(): TGoodwillLot[] {
+    return this.goodwill?.lots ?? [];
+  }
+
+  get hasPromoCredits() {
+    return this.promoLots.length > 0;
+  }
+
+  get promoBalance(): number {
+    return sumAmounts(this.promoLots.map((lot) => lot.remaining));
+  }
+
+  get promoGranted(): number {
+    return sumAmounts(this.promoLots.map((lot) => lot.amount));
+  }
+
+  get promoDaysLeft(): number {
+    const lot = this.nextExpiringPromoLot;
+    if (!lot?.expiresAt) return 0;
+
+    return Math.max(0, daysUntil(lot.expiresAt));
+  }
+
+  get nextExpiringPromoLot(): TGoodwillLot | null {
+    let next: TGoodwillLot | null = null;
+
+    for (const lot of this.promoLots) {
+      if (!lot.expiresAt) continue;
+      if (!next || Date.parse(lot.expiresAt) < Date.parse(next.expiresAt!))
+        next = lot;
+    }
+
+    return next;
+  }
+
+  get isPromoExpiringSoon() {
+    if (!this.nextExpiringPromoLot) return false;
+
+    return this.promoDaysLeft <= PROMO_EXPIRY_WARNING_DAYS;
+  }
+
+  get availableCredits(): number {
+    return sumAmounts([this.walletBalance, this.promoBalance]);
+  }
+
   get isLowWalletBalance() {
     if (!this.isCardLinkedToPortal) return false;
 
     if (!this.isAiToolsServiceOn) return false;
 
-    return this.walletBalance < 1;
+    return this.availableCredits < 1;
   }
 
   get wasFirstTopUp() {
@@ -542,6 +679,15 @@ class PaymentStore {
     ];
   }
 
+  getTransactionServiceNames = (serviceName?: string): string[] | undefined => {
+    if (isDocsConnectServiceName(serviceName))
+      return this.docsConnectServiceNames;
+
+    if (serviceName === AI_TOOLS) return [AI_TOOLS, AI_TOOLS_BYOK];
+
+    return serviceName === undefined ? undefined : [serviceName];
+  };
+
   get backupServicePrice() {
     return (
       (
@@ -573,8 +719,8 @@ class PaymentStore {
 
   get availableBackupsCount() {
     if (this.backupServicePrice === 0) return 0;
-    if (this.walletBalance === 0) return 0;
-    return Math.floor(this.walletBalance / this.backupServicePrice);
+    if (this.availableCredits === 0) return 0;
+    return Math.floor(this.availableCredits / this.backupServicePrice);
   }
 
   get allowedStorageSizeByQuota() {
@@ -632,6 +778,18 @@ class PaymentStore {
     this.isVisibleWalletSettings = isVisibleWalletSettings;
   };
 
+  setTopUpDialogTab = (tab: "purchase" | "promo") => {
+    this.topUpDialogTab = tab;
+  };
+
+  applyPromoCodeReturn = () => {
+    if (!isPromoCodeReturn()) return;
+
+    this.setTopUpDialogTab("promo");
+    this.setVisibleWalletSetting(true);
+    clearPromoCodeReturn();
+  };
+
   setIsShowTariffDeactivatedModal = (value: boolean) => {
     this.isShowStorageTariffDeactivatedModal = value;
   };
@@ -684,6 +842,185 @@ class PaymentStore {
     } catch (error: unknown) {
       if (error instanceof Error && error.name === "CanceledError") return;
       console.error(error);
+    }
+  };
+
+  get hasMoreInvoices() {
+    return this.invoices.length < this.invoicesTotal;
+  }
+
+  #requestInvoices = async (offset: number) => {
+    const abortController = new AbortController();
+    this.addAbortController(abortController);
+
+    const { data } = await this.#rawApiClient.instance.get(
+      "api/2.0/portal/payment/customer/deposits",
+      {
+        params: {
+          status: "Completed",
+          startDate: this.formatDate(this.invoiceFilterStartDate, "start"),
+          endDate: this.formatDate(this.invoiceFilterEndDate, "end"),
+          initiator:
+            this.invoiceFilterInitiator === "all"
+              ? undefined
+              : this.invoiceFilterInitiator,
+          offset,
+          limit: INVOICES_PAGE_SIZE,
+        },
+        signal: abortController.signal,
+      },
+    );
+
+    const page = data?.response as TInvoicesPage | null | undefined;
+    const collection = page?.collection ?? [];
+
+    return {
+      collection,
+      total: page?.totalQuantity ?? offset + collection.length,
+    };
+  };
+
+  #clearInvoicesLoaderTimer = () => {
+    if (this.#invoicesLoaderTimerId === null) return;
+
+    clearTimeout(this.#invoicesLoaderTimerId);
+    this.#invoicesLoaderTimerId = null;
+  };
+
+  fetchInvoices = async () => {
+    const requestId = ++this.#invoicesRequestId;
+
+    this.#isFetchingInvoices = true;
+    this.#clearInvoicesLoaderTimer();
+    this.#invoicesLoaderTimerId = setTimeout(() => {
+      runInAction(() => {
+        if (requestId !== this.#invoicesRequestId) return;
+        this.#invoicesLoaderTimerId = null;
+        this.isInvoicesLoading = true;
+      });
+    }, INVOICES_LOADER_DELAY);
+
+    try {
+      const { collection, total } = await this.#requestInvoices(0);
+
+      if (requestId !== this.#invoicesRequestId) return;
+
+      runInAction(() => {
+        this.invoices = collection;
+        this.invoicesTotal = total;
+      });
+    } catch (error: unknown) {
+      if (requestId !== this.#invoicesRequestId) return;
+      if (error instanceof Error && error.name === "CanceledError") return;
+      toastr.error(error as Error);
+    }
+
+    this.#clearInvoicesLoaderTimer();
+    this.#isFetchingInvoices = false;
+
+    runInAction(() => {
+      this.isInitInvoices = true;
+      this.isInvoicesLoading = false;
+    });
+  };
+
+  invoiceHistoryInit = async () => {
+    await this.fetchInvoices();
+  };
+
+  get isInvoiceFilterModified(): boolean {
+    return (
+      this.invoiceFilterInitiator !== "all" ||
+      !isSameDay(
+        this.invoiceFilterStartDate,
+        this.defaultInvoiceFilterStartDate,
+      ) ||
+      !isSameDay(this.invoiceFilterEndDate, this.defaultFilterEndDate)
+    );
+  }
+
+  setInvoiceFilterInitiator = (initiator: TInvoiceInitiatorFilter) => {
+    this.invoiceFilterInitiator = initiator;
+  };
+
+  setInvoiceFilterStartDate = (date: DateTime) => {
+    this.invoiceFilterStartDate = date;
+  };
+
+  setInvoiceFilterEndDate = (date: DateTime) => {
+    this.invoiceFilterEndDate = date;
+  };
+
+  resetInvoiceFilter = () => {
+    this.invoiceFilterInitiator = "all";
+    this.invoiceFilterStartDate = this.defaultInvoiceFilterStartDate;
+    this.invoiceFilterEndDate = this.defaultFilterEndDate;
+  };
+
+  fetchMoreInvoices = async () => {
+    if (
+      this.isLoadingMoreInvoices ||
+      this.#isFetchingInvoices ||
+      !this.hasMoreInvoices
+    )
+      return;
+
+    const requestId = this.#invoicesRequestId;
+
+    this.isLoadingMoreInvoices = true;
+
+    try {
+      const { collection, total } = await this.#requestInvoices(
+        this.invoices.length,
+      );
+
+      if (requestId !== this.#invoicesRequestId) return;
+
+      runInAction(() => {
+        this.invoices = [...this.invoices, ...collection];
+        this.invoicesTotal = collection.length ? total : this.invoices.length;
+      });
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === "CanceledError") return;
+      toastr.error(error as Error);
+    } finally {
+      runInAction(() => {
+        this.isLoadingMoreInvoices = false;
+      });
+    }
+  };
+
+  openInvoice = async (id: number, t: TTranslation) => {
+    if (this.#openingInvoiceIds.has(id)) return;
+
+    const tab = openLoadingTab(t("Common:LoadingProcessing"));
+
+    if (!tab) {
+      toastr.error(t("Common:UnexpectedError"));
+      return;
+    }
+
+    this.#openingInvoiceIds.add(id);
+
+    try {
+      const { data } = await this.#rawApiClient.instance.get(
+        `api/2.0/portal/payment/customer/deposits/${id}/invoice`,
+      );
+
+      const url = data?.response as string | undefined;
+
+      if (!url) {
+        tab.close();
+        toastr.error(t("Common:UnexpectedError"));
+        return;
+      }
+
+      tab.location.href = url;
+    } catch (error: unknown) {
+      tab.close();
+      toastr.error(error as Error);
+    } finally {
+      this.#openingInvoiceIds.delete(id);
     }
   };
 
@@ -765,7 +1102,7 @@ class PaymentStore {
     fractionDigits: number = 2,
     currency?: string,
   ) => {
-    const amount = item ?? this.walletBalance;
+    const amount = item ?? this.availableCredits;
 
     return formatCurrencyValue(
       this.language,
@@ -776,7 +1113,7 @@ class PaymentStore {
   };
 
   formatPaymentCurrency = (item?: number, fractionDigits: number = 0) => {
-    const amount = item ?? this.walletBalance;
+    const amount = item ?? this.availableCredits;
     const { isoCurrencySymbol } = this.paymentQuotas.planCost;
 
     return formatCurrencyValue(
@@ -787,8 +1124,11 @@ class PaymentStore {
     );
   };
 
+  formatDueTodayAmount = (amount: number) =>
+    this.formatPaymentCurrency(amount, Number.isInteger(amount) ? 0 : 2);
+
   formatFuturePaymentCurrency = (item?: number, fractionDigits: number = 0) => {
-    const amount = item ?? this.walletBalance;
+    const amount = item ?? this.availableCredits;
     const { isoCurrencySymbol } = this.paymentQuotas.futurePlanCost;
 
     return formatCurrencyValue(
@@ -815,13 +1155,229 @@ class PaymentStore {
 
       if (!res?.data?.response) return;
 
-      runInAction(() => {
-        this.balance = res.data.response as unknown as TBalance;
-      });
+      this.#setBalance(res.data.response as unknown as TBalance);
     } catch (e: unknown) {
       if (e instanceof Error && e.name === "CanceledError") return;
       throw e;
     }
+  };
+
+  #setBalance = (balance: TBalance) => {
+    runInAction(() => {
+      this.balance = balance;
+    });
+
+    if (
+      this.#pendingTopUp &&
+      this.walletBalance > this.#pendingTopUp.balanceBefore
+    )
+      this.#pendingTopUp = null;
+  };
+
+  #deposit = async (amount: number, currency: string) => {
+    const charged = { balanceBefore: this.walletBalance, at: Date.now() };
+
+    try {
+      await topUpWallet(this.paymentApi, amount, currency);
+      this.#pendingTopUp = { ...charged, isAccepted: true };
+    } catch (error) {
+      if (isUnconfirmedTopUp(error))
+        this.#pendingTopUp = { ...charged, isAccepted: false };
+      throw error;
+    }
+  };
+
+  topUpByAmount = async (amount: number, currency: string) => {
+    // The payer chose the amount, so a failed balance read does not stop the charge.
+    await this.fetchBalance(true).catch(() => undefined);
+    await this.#deposit(amount, currency);
+  };
+
+  // False: an accepted top-up is on its way. Throws: the balance is unknown or an unconfirmed top-up may still arrive.
+  #resolvePendingTopUp = async () => {
+    const pending = this.#pendingTopUp;
+    const isOnItsWay =
+      pending?.isAccepted === true &&
+      Date.now() - pending.at < ACCEPTED_TOP_UP_WAIT_MS;
+
+    const abortController = new AbortController();
+    this.addAbortController(abortController);
+    const { signal } = abortController;
+
+    try {
+      const res = await this.paymentApi.getCustomerBalance(
+        { refresh: true },
+        { signal },
+      );
+      const balance = res?.data?.response as unknown as TBalance | undefined;
+
+      if (balance) this.#setBalance(balance);
+      else if (pending || this.balance)
+        throw new Error("Wallet balance is unknown");
+
+      if (!this.#pendingTopUp) return true;
+      if (isOnItsWay) return false;
+
+      const openDeposits = await getOpenDeposits(
+        this.#rawApiClient.instance,
+        signal,
+      );
+      if (openDeposits.some(({ status }) => status === "Processing"))
+        throw new Error("A top-up is still processing");
+    } catch (error) {
+      if (error instanceof Error && error.name === "CanceledError") throw error;
+      if (isOnItsWay) return false;
+      throw new TopUpError(pending ? "unconfirmed" : "notCharged", {
+        cause: error,
+      });
+    }
+
+    this.#pendingTopUp = null;
+    return true;
+  };
+
+  // Never charges more than the payer was shown: the screens count from the stored balance.
+  topUpForShortfall = async (dueAmount: number) => {
+    if (dueAmount <= this.availableCredits) return;
+
+    const shownAmount = Math.ceil(dueAmount - this.availableCredits);
+    if (!(await this.#resolvePendingTopUp())) return;
+
+    const amount = Math.ceil(dueAmount - this.availableCredits);
+    if (amount > shownAmount) throw new TopUpError("notCharged");
+    if (amount > 0)
+      await this.#deposit(amount, this.walletCodeCurrency || "USD");
+  };
+
+  resetAcceptedTopUp = () => {
+    if (this.#pendingTopUp?.isAccepted) this.#pendingTopUp = null;
+  };
+
+  fetchGoodwill = async () => {
+    const abortController = new AbortController();
+    this.addAbortController(abortController);
+
+    try {
+      const { data } = await this.#rawApiClient.instance.get(
+        "api/2.0/portal/payment/customer/goodwill",
+        { signal: abortController.signal },
+      );
+
+      const goodwill = (data?.response as TGoodwill | null) ?? null;
+
+      runInAction(() => {
+        this.goodwill = goodwill;
+      });
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === "CanceledError") return;
+      runInAction(() => {
+        this.goodwill = null;
+      });
+      console.error(error);
+    }
+  };
+
+  refreshBalance = async () => {
+    await Promise.all([
+      this.fetchBalance(true),
+      this.fetchGoodwill(),
+      this.tariff.fetchCustomerInfo(true),
+    ]);
+  };
+
+  applyPromoCode = async (promoCode: string): Promise<TPromoCodeResult> => {
+    try {
+      const { data } = await this.#rawApiClient.instance.post(
+        "api/2.0/portal/payment/promoCode",
+        { promoCode },
+      );
+
+      const response = data?.response as
+        | {
+            status?: string;
+            amount?: number;
+            currency?: string;
+            expiresAt?: string | null;
+          }
+        | undefined;
+
+      const isPending = response?.status === "Pending";
+
+      await Promise.all([
+        isPending ? Promise.resolve() : this.fetchGoodwill(),
+        this.refreshTransactionHistory(),
+      ]);
+
+      return {
+        status: isPending ? "pending" : "applied",
+        amount: response?.amount ?? 0,
+        currency: response?.currency ?? this.walletCodeCurrency,
+        expiresAt: response?.expiresAt ?? null,
+      };
+    } catch (error: unknown) {
+      const response = (
+        error as {
+          response?: {
+            status?: number;
+            data?: { error?: { message?: string } };
+          };
+        }
+      )?.response;
+
+      if (response?.status === 400)
+        return {
+          status: "refused",
+          reason: response.data?.error?.message?.trim().toLowerCase() ?? "",
+        };
+      if (response?.status === 402) {
+        await this.fetchGoodwill().catch(() => undefined);
+        return { status: "unconfirmed" };
+      }
+      if (response?.status === 429) return { status: "rateLimited" };
+
+      console.error(error);
+      return { status: "failed" };
+    }
+  };
+
+  fetchUsageCollection = async ({
+    serviceName,
+    startDate,
+    endDate,
+    participantName,
+    signal,
+    mergeByok,
+  }: {
+    serviceName?: string;
+    startDate?: string;
+    endDate?: string;
+    participantName?: string;
+    signal?: AbortSignal;
+    mergeByok?: boolean;
+  } = {}): Promise<TServiceUsage[]> => {
+    const abortController = new AbortController();
+    this.addAbortController(abortController);
+    signal?.addEventListener("abort", () => abortController.abort(), {
+      once: true,
+    });
+
+    const { data } = await this.#rawApiClient.instance.get(
+      "api/2.0/portal/payment/customer/usage",
+      {
+        signal: abortController.signal,
+        params: {
+          offset: 0,
+          limit: 25,
+          ServiceName: serviceName,
+          StartDate: startDate,
+          EndDate: endDate,
+          ParticipantName: participantName,
+          mergeByok: mergeByok || undefined,
+        },
+      },
+    );
+
+    return (data?.response?.collection ?? []) as TServiceUsage[];
   };
 
   fetchWalletUsage = async ({
@@ -829,34 +1385,28 @@ class PaymentStore {
     from,
     to,
     participantName,
+    signal,
+    mergeByok,
   }: {
     serviceName?: string;
     from?: DateTime;
     to?: DateTime;
     participantName?: string;
+    signal?: AbortSignal;
+    mergeByok?: boolean;
   } = {}) => {
-    const abortController = new AbortController();
-    this.addAbortController(abortController);
-
     try {
-      const { data } = await this.#rawApiClient.instance.get(
-        "api/2.0/portal/payment/customer/usage",
-        {
-          signal: abortController.signal,
-          params: {
-            offset: 0,
-            limit: 25,
-            ServiceName: serviceName,
-            StartDate: from ? this.formatDate(from, "start") : undefined,
-            EndDate: to ? this.formatDate(to, "end") : undefined,
-            ParticipantName: participantName,
-          },
-        },
-      );
+      const collection = await this.fetchUsageCollection({
+        serviceName,
+        startDate: from ? this.formatDate(from, "start") : undefined,
+        endDate: to ? this.formatDate(to, "end") : undefined,
+        participantName,
+        signal,
+        mergeByok,
+      });
 
       runInAction(() => {
-        this.serviceUsage = (data?.response?.collection ??
-          []) as TServiceUsage[];
+        this.serviceUsage = collection;
       });
     } catch (error: unknown) {
       if (error instanceof Error && error.name === "CanceledError") return;
@@ -922,29 +1472,26 @@ class PaymentStore {
     serviceName?: string,
     from?: DateTime,
     to?: DateTime,
+    silent = false,
   ) => {
     const abortController = new AbortController();
     this.addAbortController(abortController);
 
-    this._transactionTimerId = setTimeout(() => {
-      runInAction(() => {
-        if (this._transactionTimerId !== null) {
-          this.isTransactionLoading = true;
-        }
-      });
-    }, 500);
+    if (!silent) {
+      this._transactionTimerId = setTimeout(() => {
+        runInAction(() => {
+          if (this._transactionTimerId !== null) {
+            this.isTransactionLoading = true;
+          }
+        });
+      }, 500);
+    }
 
     const { isCredit, isDebit } = getTransactionType(
       this.filterSelectedTypeKey,
     );
 
-    const serviceNames: string[] | undefined = isDocsConnectServiceName(
-      serviceName,
-    )
-      ? this.docsConnectServiceNames
-      : serviceName === undefined
-        ? undefined
-        : [serviceName];
+    const serviceNames = this.getTransactionServiceNames(serviceName);
 
     try {
       const res = await this.paymentApi.getCustomerOperations(
@@ -972,21 +1519,30 @@ class PaymentStore {
       });
     } catch (error: unknown) {
       if (error instanceof Error && error.name === "CanceledError") return;
+      // A silent refresh runs in the background after an action that has
+      // already reported its own result (a top-up's success toast); an error
+      // toast after it would make the action look failed.
+      if (silent) {
+        console.error(error);
+        return;
+      }
       toastr.error(error as Error);
-      runInAction(() => {
-        this.isTransactionLoading = true;
-      });
     } finally {
-      runInAction(() => {
-        if (this._transactionTimerId) {
-          clearTimeout(this._transactionTimerId);
-          this._transactionTimerId = null;
-        }
+      if (!silent) {
+        runInAction(() => {
+          if (this._transactionTimerId) {
+            clearTimeout(this._transactionTimerId);
+            this._transactionTimerId = null;
+          }
 
-        this.isTransactionLoading = false;
-      });
+          this.isTransactionLoading = false;
+        });
+      }
     }
   };
+
+  refreshTransactionHistory = (serviceName?: string) =>
+    this.fetchTransactionHistory(serviceName, undefined, undefined, true);
 
   fetchAutoPayments = async () => {
     const abortController = new AbortController();
@@ -1173,10 +1729,16 @@ class PaymentStore {
   };
 
   initWalletPayerAndBalance = async (isRefresh: boolean) => {
-    await Promise.all([
+    const requests: Promise<unknown>[] = [
       this.tariff.fetchCustomerInfo(isRefresh),
       this.fetchBalance(isRefresh),
-    ]);
+      this.fetchGoodwill(),
+    ];
+
+    if (!this.quotas.isLoaded)
+      requests.push(this.quotas.fetchPortalQuota(isRefresh));
+
+    await Promise.all(requests);
   };
 
   setServiceQuota = async (serviceName = BACKUP_SERVICE) => {
@@ -1290,7 +1852,11 @@ class PaymentStore {
       requests.push(this.getBasicPaymentLink(this.quotas.addedManagersCount));
     }
 
-    requests.push(this.tariff.fetchPortalTariff(), this.fetchBalance());
+    requests.push(
+      this.tariff.fetchPortalTariff(),
+      this.fetchBalance(),
+      this.fetchGoodwill(),
+    );
 
     try {
       await Promise.all(requests);
@@ -1331,6 +1897,7 @@ class PaymentStore {
       this.getSettingsPayment(),
       this.paymentQuotas.fetchPaymentQuotas(),
       this.fetchBalance(isRefresh),
+      this.fetchGoodwill(),
     );
 
     if (this.isAlreadyPaid && this.isStripePortalAvailable) {
@@ -1364,6 +1931,7 @@ class PaymentStore {
       return;
     }
 
+    this.applyPromoCodeReturn();
     this.setIsInitPaymentPage(true);
   };
 
@@ -1450,6 +2018,16 @@ class PaymentStore {
         }
 
         requests.push(this.fetchAutoPayments(), this.fetchTransactionHistory());
+
+        // An unpaid portal reaches the wallet only to top up; the accounting
+        // service is not asked for AI fee rates there.
+        if (!this.tariff.isNotPaidPeriod) {
+          requests.push(
+            this.fetchServiceFeePercent(AI_TOOLS),
+            this.fetchServiceFeePercent(AI_SEARCH),
+            this.fetchServiceFeePercent(AI_TOOLS_BYOK),
+          );
+        }
       } else {
         requests.push(this.fetchCardLinked(integrationUrl));
         runInAction(() => {
@@ -1465,7 +2043,10 @@ class PaymentStore {
       requests.push(
         this.tariff.fetchPortalTariff(),
         this.fetchUpcomingPayments(),
-        this.fetchWalletUsage(getUsageRange("thisMonth")),
+        this.fetchWalletUsage({
+          ...getUsageRange("thisMonth"),
+          mergeByok: true,
+        }),
       );
 
       if (onInit) requests.push(Promise.resolve(onInit()));
@@ -1480,7 +2061,7 @@ class PaymentStore {
       const priceParam = params.get("price");
 
       if (priceParam) {
-        const recommendedAmount = this.walletBalance - Number(priceParam);
+        const recommendedAmount = this.availableCredits - Number(priceParam);
         if (recommendedAmount < 0)
           this.setRecommendedAmount(
             Math.ceil(Math.abs(recommendedAmount)).toString(),
@@ -1488,6 +2069,8 @@ class PaymentStore {
       } else {
         this.setRecommendedAmount("");
       }
+
+      this.applyPromoCodeReturn();
 
       if (
         window.location.href.includes("complete=true") ||
@@ -1589,31 +2172,20 @@ class PaymentStore {
   ) => {
     this.setIsLoading(true);
 
+    let isUpdated = false;
+
     try {
       const dueTodayAmount = this.tariffDueTodayAmount ?? this.totalPrice;
-      const isBalanceInsufficient = this.walletBalance < dueTodayAmount;
 
       if (
         type === ProductQuantityType.Add &&
-        isBalanceInsufficient &&
         !this.tariff.isDelayedPaymentMethod
-      ) {
-        const recommendedAmount = Math.ceil(
-          dueTodayAmount - this.walletBalance,
-        );
-        if (recommendedAmount > 0) {
-          await this.paymentApi.topUpDeposit({
-            topUpDepositRequestDto: {
-              amount: recommendedAmount,
-              currency: this.walletCodeCurrency || "USD",
-            },
-          });
-        }
-      }
+      )
+        await this.topUpForShortfall(dueTodayAmount);
 
       const updateRes = await this.paymentApi.updateWalletPayment({
         walletQuantityRequestDto: {
-          quantity: { adminwallet: quantity },
+          quantity: { [this.tariffWalletProduct]: quantity },
           productQuantityType: type,
         },
       });
@@ -1623,7 +2195,10 @@ class PaymentStore {
         return false;
       }
 
+      isUpdated = true;
+
       if (type === ProductQuantityType.Add) {
+        this.resetAcceptedTopUp();
         window.dataLayer = window.dataLayer || [];
         window.dataLayer.push({
           event: AnalyticsEvents.Purchase,
@@ -1643,10 +2218,16 @@ class PaymentStore {
 
       return true;
     } catch (e) {
+      if (e instanceof Error && e.name === "CanceledError") return false;
       console.error(e);
-      toastr.error(t("ErrorNotification"));
+      toastr.error(
+        e instanceof TopUpError
+          ? localizeTopUpError(e, t)
+          : t("ErrorNotification"),
+      );
       return false;
     } finally {
+      if (!isUpdated) await this.fetchBalance(true).catch(() => undefined);
       this.setIsLoading(false);
     }
   };
@@ -1660,7 +2241,7 @@ class PaymentStore {
     const isTheSameCount =
       !isFreeTariff && this.managersCount === maxCountManagersByQuota;
     const dueTodayAmount = this.tariffDueTodayAmount ?? this.totalPrice;
-    const isBalanceInsufficient = this.walletBalance < dueTodayAmount;
+    const isBalanceInsufficient = this.availableCredits < dueTodayAmount;
 
     if (this.isTariffDueTodayCalculating) return t("UpgradeNow");
 
@@ -1670,7 +2251,7 @@ class PaymentStore {
           ? t("TopUpWallet")
           : t("TopUpAndUpgrade");
       return t("PayAndUpgrade", {
-        amount: this.formatPaymentCurrency(dueTodayAmount),
+        amount: this.formatDueTodayAmount(dueTodayAmount),
       });
     }
 

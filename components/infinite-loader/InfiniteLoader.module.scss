@@ -6,7 +6,7 @@
     .row {
       :global {
         .row-list-item,
-        .row-loade {
+        .row-loader {
           left: unset !important;
           right: 0 !important;
         }
@@ -62,32 +62,33 @@
 }
 
 .row {
-  --infinite-loader-table-width-value: var(
+  // --infinite-loader-measured-width is written by List.tsx on this element.
+  --infinite-loader-list-width-value: var(
     --infinite-loader-list-width,
-    var(--infinite-loader-table-width, 100%)
+    var(--infinite-loader-measured-width, 100%)
   );
 
   margin-inline-start: -20px;
-  width: calc(var(--infinite-loader-table-width-value) + 40px) !important;
+  width: calc(var(--infinite-loader-list-width-value) + 40px) !important;
 
   :global {
     .ReactVirtualized__Grid__innerScrollContainer {
       :local {
         max-width: calc(
-          var(--infinite-loader-table-width-value) + 40px
+          var(--infinite-loader-list-width-value) + 40px
         ) !important;
       }
     }
   }
 
   @include mixins.tablet-and-below {
-    width: calc(var(--infinite-loader-table-width-value) + 36px) !important;
+    width: calc(var(--infinite-loader-list-width-value) + 36px) !important;
 
     :global {
       .ReactVirtualized__Grid__innerScrollContainer {
         :local {
           max-width: calc(
-            var(--infinite-loader-table-width-value) + 36px
+            var(--infinite-loader-list-width-value) + 36px
           ) !important;
         }
       }
@@ -97,13 +98,13 @@
   @include mixins.mobile {
     margin-inline-start: -16px;
 
-    width: calc(var(--infinite-loader-table-width-value) + 32px) !important;
+    width: calc(var(--infinite-loader-list-width-value) + 32px) !important;
 
     :global {
       .ReactVirtualized__Grid__innerScrollContainer {
         :local {
           max-width: calc(
-            var(--infinite-loader-table-width-value) + 32px
+            var(--infinite-loader-list-width-value) + 32px
           ) !important;
         }
       }
@@ -129,20 +130,22 @@
   }
 }
 
+// The layout of the deprecated Table's body.
 .table {
-  --infinite-loader-table-width-value: var(
+  // --infinite-loader-measured-width is written by List.tsx on this element.
+  --infinite-loader-list-width-value: var(
     --infinite-loader-list-width,
-    var(--infinite-loader-table-width, 100%)
+    var(--infinite-loader-measured-width, 100%)
   );
 
   margin-inline-start: -20px;
-  width: calc(var(--infinite-loader-table-width-value) + 40px) !important;
+  width: calc(var(--infinite-loader-list-width-value) + 40px) !important;
 
   :global {
     .ReactVirtualized__Grid__innerScrollContainer {
       :local {
         max-width: calc(
-          var(--infinite-loader-table-width-value) + 40px
+          var(--infinite-loader-list-width-value) + 40px
         ) !important;
       }
     }

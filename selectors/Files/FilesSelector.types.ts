@@ -1,18 +1,12 @@
 import type {
   FileDto,
   FolderDto,
-  FolderType,
-  RoomType,
+  FolderType as SdkFolderType,
   FileType,
   FilesSettingsDto,
 } from "@onlyoffice/docspace-api-sdk";
 import type { TFileEntrySecurity } from "../../types";
-export type {
-  FilesSettingsDto,
-  FolderDto,
-  FolderType as SdkFolderType,
-  TFileEntrySecurity,
-};
+export type { FilesSettingsDto, FolderDto, SdkFolderType, TFileEntrySecurity };
 /** @deprecated SDK 3.7.0 names, kept for consumers; see `types/index.ts`. */
 export type {
   FileEntryDtoIntegerAllOfSecurity,
@@ -26,13 +20,42 @@ import type {
   TSelectorHeader,
   SpecialFolderScope,
 } from "../../components/selector";
-import type { WithFlag, Nullable } from "../../types";
+import type {
+  WithFlag,
+  Nullable,
+  TFolderTypeValue as FolderType,
+  TRoomTypeValue as RoomType,
+} from "../../types";
 import type {
   ApplyFilterOption,
   SearchArea,
 } from "@onlyoffice/docspace-api-sdk";
 import type { DeviceType } from "../../enums";
 import type { TGetIcon } from "../utils/types";
+import type { TRoomTypeValue } from "../../types";
+
+/** A file of the list, as `resolveItemTitle` and `onFilesLoaded` see it. */
+export type TFilesSelectorFile = {
+  id: number | string;
+  /** The title the server sent, extension included. */
+  title: string;
+  /** Extension including the dot. */
+  fileExst?: string;
+  /** Whether the file is end-to-end encrypted. */
+  encrypted?: boolean;
+  /** The file's download URL. */
+  viewUrl?: string;
+};
+
+/** Where the files handed to `onFilesLoaded` sit. */
+export type TFilesSelectorLoadedFiles = {
+  /** The folder whose contents loaded. */
+  folderId: number | string;
+  /** The room on the folder's path, if the folder lies in one. */
+  roomId?: number | string;
+  /** Whether that room is a private (end-to-end encrypted) room. */
+  isInsidePrivateRoom: boolean;
+};
 
 export type TCreateDefineRoom = {
   label: string;
@@ -55,8 +78,10 @@ export interface UseRootHelperProps {
   treeFolders?: FolderDto[];
   withRecentTreeFolder?: boolean;
   withFavoritesTreeFolder?: boolean;
-  withAIAgentsTreeFolder?: boolean;
+  withAIRoomsTreeFolder?: boolean;
+  withRoomsTreeFolder?: boolean;
   withFormsTreeFolder?: boolean;
+  withPrivateTreeFolder?: boolean;
   isUserOnly?: boolean;
   setRecentFolder?: (folder?: FolderDto) => void;
   setFavoritesFolder?: (folder?: FolderDto) => void;
@@ -94,7 +119,7 @@ export type UseRoomsHelperProps = TUseInputItemHelper & {
   setTotal: (value: number) => void;
   setIsRoot?: (value: boolean) => void;
   setSelectedItemType?: React.Dispatch<
-    React.SetStateAction<"rooms" | "files" | "agents" | undefined>
+    React.SetStateAction<"rooms" | "files" | undefined>
   >;
   setSelectedItemSecurity?: React.Dispatch<
     React.SetStateAction<
@@ -144,7 +169,7 @@ export type UseFilesHelpersProps = {
   withCreate: boolean;
   shareKey?: string;
   setSelectedItemId: (value: number | string) => void;
-  setSelectedItemType: (value?: "rooms" | "files" | "agents") => void;
+  setSelectedItemType: (value?: "rooms" | "files") => void;
 
   withInit?: boolean;
 
@@ -163,6 +188,12 @@ export type UseFilesHelpersProps = {
   withFavoritesTreeFolder?: boolean;
   activeSpecialScope?: SpecialFolderScope | null;
   formsSection?: boolean;
+  /** The host lists the "Private" section, so a private room's path starts at it. */
+  withPrivateTreeFolder?: boolean;
+  onFilesLoaded?: (
+    files: TFilesSelectorFile[],
+    context: TFilesSelectorLoadedFiles,
+  ) => void;
 };
 
 export type TUseInputItemHelper = {
@@ -188,7 +219,7 @@ export type TFilesSelectorInit = WithFlag<
     initHasNextPage: boolean;
     initItems: FolderDto[] | (FolderDto | FileDto)[];
     initBreadCrumbs: TBreadCrumb[];
-    initSelectedItemType: "rooms" | "files" | "agents";
+    initSelectedItemType: "rooms" | "files";
     initSelectedItemId: string | number;
     initSearchValue?: Nullable<string>;
   }
@@ -219,8 +250,28 @@ export type FilesSelectorProps = TInfoBar &
     treeFolders?: FolderDto[];
     withRecentTreeFolder?: boolean;
     withFavoritesTreeFolder?: boolean;
-    withAIAgentsTreeFolder?: boolean;
+    /**
+     * Lists the "AI rooms" section (Instructions and Knowledge rooms, never AI
+     * projects) at the root, when the portal serves it. On by default; with
+     * `roomsSectionTypes` it keeps only the AI types named there and moves
+     * them out of the Rooms section.
+     */
+    withAIRoomsTreeFolder?: boolean;
+    withRoomsTreeFolder?: boolean;
     withFormsTreeFolder?: boolean;
+    /**
+     * Lists the "Private" section at the root, off the Rooms root: private
+     * rooms are never part of the Rooms listing. Off by default; a host turns
+     * it on where a private room may be picked. The section offers no room
+     * creation and no Recent / Favorites rows.
+     */
+    withPrivateTreeFolder?: boolean;
+    /**
+     * The room types the Rooms section lists when no `roomType` is given.
+     * Defaults to the ordinary rooms; pass Instructions or Knowledge rooms
+     * too when the selection can land there.
+     */
+    roomsSectionTypes?: TRoomTypeValue[];
 
     onSetBaseFolderPath?: (
       value: number | string | undefined | TBreadCrumb[],
@@ -254,7 +305,7 @@ export type FilesSelectorProps = TInfoBar &
       isLoading: boolean,
       isSelectedParentFolder: boolean,
       selectedItemId: string | number | undefined,
-      selectedItemType: "rooms" | "files" | "agents" | undefined,
+      selectedItemType: "rooms" | "files" | undefined,
       isRoot: boolean,
       selectedItemSecurity:
         | TFileEntrySecurity
@@ -296,10 +347,46 @@ export type FilesSelectorProps = TInfoBar &
 
     isMultiSelect?: boolean;
     onSelectItem?: (item: TSelectorItem) => void;
+    /**
+     * With `isMultiSelect`, gives every folder below the root a checkbox:
+     * the box ticks the folder, a click on the row still opens it. Ticked
+     * folders stay ticked across navigation and are reported through
+     * `onFolderToggle`; `onSubmit` keeps reporting the folder that is open.
+     */
+    withFolderSelection?: boolean;
+    /**
+     * A folder's checkbox was ticked or cleared (`item.isSelected` is its
+     * state before the click). `breadCrumbs` is the path of the folder that
+     * is open, i.e. where the ticked folder sits.
+     */
+    onFolderToggle?: (item: TSelectorItem, breadCrumbs: TBreadCrumb[]) => void;
     isPortalView?: boolean;
     maxSelectedItems?: number;
     renderInPortal?: boolean;
     disableBySecurity?: string;
     folderFormValidation?: RegExp;
     withSubFolders?: boolean;
+
+    /**
+     * The title to show for a file instead of the one the server sent, such
+     * as the decrypted name of an end-to-end encrypted file. Return undefined
+     * to keep the server's title. Called for every file row on each render,
+     * so keep it pure and cheap. The shown title is also what `onSubmit`
+     * receives as the selected file's title; search and sorting still work on
+     * the server's titles.
+     */
+    resolveItemTitle?: (file: TFilesSelectorFile) => string | undefined;
+    /**
+     * Change it when the titles `resolveItemTitle` returns have changed, so
+     * the rows already on screen are redrawn without a new request.
+     */
+    itemTitlesVersion?: number;
+    /**
+     * Called with the files of each page of a folder once that page has
+     * loaded, and where they sit, so the host can prepare their titles.
+     */
+    onFilesLoaded?: (
+      files: TFilesSelectorFile[],
+      context: TFilesSelectorLoadedFiles,
+    ) => void;
   };

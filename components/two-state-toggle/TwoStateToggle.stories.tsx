@@ -1,5 +1,6 @@
 import type { CSSProperties, ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, waitFor } from "storybook/test";
 
 import { TwoStateToggle } from ".";
 
@@ -14,30 +15,28 @@ const meta = {
     title: {
       control: "text",
       description:
-        "Text label shown at the inline start of the toggle; an empty string hides it",
+        'Text to the left of the pill. An empty string removes it. The default names the product through `getBrandName("ProductName")`, so a portal that rebrands the product renames it here too.',
       table: { defaultValue: { summary: "ONLYOFFICE Apps design" } },
     },
     labelOld: {
       control: "text",
-      description:
-        "Label on the inline-start half of the pill, the position of the classic view",
+      description: "Label on the left half of the pill, the classic view.",
       table: { defaultValue: { summary: "OLD" } },
     },
     labelNew: {
       control: "text",
-      description:
-        "Label on the inline-end half of the pill, the position of the new dashboard",
+      description: "Label on the right half, the new dashboard.",
       table: { defaultValue: { summary: "NEW" } },
     },
     confirmTitle: {
       control: "text",
-      description:
-        "Heading of the confirmation dialog shown when switching from NEW to OLD",
+      description: "Heading of the dialog shown when leaving the new view.",
       table: { defaultValue: { summary: "Switch to Old Design" } },
     },
     confirmBody: {
       control: "text",
-      description: "First paragraph of the confirmation dialog",
+      description:
+        'First paragraph of that dialog. The default names the product through `getBrandName("ProductName")`.',
       table: {
         defaultValue: {
           summary:
@@ -48,7 +47,7 @@ const meta = {
     confirmHint: {
       control: "text",
       description:
-        "Second, smaller paragraph under the first one in the confirmation dialog; an empty string hides it",
+        "Second paragraph of that dialog. An empty string removes it.",
       table: {
         defaultValue: {
           summary:
@@ -58,33 +57,33 @@ const meta = {
     },
     confirmOk: {
       control: "text",
-      description:
-        "Label of the confirmation dialog's primary button, which switches to OLD",
+      description: "Label of that dialog's primary button.",
       table: { defaultValue: { summary: "Switch" } },
     },
     confirmCancel: {
       control: "text",
-      description:
-        "Label of the confirmation dialog's second button, which closes it and keeps NEW",
+      description: "Label of its cancel button.",
       table: { defaultValue: { summary: "Cancel" } },
     },
     ariaLabel: {
       control: "text",
       description:
-        "Accessible name a screen reader announces for the switch; the English default is not translated",
+        'Accessible name of the switch button. The English default, which names the product through `getBrandName("ProductName")`, is not translated for you.',
       table: { defaultValue: { summary: "Switch ONLYOFFICE Apps design" } },
     },
     onNavigate: {
       action: "onNavigate",
       description:
-        'Called with `"/dashboard"` when switching to NEW and with `"/"` after confirming the switch to OLD; replaces `window.location.href`. Pass React Router `navigate` here.',
+        "Called with the URL to go to — `/dashboard` or `/`, both hard-coded. Pass your router's navigate here; without it the component assigns `window.location.href` and the page reloads.",
     },
     className: {
       control: "text",
-      description:
-        "Additional CSS class applied to the wrapper around the title and the pill",
+      description: "Applied to the wrapper around the title and the pill.",
     },
   },
+  // Without onNavigate a switch sets window.location.href and takes the
+  // story's frame away to /dashboard or /.
+  args: { onNavigate: fn() },
   decorators: [
     (Story) => {
       localStorage.setItem("useDocSpace", "new");
@@ -99,15 +98,42 @@ export default meta;
 
 export const Default: Story = {
   args: {
-    title: "ONLYOFFICE Apps design",
     labelOld: "OLD",
     labelNew: "NEW",
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const toggle = canvas.getByRole("switch");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    // The default strings name the product through the brand lookup
+    // (Storybook registers the brands fixture), never the old "DocSpace".
+    await expect(toggle).toHaveAccessibleName("Switch ONLYOFFICE Apps design");
+    await expect(canvas.getByText("ONLYOFFICE Apps design")).toBeVisible();
+    await expect(canvas.queryByText(/DocSpace/)).toBeNull();
+
+    // Leaving NEW asks first; Cancel keeps NEW and goes nowhere.
+    await userEvent.click(toggle);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Cancel" }),
+    );
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await expect(args.onNavigate).not.toHaveBeenCalled();
+
+    await userEvent.click(toggle);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Switch" }),
+    );
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute("aria-checked", "false"),
+    );
+    await expect(args.onNavigate).toHaveBeenCalledWith("/");
+    await expect(localStorage.getItem("useDocSpace")).toBe("old");
   },
   parameters: {
     docs: {
       description: {
         story:
-          "The toggle in the NEW position, as a first visit finds it. Click it to open the confirmation dialog that guards the way back to the classic view; change any other prop live in the Controls panel below.",
+          "The toggle in the NEW position, as a first visit finds it. A click opens the confirmation dialog that guards the way back to the classic view.",
       },
       source: {
         code: `<TwoStateToggle onNavigate={(url) => navigate(url)} />`,
@@ -117,14 +143,23 @@ export const Default: Story = {
 };
 
 export const ShowingOldState: Story = {
+  name: "Classic view",
   decorators: [
     (Story) => {
       localStorage.setItem("useDocSpace", "old");
       return <Story />;
     },
   ],
-  args: {
-    title: "ONLYOFFICE Apps design",
+  play: async ({ args, canvas, userEvent }) => {
+    const toggle = canvas.getByRole("switch");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+
+    // Back to NEW needs no confirmation.
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    // ModalDialog keeps its markup while closed, so check it is not shown.
+    await expect(screen.queryByText("Switch to Old Design")).not.toBeVisible();
+    await expect(args.onNavigate).toHaveBeenCalledWith("/dashboard");
   },
   parameters: {
     docs: {
@@ -141,8 +176,17 @@ export const ShowingOldState: Story = {
 };
 
 export const WithoutTitle: Story = {
+  name: "Without the title",
   args: {
     title: "",
+  },
+  play: async ({ canvas }) => {
+    // Only the pill: its two labels are the whole text.
+    const toggle = canvas.getByRole("switch");
+    await expect(toggle).toBeVisible();
+    await expect(
+      (toggle.parentElement as HTMLElement).textContent?.replace(/\s/g, ""),
+    ).toBe("OLDNEW");
   },
   parameters: {
     docs: {
@@ -157,6 +201,7 @@ export const WithoutTitle: Story = {
 };
 
 export const CustomLabels: Story = {
+  name: "Custom texts",
   args: {
     title: "Interface",
     labelOld: "v1",
@@ -167,11 +212,33 @@ export const CustomLabels: Story = {
     confirmOk: "Yes, switch",
     confirmCancel: "Stay on v2",
   },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Interface")).toBeVisible();
+    await expect(canvas.getByText("v1")).toBeVisible();
+    await expect(canvas.getByText("v2")).toBeVisible();
+
+    // The confirmation speaks with the story's own words.
+    await userEvent.click(canvas.getByRole("switch"));
+    await waitFor(() =>
+      expect(screen.getByText("Switch to v1?")).toBeVisible(),
+    );
+    await expect(
+      screen.getByText("You will be taken back to the classic interface."),
+    ).toBeVisible();
+    await expect(
+      screen.getByText("Return to v2 anytime via /dashboard."),
+    ).toBeVisible();
+    await expect(
+      screen.getByRole("button", { name: "Yes, switch" }),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Stay on v2" }));
+    await expect(args.onNavigate).not.toHaveBeenCalled();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "All text strings are customizable — useful when the toggle is reused in other contexts. Click the toggle to see the dialog texts.",
+          "A toggle with every text of its own, the dialog's included, for reuse in another context.",
       },
       source: {
         code: `<TwoStateToggle
@@ -191,6 +258,7 @@ export const CustomLabels: Story = {
 };
 
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: (args) => (
     <div dir="rtl">
       <TwoStateToggle {...args} />
@@ -200,6 +268,12 @@ export const RightToLeft: Story = {
   args: {
     title: "Design",
   },
+  play: async ({ canvas }) => {
+    // The title moves to the right of the pill.
+    await expect(
+      canvas.getByText("Design").getBoundingClientRect().left,
+    ).toBeGreaterThan(canvas.getByRole("switch").getBoundingClientRect().left);
+  },
   parameters: {
     noPadding: true,
     docs: {
@@ -207,7 +281,7 @@ export const RightToLeft: Story = {
       story: { inline: false, height: "62px" },
       description: {
         story:
-          "The toggle in a right-to-left layout: the title moves to the right of the pill, OLD takes the right half and NEW the left, and the thumb sits on the left over NEW. The wrapper carries `dir=\"rtl\"` for the layout; the thumb's leftward slide comes from the theme's `interfaceDirection` (the Direction toolbar).",
+          "The toggle in a right-to-left layout, with the title to the right of the pill and the thumb on the left over NEW. The wrapper's `dir=\"rtl\"` lays it out; the theme's `interfaceDirection` slides the thumb.",
       },
       source: {
         code: `<div dir="rtl">
@@ -219,6 +293,23 @@ export const RightToLeft: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS customization",
+  play: async ({ canvas, userEvent }) => {
+    const toggle = canvas.getByRole("switch");
+    await expect(toggle).toHaveStyle({
+      borderRadius: "18px",
+      backgroundColor: "rgb(46, 125, 50)",
+    });
+    await expect(canvas.getByText("ONLYOFFICE Apps design")).toHaveStyle({
+      color: "rgb(46, 125, 50)",
+    });
+    // The focus ring mixes the custom accent (46, 125, 50 in 0-1 sRGB).
+    await userEvent.tab();
+    await expect(toggle).toHaveFocus();
+    await expect(getComputedStyle(toggle).boxShadow).toContain(
+      "0.180392 0.490196 0.196078",
+    );
+  },
   render: (args) => (
     <div
       style={
@@ -235,7 +326,7 @@ export const CssCustomization: Story = {
   parameters: {
     docs: {
       description: {
-        story: `All three overridable variables set on one wrapper -- the variables are listed under CSS variables on this page. Press Tab to focus the switch and see the ring take the custom accent.`,
+        story: `All three overridable variables, set on one wrapper. The keyboard focus ring takes the custom accent too.`,
       },
       source: {
         code: `<div style={{

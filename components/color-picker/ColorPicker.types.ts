@@ -1,4 +1,4 @@
-export type ColorPickerProps = {
+export type ColorPickerProps = React.AriaAttributes & {
   /** Applied to the outermost element. */
   className?: string;
 
@@ -6,16 +6,15 @@ export type ColorPickerProps = {
   id?: string;
 
   /**
-   * Called by the cancel button, and by the closing cross in `isPickerOnly`
-   * mode. Nothing here unmounts the picker; that is the caller's job.
+   * Called by the cancel button, the closing cross and Escape; unmounting the
+   * picker is yours. Without it, Escape is left to the page.
    */
   onClose?: () => void;
 
   /**
-   * Swaps which parts are drawn. `true` adds a header with a title and a
-   * closing cross and drops the hex field and both buttons — the shape used
-   * inside a drop-down. `false` keeps the hex field and the apply/cancel pair
-   * and draws no header.
+   * `true` draws a header with a title and a closing cross, and no hex field or
+   * buttons: the drop-down shape. `false` draws the hex field and the
+   * apply/cancel pair, and no header.
    * @default false
    */
   isPickerOnly: boolean;
@@ -30,14 +29,14 @@ export type ColorPickerProps = {
   appliedColor: string;
 
   /**
-   * Text of the apply button. It is not translated for you.
-   * @default "Apply"
+   * Text of the apply button. Left out, the kit's own translation of "Apply"
+   * (`Common:ApplyButton`) is used.
    */
   applyButtonLabel?: string;
 
   /**
-   * Text of the cancel button. It is not translated for you.
-   * @default "Cancel"
+   * Text of the cancel button. Left out, the kit's own translation of "Cancel"
+   * (`Common:CancelButton`) is used.
    */
   cancelButtonLabel?: string;
 
@@ -45,11 +44,17 @@ export type ColorPickerProps = {
   handleChange?: (color: string) => void;
 
   /**
-   * Caption before the hex field. It is not translated for you.
-   * @default "Hex code"
+   * Caption before the hex field, and the field's accessible name. It is not
+   * translated for you.
    */
   hexCodeLabel?: string;
 
-  /** Ignored. Nothing reads this prop. */
-  forwardedRef?: React.RefObject<HTMLDivElement | null>;
+  /** Accessible name of the picker's group. It is not translated for you. */
+  ariaLabel?: string;
+
+  /**
+   * Accessible name of the closing cross drawn in `isPickerOnly` mode. It is
+   * not translated for you.
+   */
+  closeButtonLabel?: string;
 };

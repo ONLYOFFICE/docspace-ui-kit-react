@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import classNames from "classnames";
 import throttle from "lodash/throttle";
 
+import { groupRoleWhenNamed, pickAriaProps } from "../../../utils/aria-props";
 import { TableHeaderProps, TTableColumn } from "../Table.types";
 import styles from "./TableHeader.module.scss";
 import { TableHeaderCell } from "../sub-components/table-header-cell";
@@ -23,6 +24,7 @@ type TPrevHeaderData = Nullable<
   Pick<TableHeaderProps, "columnStorageName" | "sortBy" | "sorted" | "columns">
 >;
 
+/** @deprecated Use DataTable instead. */
 export const TableHeader = (props: TableHeaderProps) => {
   const {
     columns,
@@ -42,6 +44,7 @@ export const TableHeader = (props: TableHeaderProps) => {
     resetColumnsSize,
     setHideColumns: setHideColumnsProp,
     withoutWideColumn = false,
+    style,
   } = props;
 
   const isMountedRef = useRef(false);
@@ -322,17 +325,44 @@ export const TableHeader = (props: TableHeaderProps) => {
       otherColumns = DEFAULT_MIN_COLUMN_SIZE;
     }
 
+    // A table may have no wide column at all (e.g. billing transaction
+    // history): collapsing to "the wide column alone" would then zero every
+    // column and hide the header titles.
+    const wideColumn = withoutWideColumn
+      ? undefined
+      : columns.find((col) => col.default);
+    const wideColumnMinWidth = wideColumn?.minWidth ?? MIN_SIZE_NAME_COLUMN;
+    const onlyWideColumn =
+      !!wideColumn &&
+      containerWidth - wideColumnMinWidth <
+        DEFAULT_MIN_COLUMN_SIZE * enableColumns.length;
+
+    if (onlyWideColumn) {
+      wideColumnSize = containerWidth;
+    } else if (wideColumn && wideColumnSize < wideColumnMinWidth) {
+      wideColumnSize = wideColumnMinWidth;
+      otherColumns =
+        (containerWidth - wideColumnMinWidth) / enableColumns.length;
+    }
+
+    if (hideColumns !== onlyWideColumn) {
+      setHideColumns(onlyWideColumn);
+      setHideColumnsProp?.(onlyWideColumn);
+    }
+
     columns.forEach((col) => {
       if (col.default) {
         str += `${wideColumnSize}px `;
       } else if (col.isShort) {
         str += `${col.minWidth}px `;
       } else {
-        str += col.enable
-          ? col.defaultSize
+        str += !col.enable
+          ? "0px "
+          : col.defaultSize
             ? `${col.defaultSize}px `
-            : `${otherColumns}px `
-          : "0px ";
+            : onlyWideColumn
+              ? "0px "
+              : `${otherColumns}px `;
       }
     });
 
@@ -603,7 +633,13 @@ export const TableHeader = (props: TableHeaderProps) => {
         }
       });
 
-      if (containerMinWidth < 0) {
+      // Same rule as resetColumns: with no wide column there is nothing to
+      // collapse to. Disagreeing with it here makes the two flip hideColumns
+      // back and forth from the dependency-less effect below, forever.
+      const hasWideColumn =
+        !withoutWideColumn && columns.some((col) => col.default);
+
+      if (containerMinWidth < 0 && hasWideColumn) {
         hideColumnsConst = true;
       }
 
@@ -621,7 +657,9 @@ export const TableHeader = (props: TableHeaderProps) => {
 
           if (shortColumnSize && index === 0) {
             gridTemplateColumns.push(`${shortColumnSize}px`);
-          } else if (column?.dataset?.minWidth && column?.dataset?.default) {
+          } else if (column?.dataset?.default === "true") {
+            // The wide column, with or without a minWidth; data-default is
+            // the string "false" on the others.
             gridTemplateColumns.push(
               `${containerWidth - defaultSize - shortColumnSize - SETTINGS_SIZE}px`,
             );
@@ -1265,11 +1303,14 @@ export const TableHeader = (props: TableHeaderProps) => {
   return (
     <>
       <div
+        {...pickAriaProps(props)}
+        role={groupRoleWhenNamed(props)}
         id="table-container_caption-header"
         className={classNames(styles.tableHeader, "table-container_header", {
           "lengthen-header": isLengthenHeader,
         })}
         ref={headerRef}
+        style={style}
         data-testid="table-header"
       >
         <div className={styles.tableHeaderRow}>
@@ -1304,13 +1345,20 @@ export const TableHeader = (props: TableHeaderProps) => {
               <TableSettings
                 columns={columns}
                 disableSettings={hideColumns || Boolean(isIndexEditingModeProp)}
+                label={settingsTitle}
               />
             </TooltipContainer>
           ) : null}
         </div>
       </div>
 
-      <div className={styles.emptyTableContainer} />
+      {/* Section's stickyTableHeader hides it by this class. */}
+      <div
+        className={classNames(
+          styles.emptyTableContainer,
+          "table-container_header-spacer",
+        )}
+      />
     </>
   );
 };

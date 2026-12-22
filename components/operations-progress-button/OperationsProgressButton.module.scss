@@ -187,7 +187,9 @@
     bottom 0.3s ease-in-out;
 
   &.infoPanelVisible {
-    inset-inline-end: 424px;
+    inset-inline-end: calc(
+      var(--operations-progress-info-panel-width, 400px) + 24px
+    );
   }
 
   @keyframes hideButton {
@@ -366,8 +368,8 @@
 }
 
 .progressHeader {
-  color: var(--text-primary);
-  margin-inline-end: var(--ops-progress-header-margin, 8px);
+  // No margin of its own: .labelWrapper's gap already spaces the arrow, and no
+  // colour: the label's own text colour applies.
 
   &.withClick {
     cursor: pointer;
@@ -452,9 +454,6 @@
   flex-wrap: wrap;
 
   padding: var(--ops-progress-bar-padding, 8px 16px);
-  background: var(--background-primary);
-  border-top: 1px solid var(--progress-bar-border);
-  border-bottom: 1px solid var(--progress-bar-border);
 
   transition:
     opacity 0.3s ease-out,

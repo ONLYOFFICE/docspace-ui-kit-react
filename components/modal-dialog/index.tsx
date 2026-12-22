@@ -39,6 +39,10 @@ Footer.displayName = MODAL_DIALOG_FOOTER_NAME;
 const Container = ({ children }: { children: React.ReactNode }) => null;
 Container.displayName = MODAL_DIALOG_CONTAINER_NAME;
 
+const openDialogs: string[] = [];
+
+let handledKeyEvent: KeyboardEvent | null = null;
+
 const ModalDialog = ({
   ref,
   id,
@@ -90,6 +94,18 @@ const ModalDialog = ({
   );
   const [modalSwipeOffset, setModalSwipeOffset] = useState(0);
 
+  const dialogId = React.useId();
+
+  useEffect(() => {
+    if (!visible || embedded) return;
+
+    openDialogs.push(dialogId);
+    return () => {
+      const index = openDialogs.lastIndexOf(dialogId);
+      if (index !== -1) openDialogs.splice(index, 1);
+    };
+  }, [visible, embedded, dialogId]);
+
   const returnWindowPositionAfterKeyboard = () => {
     if (isSafari && isTablet && window.scrollY !== 0) window.scrollTo(0, 0);
   };
@@ -103,12 +119,22 @@ const ModalDialog = ({
 
     onResize();
 
+    // The swipe closes through the same guard as the cross and Escape, and a
+    // dialog that cannot close is not dragged either.
     const onSwipe = (e: TouchEvent) =>
-      setModalSwipeOffset(handleTouchMove(e, onClose));
+      setModalSwipeOffset(
+        embedded || !isCloseable ? 0 : handleTouchMove(e, onCloseEvent),
+      );
 
     const onSwipeEnd = () => setModalSwipeOffset(0);
 
     const onKeyPress = (e: KeyboardEvent) => {
+      const isTopDialog = embedded
+        ? openDialogs.length === 0
+        : openDialogs[openDialogs.length - 1] === dialogId;
+      if (handledKeyEvent === e || !isTopDialog) return;
+      handledKeyEvent = e;
+
       if ((e.key === "Esc" || e.key === "Escape") && visible) onCloseEvent();
 
       if (
@@ -137,10 +163,12 @@ const ModalDialog = ({
   }, [
     displayType,
     displayTypeDetailed,
-    onClose,
+    isCloseable,
     onCloseEvent,
     visible,
     onBackClick,
+    dialogId,
+    embedded,
   ]);
 
   useEffect(() => {

@@ -29,6 +29,22 @@ describe("DatePicker tests", () => {
     vi.clearAllMocks();
   });
 
+  it("puts a passed aria-* on the select-date button", () => {
+    render(
+      <DatePicker
+        {...defaultProps}
+        aria-label="Due date"
+        aria-describedby="due-hint"
+        aria-expanded
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Due date" });
+    expect(button).toHaveAttribute("aria-describedby", "due-hint");
+    // Whether the calendar is open is the component's to say.
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("renders without selected date", () => {
     render(<DatePicker {...defaultProps} />);
 
@@ -56,6 +72,23 @@ describe("DatePicker tests", () => {
     const selectedItem = screen.getByTestId("selected-item");
     expect(selectedItem).toBeInTheDocument();
     expect(selectedItem).toHaveTextContent("15 Jan 2024");
+  });
+
+  it("writes the chip's month in the locale", () => {
+    const initialDate = createDateTime(2024, 3, 15);
+    render(
+      <DatePicker
+        {...defaultProps}
+        locale="de"
+        initialDate={initialDate}
+        outerDate={initialDate}
+        showCalendarIcon={false}
+      />,
+    );
+
+    expect(screen.getByTestId("selected-item")).toHaveTextContent(
+      "15 März 2024",
+    );
   });
 
   it("shows calendar icon when enabled", () => {
@@ -97,6 +130,34 @@ describe("DatePicker tests", () => {
       expect(screen.queryByTestId("calendar")).not.toBeInTheDocument();
       expect(dateSelector).toHaveAttribute("aria-expanded", "false");
     });
+  });
+
+  it("opens and closes the calendar with Enter and Space", async () => {
+    render(<DatePicker {...defaultProps} />);
+
+    const dateSelector = screen.getByTestId("date-selector");
+    dateSelector.focus();
+
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByTestId("calendar")).toBeInTheDocument();
+    expect(dateSelector).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.keyboard(" ");
+    expect(screen.queryByTestId("calendar")).not.toBeInTheDocument();
+    expect(dateSelector).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("hides the inner AddButton so only one button is announced", () => {
+    render(<DatePicker {...defaultProps} />);
+
+    expect(
+      screen
+        .getByTestId("mock-selector-add-button")
+        .closest('[aria-hidden="true"]'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Select date" })).toHaveLength(
+      1,
+    );
   });
 
   it("handles date deletion", async () => {

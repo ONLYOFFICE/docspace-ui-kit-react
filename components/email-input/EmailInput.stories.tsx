@@ -3,6 +3,7 @@ import type { CSSProperties, ComponentProps } from "react";
 import { useState } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn } from "storybook/test";
 
 import { EmailSettings } from "../../utils/email";
 import { InputSize } from "../text-input";
@@ -69,17 +70,17 @@ const meta = {
     emailSettings: {
       control: false,
       description:
-        "Options for the built-in parser: which forms of address to accept, such as a display name, punycode or an IP-address domain",
+        "Options for the built-in parser: which forms of address to accept.",
     },
     customValidate: {
       control: false,
       description:
-        "Function that replaces the built-in parser and `emailSettings` outright; it returns `{ value, isValid, errors }` and `isValid` decides the error border",
+        "Replaces the built-in parser outright. Return the same shape; the component uses `isValid` to decide whether to colour the field.",
     },
     onValidateInput: {
       action: "onValidateInput",
       description:
-        "Called after every keystroke with the result of the check, whichever parser ran",
+        "Called after every keystroke with the result of the check, whichever parser ran.",
     },
     onChange: {
       action: "onChange",
@@ -92,7 +93,7 @@ const meta = {
     handleAnimationStart: {
       action: "handleAnimationStart",
       description:
-        "Called on the field's native animationstart, which is how a page notices the browser autofilling it, since autofill fires no change event",
+        "Native `animationstart` on the field. It exists to catch the browser's autofill animation, which fires no change event.",
     },
     autoComplete: {
       control: "text",
@@ -120,7 +121,7 @@ const meta = {
     },
     dataTestId: {
       control: "text",
-      description: "`data-testid` of the field",
+      description: "`data-testid` of the field.",
       table: {
         defaultValue: { summary: "email-input" },
       },
@@ -199,7 +200,19 @@ const EmailInputWithValidation = (props: {
   );
 };
 
+// The field carries data-error="true" while it shows the red border.
+const hasRedBorder = (field: HTMLElement) =>
+  field.getAttribute("data-error") === "true";
+
 export const Default: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    const field = canvas.getByPlaceholderText("Enter email address");
+    await userEvent.type(field, "user@");
+    await expect(hasRedBorder(field)).toBe(true);
+    await userEvent.type(field, "example.com");
+    await expect(hasRedBorder(field)).toBe(false);
+    await expect(args.onChange).toHaveBeenCalled();
+  },
   render: (args) => {
     const [value, setValue] = useState(args.value || "");
 
@@ -224,12 +237,13 @@ export const Default: Story = {
     isReadOnly: false,
     scale: false,
     value: "",
+    onChange: fn(),
   },
   parameters: {
     docs: {
       description: {
         story:
-          "An empty field that checks the address as you type: an incomplete one turns the border red, a complete one clears it (`hasError` left out). Change any other prop live in the Controls panel below.",
+          "An empty field that checks the address while it is typed. An incomplete address turns the border red, and a complete one clears it.",
       },
       source: {
         code: `<EmailInput
@@ -245,7 +259,14 @@ export const Default: Story = {
 
 const SizesTemplate = () => {
   return (
-    <Wrapper>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-start",
+        gap: "16px",
+      }}
+    >
       <EmailInputWithValidation size={InputSize.base} placeholder="Base size" />
       <EmailInputWithValidation
         size={InputSize.middle}
@@ -255,17 +276,30 @@ const SizesTemplate = () => {
         size={InputSize.large}
         placeholder="Large size"
       />
-    </Wrapper>
+    </div>
   );
 };
 
 export const Sizes: Story = {
   render: () => <SizesTemplate />,
+  play: async ({ canvas }) => {
+    const [base, middle, large] = [
+      "Base size",
+      "Middle size",
+      "Large size",
+    ].map((placeholder) => canvas.getByPlaceholderText(placeholder));
+    await expect(
+      [base, middle, large].map((input) =>
+        Math.round(input.getBoundingClientRect().width),
+      ),
+    ).toEqual([173, 300, 550]);
+    await expect(large).toHaveStyle({ fontSize: "16px" });
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Pick the height that matches the rest of the form: base and middle share 13px text, large grows to 16px (`size`). Type into any of them to see the result of the check under the field.",
+          "The three sizes (`size`): base and middle share 13px text, large grows to 16px. The result of the check shows under each field.",
       },
       source: {
         code: `<EmailInput size={InputSize.base} placeholder="Base size" />
@@ -298,11 +332,27 @@ const StatesTemplate = () => {
 
 export const States: Story = {
   render: () => <StatesTemplate />,
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByDisplayValue("disabled@example.com"),
+    ).toBeDisabled();
+
+    const readOnly = canvas.getByDisplayValue("readonly@example.com");
+    await userEvent.type(readOnly, "x");
+    await expect(readOnly).toHaveValue("readonly@example.com");
+
+    await expect(hasRedBorder(canvas.getByDisplayValue("invalid-email"))).toBe(
+      true,
+    );
+    await expect(
+      hasRedBorder(canvas.getByDisplayValue("user@example.com")),
+    ).toBe(false);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "The field in each state a form puts it in: **user@example.com** is valid and plain; **disabled@example.com** is greyed out and cannot be focused (`isDisabled`); **readonly@example.com** can be focused and selected but not edited (`isReadOnly`); **invalid-email** has its red border forced on (`hasError`), which the check would also have done on its own.",
+          "The field in each state a form puts it in:\n\n- **user@example.com** — valid and plain\n- **disabled@example.com** — greyed out, cannot be focused (`isDisabled`)\n- **readonly@example.com** — focusable and selectable, not editable (`isReadOnly`)\n- **invalid-email** — the red border forced on (`hasError`)",
       },
       source: {
         code: `<EmailInput value="user@example.com" />
@@ -323,7 +373,11 @@ const CustomValidationTemplate = () => {
         customValidate={(value) => ({
           value,
           isValid: value.endsWith("@custom-domain.com"),
-          errors: value ? ["DomainNotAllowed"] : [],
+          // An error key only for an address the rule rejects.
+          errors:
+            value && !value.endsWith("@custom-domain.com")
+              ? ["DomainNotAllowed"]
+              : [],
         })}
       />
     </div>
@@ -331,12 +385,27 @@ const CustomValidationTemplate = () => {
 };
 
 export const WithCustomValidation: Story = {
+  name: "Custom check",
   render: () => <CustomValidationTemplate />,
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByPlaceholderText("Enter @custom-domain.com email");
+
+    await userEvent.type(field, "a@custom-domain.com");
+    await expect(canvas.getByText("Valid: Yes")).toBeVisible();
+    await expect(canvas.queryByText(/Errors:/)).toBeNull();
+    await expect(hasRedBorder(field)).toBe(false);
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "a@other.com");
+    await expect(canvas.getByText("Valid: No")).toBeVisible();
+    await expect(canvas.getByText("Errors: DomainNotAllowed")).toBeVisible();
+    await expect(hasRedBorder(field)).toBe(true);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Enforce a rule the parser does not know, such as a single allowed domain: the function replaces the parser outright and its `isValid` decides the red border (`customValidate`). Type an address that does not end with @custom-domain.com to see the field turn red and the returned error key appear under it.",
+          "A rule the parser does not know: one allowed domain (`customValidate`). The function replaces the parser, and its `isValid` decides the red border. Any other domain turns the field red, and the returned error key shows under it.",
       },
       source: {
         code: `<EmailInput
@@ -363,12 +432,22 @@ const AutomaticErrorTemplate = () => {
 };
 
 export const AutomaticErrorState: Story = {
+  name: "Automatic error state",
   render: () => <AutomaticErrorTemplate />,
+  play: async ({ canvas }) => {
+    // With hasError left out, the check alone draws the border.
+    await expect(
+      hasRedBorder(canvas.getByDisplayValue("name@example.com")),
+    ).toBe(false);
+    await expect(hasRedBorder(canvas.getByDisplayValue("name@example"))).toBe(
+      true,
+    );
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Without `hasError` the field decides for itself: **name@example.com** parses and stays plain, **name@example** has no top-level domain and is red from the start. Edit either one to watch the border follow the check.",
+          "Without `hasError` the field decides for itself: **name@example.com** parses and stays plain, **name@example** has no top-level domain and is red from the start. The border follows the check as the value is edited.",
       },
       source: {
         code: `<EmailInput value="name@example.com" onChange={handleChange} />
@@ -411,12 +490,22 @@ const AcceptedAddressFormsTemplate = () => {
 };
 
 export const AcceptedAddressForms: Story = {
+  name: "Accepted address forms",
   render: () => <AcceptedAddressFormsTemplate />,
+  play: async ({ canvas }) => {
+    // The same "Name <address>" form: rejected by default, accepted with
+    // allowName.
+    const [strict, named] = canvas.getAllByDisplayValue(
+      "Jane Doe <jane@example.com>",
+    );
+    await expect(hasRedBorder(strict)).toBe(true);
+    await expect(hasRedBorder(named)).toBe(false);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Decide which forms of address count as valid: the same address with a display name is refused by the first field and accepted by the second, which allows names (`emailSettings` with `allowName`). Punycode, IP-address domains, spaces and local domain names are switched the same way.",
+          "The same address with a display name in two fields (`emailSettings`). The first refuses it; the second, with `allowName`, accepts it. Punycode, IP-address domains, spaces and local domain names are switched the same way.",
       },
       source: {
         code: `const settings = EmailSettings.parse({ allowName: true });
@@ -442,15 +531,25 @@ const RightToLeftTemplate = () => {
 
 // Framed on Docs: the theme provider stamps data-dir on <html>, which would flip the whole page.
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: () => <RightToLeftTemplate />,
   globals: { direction: "rtl" },
+  play: async ({ canvas }) => {
+    // Both fields align right; the address itself still reads left to right.
+    const empty = canvas.getByPlaceholderText("name@example.com");
+    const filled = canvas.getByDisplayValue("name@example.com");
+    await expect(empty).toHaveStyle({ textAlign: "right" });
+    await expect(filled).toHaveStyle({ textAlign: "right" });
+    await expect(filled).toHaveAttribute("dir", "auto");
+    await expect(getComputedStyle(filled).direction).toBe("ltr");
+  },
   parameters: {
     noPadding: true,
     docs: {
       story: { inline: false, height: "106px" },
       description: {
         story:
-          'Under a right-to-left interface both fields align to the right edge: the placeholder of the empty field and the address in the second one, which still reads left to right because an address is Latin text (`dir="auto"`). The direction comes from the theme\'s `interfaceDirection` (the Direction toolbar); the wrapper also carries `dir="rtl"` for the rules that read the DOM direction.',
+          'Two fields in a right-to-left interface, aligned to the right edge. The address still reads left to right, as Latin text (`dir="auto"`). The direction comes from the theme\'s `interfaceDirection` and the wrapper\'s `dir="rtl"`.',
       },
       source: {
         code: `<div dir="rtl">
@@ -463,6 +562,23 @@ export const RightToLeft: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS customization",
+  play: async ({ canvas }) => {
+    const empty = canvas.getByPlaceholderText("Custom styled email");
+    await expect(empty).toHaveStyle({
+      backgroundColor: "rgb(245, 243, 255)",
+      borderTopColor: "rgb(196, 181, 253)",
+      borderRadius: "8px",
+      fontSize: "14px",
+      textAlign: "center",
+    });
+    // hasError takes the theme's red over the custom border.
+    const withValue = canvas.getByDisplayValue("user@example.com");
+    await expect(withValue).toHaveStyle({ color: "rgb(76, 29, 149)" });
+    await expect(getComputedStyle(withValue).borderTopColor).not.toBe(
+      "rgb(196, 181, 253)",
+    );
+  },
   render: () => (
     <div
       style={
@@ -500,7 +616,7 @@ export const CssCustomization: Story = {
   parameters: {
     docs: {
       description: {
-        story: `Every overridable variable set on one wrapper -- the variables are listed under CSS variables on this page. The first field shows them all; hover and focus it to see the two border variables. The second holds an address with its error border forced on (\`hasError\`), where the theme's error colour replaces the border variables and the rest still apply.`,
+        story: `Every overridable variable, set on one wrapper. The first field shows them all. The second is in the error state (\`hasError\`): the theme's error colour replaces the border variables, and the rest still apply.`,
       },
       source: {
         code: `<div

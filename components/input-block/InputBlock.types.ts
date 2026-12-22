@@ -24,11 +24,8 @@ type CommonProps = {
   /** Ref to the `<input>` element itself. */
   forwardedRef?: React.Ref<HTMLInputElement>;
   /**
-   * Used as HTML `tabindex` property of the `<input>`. Unlike `TextInput`'s, this one defaults to
-   * `-1`, so the field is out of the tab order until you pass `0` — and so is every component
-   * built on it that passes its own `tabIndex` through, `SearchInput` and `PasswordInput` among
-   * them.
-   * @default -1
+   * Used as HTML `tabindex` property of the `<input>`. Unset, the field keeps its natural place in
+   * the tab order; pass `-1` only for a field the keyboard must skip.
    */
   tabIndex?: number;
 };
@@ -38,7 +35,7 @@ type InputProps = Omit<TextInputProps, keyof CommonProps>;
 type IconProps = {
   /** URL of the icon at the end of the field. */
   iconName?: string;
-  /** Colour of that icon. */
+  /** Any CSS colour the icon is drawn in, while `isIconFill` is on. */
   iconColor?: string;
   /** Colour of that icon on hover. */
   hoverColor?: string;
@@ -50,13 +47,19 @@ type IconProps = {
    * @default false
    */
   isIconFill?: boolean;
-  /** The icon as an element, instead of `iconName`. */
+  /** The icon as JSX, rendered inline with no request; wins over `iconName`. */
   iconNode?: React.ReactNode;
   /**
    * Called when the icon is clicked. Without it the icon is rendered in the
    * disabled style and does not respond — it is what makes the icon a button.
    */
   onIconClick?: (e: React.MouseEvent) => void;
+  /**
+   * Name of the icon as a button. With `onIconClick` it also puts the icon in
+   * the Tab order, where Enter and Space press it. Without `onIconClick` the
+   * icon is no button, and the name is not set.
+   */
+  iconAriaLabel?: string;
   /** Applied to the box around the icon. */
   iconButtonClassName?: string;
   /**

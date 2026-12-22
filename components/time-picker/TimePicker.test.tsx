@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, fireEvent, screen } from "@testing-library/react";
+import { act, render, fireEvent, screen } from "@testing-library/react";
 import { TimePicker, type TimePickerProps } from ".";
 
 describe("<TimePicker />", () => {
@@ -22,6 +22,22 @@ describe("<TimePicker />", () => {
     expect(container).toBeTruthy();
   });
 
+  it("puts a passed aria-* on the group, its aria-label over ariaLabel", () => {
+    render(
+      <TimePicker
+        {...baseProps}
+        ariaLabel="Time"
+        aria-label="Start time"
+        aria-describedby="time-hint"
+      />,
+    );
+
+    expect(screen.getByRole("group", { name: "Start time" })).toHaveAttribute(
+      "aria-describedby",
+      "time-hint",
+    );
+  });
+
   it("renders with correct initial time", () => {
     render(<TimePicker {...baseProps} />);
     const hoursInput = screen.getByLabelText("Hours") as HTMLInputElement;
@@ -29,6 +45,22 @@ describe("<TimePicker />", () => {
 
     expect(hoursInput.value).toBe("14");
     expect(minutesInput.value).toBe("30");
+  });
+
+  it("reports the time again when the meridiem changes", () => {
+    const { rerender } = render(
+      <TimePicker {...baseProps} isTwelveHourFormat meridiem="PM" />,
+    );
+    expect(mockOnChange).not.toHaveBeenCalled();
+
+    rerender(<TimePicker {...baseProps} isTwelveHourFormat meridiem="AM" />);
+
+    expect(mockOnChange).toHaveBeenCalledTimes(1);
+    expect(mockOnChange.mock.calls[0][0]).toMatchObject({
+      day: 9,
+      hour: 2,
+      minute: 30,
+    });
   });
 
   it("handles hours input correctly", () => {
@@ -75,6 +107,63 @@ describe("<TimePicker />", () => {
     expect(hoursInput).toHaveAttribute("data-test-id", "hours-input");
     const minutesInput = screen.getByLabelText("Minutes");
     expect(minutesInput).toHaveAttribute("data-test-id", "minutes-input");
+  });
+
+  it("renders plain text fields, not search fields", () => {
+    render(<TimePicker {...baseProps} />);
+    expect(screen.getByLabelText("Hours")).toHaveAttribute("type", "text");
+    expect(screen.getByLabelText("Minutes")).toHaveAttribute("type", "text");
+    expect(screen.queryAllByRole("searchbox")).toHaveLength(0);
+  });
+
+  it("takes translated names for the group and both fields", () => {
+    render(
+      <TimePicker
+        {...baseProps}
+        ariaLabel="Uhrzeit"
+        hoursLabel="Stunden"
+        minutesLabel="Minuten"
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Uhrzeit" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Stunden" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Minuten" }),
+    ).toBeInTheDocument();
+  });
+
+  it("marks both fields invalid under hasError", () => {
+    const { rerender } = render(<TimePicker {...baseProps} />);
+    expect(screen.getByLabelText("Hours")).not.toHaveAttribute("aria-invalid");
+
+    rerender(<TimePicker {...baseProps} hasError />);
+    expect(screen.getByLabelText("Hours")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.getByLabelText("Minutes")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  });
+
+  it("keeps the focus where it is with autoAdvance off", () => {
+    render(<TimePicker {...baseProps} autoAdvance={false} />);
+    const hoursInput = screen.getByLabelText("Hours") as HTMLInputElement;
+    const minutesInput = screen.getByLabelText("Minutes") as HTMLInputElement;
+
+    act(() => hoursInput.focus());
+    fireEvent.change(hoursInput, { target: { value: "09" } });
+    expect(hoursInput).toHaveFocus();
+    expect(mockOnChange).toHaveBeenCalled();
+
+    act(() => minutesInput.focus());
+    fireEvent.change(minutesInput, { target: { value: "45" } });
+    expect(minutesInput).toHaveFocus();
+    expect(minutesInput.value).toBe("45");
+    expect(mockOnBlur).not.toHaveBeenCalled();
   });
 
   it("automatically formats and blurs when entering a single digit > 5 in minutes", () => {

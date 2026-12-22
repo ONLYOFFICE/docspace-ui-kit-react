@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import ListComponent from "./List";
 
 const mockLoadMoreItems = vi.fn(() => Promise.resolve());
@@ -48,7 +48,7 @@ describe("ListComponent", () => {
   });
 
   it("renders children content correctly in row mode", () => {
-    render(<ListComponent {...defaultProps} />);
+    render(<ListComponent {...defaultProps} />, { container: rowContainer });
     // react-virtualized renders rows as they appear in viewport
     expect(screen.getByText("Item 0")).toBeInTheDocument();
     expect(screen.getByText("Item 1")).toBeInTheDocument();
@@ -103,7 +103,7 @@ describe("ListComponent", () => {
     expect(listElement?.className).toContain("table");
   });
 
-  it("renders loading skeletons when items are not loaded", () => {
+  it("renders loading skeletons when items are not loaded", async () => {
     // filesLength = 10, itemCount = 20 means indices 10-19 are "loading"
     render(
       <ListComponent
@@ -112,7 +112,11 @@ describe("ListComponent", () => {
         filesLength={1}
         hasMoreFiles={true}
       />,
+      { container: rowContainer },
     );
+    // Rows that are not loaded make the loader call loadMoreItems and redraw
+    // once it resolves; let that happen inside act.
+    await act(async () => {});
 
     // Since ListComponent renders getLoader when !isLoaded (index >= filesLength)
     // and react-virtualized will attempt to render multiple rows,
@@ -124,7 +128,7 @@ describe("ListComponent", () => {
     );
   });
 
-  it("renders TableSkeleton when items are not loaded in table view", () => {
+  it("renders TableSkeleton when items are not loaded in table view", async () => {
     render(
       <ListComponent
         {...defaultProps}
@@ -136,13 +140,16 @@ describe("ListComponent", () => {
         hasMoreFiles={true}
       />,
     );
+    // Rows that are not loaded make the loader call loadMoreItems and redraw
+    // once it resolves; let that happen inside act.
+    await act(async () => {});
     expect(screen.getAllByTestId("table-skeleton").length).toBeGreaterThan(0);
     expect(screen.getAllByTestId("rectangle-skeleton").length).toBeGreaterThan(
       0,
     );
   });
 
-  it("returns null from getLoader for unknown viewAs", () => {
+  it("returns null from getLoader for unknown viewAs", async () => {
     render(
       <ListComponent
         {...defaultProps}
@@ -152,8 +159,48 @@ describe("ListComponent", () => {
         hasMoreFiles={true}
       />,
     );
+    // Rows that are not loaded make the loader call loadMoreItems and redraw
+    // once it resolves; let that happen inside act.
+    await act(async () => {});
     expect(screen.queryAllByTestId("rows-skeleton").length).toBe(0);
     expect(screen.queryAllByTestId("table-skeleton").length).toBe(0);
+  });
+
+  it("takes a row list's width from the element it sits in, whatever its id", () => {
+    const lists = [700, 500].map((width, index) => {
+      const holder = document.createElement("div");
+      holder.id = `files-${index}`;
+      document.body.appendChild(holder);
+      vi.spyOn(holder, "getBoundingClientRect").mockReturnValue({
+        width,
+      } as DOMRect);
+      render(<ListComponent {...defaultProps} />, { container: holder });
+      return holder;
+    });
+
+    const widths = lists.map(
+      (holder) =>
+        holder.querySelector<HTMLElement>(".ReactVirtualized__List")?.style
+          .width,
+    );
+    expect(widths).toEqual(["700px", "500px"]);
+    expect(lists[0]).toHaveTextContent("Item 0");
+
+    lists.forEach((holder) => holder.remove());
+  });
+
+  it("measures a row list once where there is no ResizeObserver", () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+    try {
+      render(<ListComponent {...defaultProps} />, { container: rowContainer });
+
+      expect(
+        rowContainer.querySelector<HTMLElement>(".ReactVirtualized__List")
+          ?.style.width,
+      ).toBe("1000px");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("calculates height from scroll element when WindowScroller height is undefined", () => {

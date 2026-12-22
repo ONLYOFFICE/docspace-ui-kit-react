@@ -28,7 +28,9 @@ export enum SocketEvents {
   RestoreBackup = "restore-backup",
   StorageEncryption = "storage-encryption",
   LogoutSession = "s:logout-session",
+  ChangeDeepLinkHandlingMode = "s:change-deep-link-handling-mode",
   ModifyFolder = "s:modify-folder",
+  ModifyThreadFiles = "s:modify-thread-files",
   ModifyRoom = "s:modify-room",
   UpdateHistory = "s:update-history",
   RefreshFolder = "refresh-folder",
@@ -63,13 +65,22 @@ export enum SocketEvents {
   QuotaExceeded = "s:quota_exceeded",
   ExternalDbSettings = "s:external-db-settings",
   ChangeWebPlugin = "s:change-web-plugin",
+  ChangePersonalWebPlugin = "s:change-personal-web-plugin",
+  ChangeMembersWebPlugin = "s:change-members-web-plugin",
   ChangeAiConfig = "s:change-ai-config",
   ChangeAiAccessSettings = "s:change-ai-access-settings",
   ChangeAppEnabled = "s:change-app-enabled",
   TopUpWallet = "s:top-up-wallet",
+  ChangeTariff = "s:change-tariff",
   WalletLowBalance = "s:wallet-low-balance",
+  ChangeServiceLimits = "s:change-service-limits",
   UpdateExternalShareSettings = "s:change-external-sharing-settings",
   FormSuggestedQuestions = "s:form-suggested-questions",
+  AddWebhook = "s:add-webhook",
+  UpdateWebhook = "s:update-webhook",
+  DeleteWebhook = "s:delete-webhook",
+  AddWebhookLog = "s:add-webhook-log",
+  UpdateWebhookLog = "s:update-webhook-log",
 }
 
 /**
@@ -237,6 +248,21 @@ export type TOptSocket = {
 } & TOptQuota;
 
 /**
+ * A file saved to a conversation of an AI agent: an artifact of a reply or an
+ * attachment of a message. Sent to the conversation's author only, in the
+ * agent's room `DIR-{projectId}`, which carries the ids alone - the list
+ * named by `kind` is read again.
+ */
+export type TModifyThreadFilesData = {
+  cmd: "create";
+  /** The id of the saved file. */
+  id: number;
+  /** The id of the conversation, a GUID in the server's own case. */
+  threadId: string;
+  kind: "artifacts" | "attachments";
+};
+
+/**
  * Export chat event data type.
  */
 export type ExportChatEventData =
@@ -270,6 +296,12 @@ export type TChangeAppEnabledData = {
   enabled: boolean;
 };
 
+export type TChangeMembersWebPluginData = {
+  userId: string;
+  webPluginName: string;
+  enabled: boolean;
+};
+
 export type TTopUpWalletData = {
   auto: boolean;
 };
@@ -278,6 +310,16 @@ export type TTopUpWalletData = {
 export type TWalletLowBalanceData = {
   amount?: number;
   currency?: string;
+};
+
+/**
+ * A wallet service's spending limits changed. Carries no thresholds: the
+ * clients only re-read what they show. `id` is the one limit that changed,
+ * absent when many user limits changed at once.
+ */
+export type TChangeServiceLimitsData = {
+  serviceName: string;
+  id?: number | null;
 };
 
 /**
@@ -290,13 +332,37 @@ export type TFormSuggestedQuestionsData = {
   questions: { question: string; prompt: string }[];
 };
 
+/**
+ * A webhook subscription changed. Carries the id only: the subscriptions are
+ * re-read through `GET settings/webhook`.
+ */
+export type TWebhookData = {
+  id: number;
+};
+
+/**
+ * A record of a webhook delivery journal changed. Carries the ids only: the
+ * record is re-read through `GET settings/webhooks/log`.
+ */
+export type TWebhookLogData = {
+  id: number;
+  configId: number;
+};
+
 export type TListenEventCallbackMap = {
   [SocketEvents.LogoutSession]: (data: {
     loginEventId: unknown;
     redirectUrl: string | null;
   }) => void;
+  /**
+   * The user's own choice of how documents open in a mobile browser changed.
+   * Sent to all of that user's connections, without the mode: re-read it from
+   * `GET api/2.0/files/settings` (`deepLinkHandlingMode`).
+   */
+  [SocketEvents.ChangeDeepLinkHandlingMode]: () => void;
   [SocketEvents.ModifyFolder]: (data?: TOptSocket) => void;
   [SocketEvents.ModifyRoom]: (data: TOptSocket) => void;
+  [SocketEvents.ModifyThreadFiles]: (data?: TModifyThreadFilesData) => void;
   [SocketEvents.UpdateHistory]: (data: {
     id: number | string;
     type: string;
@@ -381,14 +447,25 @@ export type TListenEventCallbackMap = {
     settings: Partial<Record<string, unknown>>,
   ) => void;
   [SocketEvents.ChangeWebPlugin]: (data: TChangeWebPluginData) => void;
+  [SocketEvents.ChangePersonalWebPlugin]: (data: TChangeWebPluginData) => void;
+  [SocketEvents.ChangeMembersWebPlugin]: (
+    data: TChangeMembersWebPluginData,
+  ) => void;
   [SocketEvents.ChangeAiConfig]: () => void;
   [SocketEvents.ChangeAiAccessSettings]: () => void;
   [SocketEvents.ChangeAppEnabled]: (data: TChangeAppEnabledData) => void;
   [SocketEvents.TopUpWallet]: (data: TTopUpWalletData) => void;
+  [SocketEvents.ChangeTariff]: () => void;
   [SocketEvents.WalletLowBalance]: (data: TWalletLowBalanceData) => void;
+  [SocketEvents.ChangeServiceLimits]: (data: TChangeServiceLimitsData) => void;
   [SocketEvents.FormSuggestedQuestions]: (
     data: TFormSuggestedQuestionsData,
   ) => void;
+  [SocketEvents.AddWebhook]: (data: TWebhookData) => void;
+  [SocketEvents.UpdateWebhook]: (data: TWebhookData) => void;
+  [SocketEvents.DeleteWebhook]: (data: TWebhookData) => void;
+  [SocketEvents.AddWebhookLog]: (data: TWebhookLogData) => void;
+  [SocketEvents.UpdateWebhookLog]: (data: TWebhookLogData) => void;
 };
 
 /**
@@ -487,6 +564,9 @@ const isEmitDataValid = (
  * @method public connect - Establishes a WebSocket connection using the provided URL and public room key.
  * @method public emit - Emits a command with associated data to a specified room or globally.
  * @method public on - Registers an event listener for the specified event name.
+ * @method public off - Removes an event listener for the specified event name.
+ * @method public onReconnect - Registers a callback fired after the socket reconnects.
+ * @method public offReconnect - Removes a callback registered with `onReconnect`.
  */
 class SocketHelper {
   private static instance: SocketHelper;
@@ -508,6 +588,8 @@ class SocketHelper {
   private emits: TEmit[] = [];
 
   private subscribeEmits = new Map<string, boolean | undefined>();
+
+  private reconnectCallbacks = new Set<() => void>();
 
   private constructor() {
     this.client = null;
@@ -606,6 +688,10 @@ class SocketHelper {
 
       this.client = io(connectionUrl, config);
 
+      // Per client: a second client created while the first one is still
+      // connecting must not report its first connect as a reconnect.
+      let wasConnected = false;
+
       this.client.on("connect", () => {
         clearInterval(this.reconnectIntervalId);
         this.currentReconnectRetries = 0;
@@ -616,6 +702,19 @@ class SocketHelper {
             individual,
           });
         });
+
+        if (wasConnected) {
+          addLog("[WS] socket is reconnected", "socket");
+          this.reconnectCallbacks.forEach((callback) => {
+            try {
+              callback();
+            } catch (e) {
+              console.error("[WS] reconnect callback error", e);
+            }
+          });
+        }
+
+        wasConnected = true;
       });
 
       this.client.on("connect_error", (err) =>
@@ -829,6 +928,33 @@ class SocketHelper {
     addLog(`[WS] off event: ${eventName}`, "socket");
 
     this.client.off(eventName satisfies string, callback);
+  };
+
+  /**
+   * Registers a callback fired on every connect of the client except its
+   * first one, after the subscriptions are re-sent. The server does not replay
+   * events emitted while the socket was down, so use it to re-read the state
+   * whose events could have been missed.
+   *
+   * Can be called before `connect()`.
+   *
+   * The first connect is counted per client: when `connect()` replaces a
+   * disconnected client with a new one, the new client's first connect does
+   * not fire the callback.
+   *
+   * @param callback - The function to be called after a reconnect.
+   */
+  public onReconnect = (callback: () => void) => {
+    this.reconnectCallbacks.add(callback);
+  };
+
+  /**
+   * Removes a callback registered with `onReconnect`.
+   *
+   * @param callback - The function passed to `onReconnect`.
+   */
+  public offReconnect = (callback: () => void) => {
+    this.reconnectCallbacks.delete(callback);
   };
 }
 

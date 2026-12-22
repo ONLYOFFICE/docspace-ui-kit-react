@@ -21,7 +21,8 @@ import { SelectedItemPure } from "../../../components/selected-item";
 import { TSelectorItem } from "../../../components/selector";
 import PeopleSelector from "../../../selectors/People";
 import type { PeopleFilter } from "../../../selectors/People/PeopleSelector.types";
-import { EmployeeType } from "../../../enums";
+import { DeviceType, EmployeeType } from "../../../enums";
+import useDeviceType from "../../hooks/useDeviceType";
 import FilterPanel from "./sub-components/FilterPanel";
 import TransactionBody from "./sub-components/TransactionBody";
 import styles from "./styles/TransactionHistory.module.scss";
@@ -29,7 +30,6 @@ import TableLoader from "./sub-components/TableLoader";
 import { Link } from "../../../components/link";
 import { usePaymentStore } from "../../store/PaymentStoreProvider";
 import { Encoder } from "../../../utils/encoder";
-import { isDocsConnectServiceName } from "../../utils/docs-connect";
 
 type TransactionHistoryReportResponse = {
   error?: string;
@@ -60,8 +60,6 @@ const filter = (withoutRoleFilter?: boolean): PeopleFilter => ({
 
 const TransactionHistory = (props: TransactionHistoryProps) => {
   const {
-    isMobile,
-    isTablet,
     withoutHeader,
     serviceName,
     headerTitle,
@@ -97,6 +95,14 @@ const TransactionHistory = (props: TransactionHistoryProps) => {
   } = store;
 
   const { isNotPaidPeriod } = store.tariff;
+
+  const currentDeviceType = useDeviceType({
+    mobile: store.mobileBreakpoint,
+    desktop: store.desktopBreakpoint,
+  });
+
+  const isMobile = props.isMobile ?? currentDeviceType === DeviceType.mobile;
+  const isTablet = props.isTablet ?? currentDeviceType === DeviceType.tablet;
 
   const t = useCommonTranslation();
 
@@ -314,13 +320,7 @@ const TransactionHistory = (props: TransactionHistoryProps) => {
     const isCredit = filterSelectedTypeKey !== "debit";
     const isDebit = filterSelectedTypeKey !== "credit";
 
-    const serviceNames: string[] | undefined = isDocsConnectServiceName(
-      serviceName,
-    )
-      ? store.docsConnectServiceNames
-      : serviceName === undefined
-        ? undefined
-        : [serviceName];
+    const serviceNames = store.getTransactionServiceNames(serviceName);
 
     try {
       await paymentApi.createCustomerOperationsReport({
@@ -461,7 +461,6 @@ const TransactionHistory = (props: TransactionHistoryProps) => {
           directionY="both"
           noBorder={false}
           dropDownMaxHeight={300}
-          showDisabledItems
           size={ComboBoxSize.content}
           scaled={false}
           dataTestId="transaction_type_combobox"
@@ -525,7 +524,11 @@ const TransactionHistory = (props: TransactionHistoryProps) => {
 
   return (
     <>
-      <div className={styles.transactionHistoryHeader}>
+      <div
+        className={classNames(styles.transactionHistoryHeader, {
+          [styles.withoutTitle]: withoutHeader && isMobile,
+        })}
+      >
         {withoutHeader ? null : (
           <Text
             isBold

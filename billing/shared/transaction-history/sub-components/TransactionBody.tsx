@@ -16,13 +16,14 @@ import { usePaymentStore } from "../../../store/PaymentStoreProvider";
 import useViewEffect from "../../../../hooks/useViewEffect";
 import useDeviceType from "../../../hooks/useDeviceType";
 import { isDocsConnectServiceName } from "../../../utils/docs-connect";
-import { isAiServiceName } from "../utils";
 
 import styles from "../styles/TransactionHistory.module.scss";
 
 import TableView from "./TableView";
 import RowView from "./RowView";
 import { TokenUsageTooltip } from "./TokenUsage";
+import { BonusSplitTooltip } from "./BonusSplit/sub-components/BonusSplitTooltip";
+import { ByokMarkTooltip } from "./ByokMark/sub-components/ByokMarkTooltip";
 
 type TransactionHistoryProps = {
   isTransactionHistoryExist: boolean;
@@ -99,10 +100,7 @@ const TransactionBody = ({
     <Consumer>
       {(context) =>
         viewAs === "table" ? (
-          <TableView
-            sectionWidth={context.sectionWidth || 0}
-            serviceName={serviceName}
-          />
+          <TableView serviceName={serviceName} />
         ) : (
           <RowView
             sectionWidth={context.sectionWidth || 0}
@@ -124,7 +122,9 @@ const TransactionBody = ({
   return (
     <div className={styles.transactionBodyWrapper} style={wrapperStyle}>
       {isTransactionHistoryExist ? renderContent : emptyView}
-      {isAiServiceName(serviceName) ? <TokenUsageTooltip /> : null}
+      <TokenUsageTooltip />
+      <BonusSplitTooltip />
+      <ByokMarkTooltip />
     </div>
   );
 };

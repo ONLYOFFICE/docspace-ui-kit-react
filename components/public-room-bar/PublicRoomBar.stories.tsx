@@ -1,7 +1,7 @@
 import type { ComponentProps, CSSProperties } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 
 import PlanetIcon from "../../assets/icons/12/planet.react.svg?url";
 
@@ -18,17 +18,17 @@ const meta = {
     headerText: {
       control: "text",
       description:
-        "Bold first line beside the icon: a string, or any node, which is then wrapped in a div instead of a paragraph",
+        "Bold first line, beside the icon. A string renders in the kit's `Text`; anything else is wrapped in a `div` instead of `Text`'s usual `p`. `hideHeader` removes it.",
     },
     bodyText: {
       control: "text",
       description:
-        "Smaller line under the header, at 12px: a string, or any node, which is then wrapped in a div instead of a paragraph",
+        "The line under the header, at 12px. A string renders in the kit's `Text`; anything else is wrapped in a `div` instead of `Text`'s usual `p`.",
     },
     iconName: {
       control: "text",
       description:
-        "Icon beside the header: a URL of an SVG file, loaded and inlined, or an element rendered as given; only its path fills take the header icon colour",
+        "Icon beside the header, the kit's 16px people glyph when unset. A string is fetched as an SVG through `react-svg`; an element is rendered as given. Only `path` fills are recoloured.",
       table: {
         defaultValue: { summary: "16px people glyph" },
       },
@@ -36,7 +36,7 @@ const meta = {
     hideHeader: {
       control: "boolean",
       description:
-        "Removes the first row, icon and header text together, so only the body line is left",
+        "Drops the whole first row, icon and header text together, leaving the body on its own.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -44,27 +44,29 @@ const meta = {
     onClose: {
       control: false,
       description:
-        "Called when the close cross is clicked; the cross is shown only while this is set, and the bar stays on screen until the host stops rendering it",
+        "Called when the close button is clicked. The button exists only while this is set, and the bar does not hide itself.",
     },
     barIsVisible: {
       control: "boolean",
       description:
-        "Removes the 20px margin above the bar, for a bar that already sits under something; it does not show or hide the bar",
+        "Removes the bar's own 20px top margin, for a bar that already sits under something. It shows and hides nothing, whatever the name suggests.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     className: {
       control: "text",
-      description: "Class added after the component's own on the outer element",
+      description:
+        "Added after the component's own classes on the outer element.",
     },
     style: {
       control: "object",
-      description: "Inline style of the outer element",
+      description:
+        "Inline style of the outer element, and the place for the bar's CSS variables.",
     },
     dataTestId: {
       control: "text",
-      description: "Value of data-testid on the outer element",
+      description: "Value of `data-testid` on the outer element.",
       table: {
         defaultValue: { summary: '"public_room_bar"' },
       },
@@ -83,11 +85,21 @@ export const Default: Story = {
     bodyText: "This room is accessible to anyone with the link",
     barIsVisible: false,
   },
+  play: async ({ canvas }) => {
+    const bar = canvas.getByTestId("public_room_bar");
+    await expect(canvas.getByText("Public Room")).toBeVisible();
+    await expect(
+      canvas.getByText("This room is accessible to anyone with the link"),
+    ).toBeVisible();
+    // The default people glyph, and no cross without onClose.
+    await expect(bar.querySelector("svg")).not.toBeNull();
+    await expect(canvas.queryByTestId("icon-button")).toBeNull();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "The bar as most screens use it: the default icon, a header and a body line, with no close cross. Change any prop live in the Controls panel below.",
+          "The bar as most screens use it: the default icon, a header and a body line, with no close cross.",
       },
       source: {
         code: `<PublicRoomBar
@@ -100,12 +112,18 @@ export const Default: Story = {
 };
 
 export const WithCustomIcon: Story = {
+  name: "Custom icon",
   render: (args) => <PublicRoomBar {...args} />,
   args: {
     headerText: "Public Room",
     bodyText: "This room is accessible to anyone with the link",
     barIsVisible: false,
     iconName: PlanetIcon,
+  },
+  play: async ({ canvas }) => {
+    // A URL is fetched and inlined as an SVG.
+    const bar = canvas.getByTestId("public_room_bar");
+    await waitFor(() => expect(bar.querySelector("svg")).not.toBeNull());
   },
   parameters: {
     docs: {
@@ -125,12 +143,16 @@ export const WithCustomIcon: Story = {
 };
 
 export const WithoutCloseButton: Story = {
+  name: "Without a close button",
   render: (args) => <PublicRoomBar {...args} />,
   args: {
     headerText: "Public Room",
     bodyText: "This room is accessible to anyone with the link",
     barIsVisible: false,
     onClose: undefined,
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByTestId("icon-button")).toBeNull();
   },
   parameters: {
     docs: {
@@ -157,12 +179,25 @@ const WithCustomComponentsTemplate = () => (
 );
 
 export const WithCustomComponents: Story = {
+  name: "Nodes as text",
   render: () => <WithCustomComponentsTemplate />,
+  play: async ({ canvas }) => {
+    // A node is wrapped in a div rather than a paragraph.
+    const header = canvas.getByText("Custom Header Component");
+    await expect(header.closest("p")).toBeNull();
+    await expect(
+      canvas.getByText("Custom Body Component").closest("p"),
+    ).toBeNull();
+    // barIsVisible only drops the top margin.
+    await expect(
+      getComputedStyle(canvas.getByTestId("public_room_bar")).marginTop,
+    ).toBe("0px");
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Pass nodes instead of strings when a line needs markup of its own — a coloured header and an italic body here, each wrapped in a div instead of a paragraph (`headerText`, `bodyText`). The bar also sits without its top margin (`barIsVisible`).",
+          "A coloured header and an italic body passed as nodes, each wrapped in a div instead of a paragraph (`headerText`, `bodyText`). The bar sits without its top margin (`barIsVisible`).",
       },
       source: {
         code: `<PublicRoomBar
@@ -176,6 +211,7 @@ export const WithCustomComponents: Story = {
 };
 
 export const WithCloseButton: Story = {
+  name: "With a close button",
   render: (args) => <PublicRoomBar {...args} />,
   args: {
     headerText: "Public Room",
@@ -183,11 +219,27 @@ export const WithCloseButton: Story = {
     barIsVisible: false,
     onClose: fn(),
   },
+  play: async ({ args, canvas, userEvent }) => {
+    // The cross only reports the click; the bar stays on screen.
+    const close = canvas.getByRole("button", { name: "Close" });
+    await userEvent.click(close);
+    await expect(args.onClose).toHaveBeenCalledTimes(1);
+    await expect(canvas.getByTestId("public_room_bar")).toBeVisible();
+
+    // It is a real button: reached with Tab, pressed with Enter or Space.
+    close.blur();
+    await userEvent.tab();
+    await expect(close).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onClose).toHaveBeenCalledTimes(2);
+    await userEvent.keyboard(" ");
+    await expect(args.onClose).toHaveBeenCalledTimes(3);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Let the reader dismiss a note they have read: a close cross appears on the right (`onClose`). Clicking it only reports the click in the Actions panel; the bar stays until the host stops rendering it.",
+          "A close button on the right, for a note the reader may dismiss (`onClose`). It is named by `closeLabel` and works from the keyboard. Pressing it only reports the click; the bar stays until the host removes it.",
       },
       source: {
         code: `const [isShown, setIsShown] = useState(true);
@@ -205,12 +257,23 @@ export const WithCloseButton: Story = {
 };
 
 export const WithoutHeader: Story = {
+  name: "Body only",
   render: (args) => <PublicRoomBar {...args} />,
   args: {
     headerText: "Public Room",
     bodyText: "This room is accessible to anyone with the link",
     barIsVisible: false,
     hideHeader: true,
+  },
+  play: async ({ canvas }) => {
+    // The icon and the header go together; the body line stays.
+    await expect(canvas.queryByText("Public Room")).toBeNull();
+    await expect(
+      canvas.getByTestId("public_room_bar").querySelector("svg"),
+    ).toBeNull();
+    await expect(
+      canvas.getByText("This room is accessible to anyone with the link"),
+    ).toBeVisible();
   },
   parameters: {
     docs: {
@@ -230,6 +293,7 @@ export const WithoutHeader: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: () => (
     <div
       style={
@@ -243,6 +307,7 @@ export const CssCustomization: Story = {
           "--public-room-bar-top-margin": "8px",
           "--public-room-bar-bottom-margin": "24px",
           "--public-room-bar-header-gap": "12px",
+          "--public-room-bar-close-icon": "#0082c9",
         } as CSSProperties
       }
     >
@@ -250,9 +315,20 @@ export const CssCustomization: Story = {
         headerText="Public Room"
         bodyText="This room is accessible to anyone with the link"
         barIsVisible={false}
+        onClose={() => {}}
       />
     </div>
   ),
+  play: async ({ canvas }) => {
+    const style = getComputedStyle(canvas.getByTestId("public_room_bar"));
+    await expect(style.backgroundColor).toBe("rgb(230, 243, 251)");
+    await expect(style.borderRadius).toBe("12px");
+    // The close-icon variable paints the cross.
+    const cross = canvas
+      .getByRole("button", { name: "Close" })
+      .querySelector("path") as SVGPathElement;
+    await expect(getComputedStyle(cross).fill).toBe("rgb(0, 130, 201)");
+  },
   parameters: {
     docs: {
       description: {
@@ -270,11 +346,13 @@ export const CssCustomization: Story = {
     "--public-room-bar-top-margin": "8px",
     "--public-room-bar-bottom-margin": "24px",
     "--public-room-bar-header-gap": "12px",
+    "--public-room-bar-close-icon": "#0082c9",
   }}
 >
   <PublicRoomBar
     headerText="Public Room"
     bodyText="This room is accessible to anyone with the link"
+    onClose={onClose}
   />
 </div>`,
       },

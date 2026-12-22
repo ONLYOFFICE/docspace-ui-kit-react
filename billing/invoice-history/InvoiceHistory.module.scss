@@ -1,0 +1,97 @@
+.invoiceHistory {
+  width: 100%;
+  min-width: 0;
+  contain: inline-size;
+  max-width: 1280px;
+}
+
+.introText {
+  margin-bottom: 16px;
+  max-width: 660px;
+
+  p {
+    color: var(--payment-text-color);
+  }
+}
+
+.filterIconRow {
+  display: flex;
+  margin-bottom: 10px;
+
+  > [role="button"] {
+    margin-inline-start: 0;
+  }
+}
+
+.filterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 8px;
+
+  .initiatorCombobox {
+    padding: 0;
+  }
+}
+
+.filterDates {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.clearFilter {
+  margin: auto 0;
+}
+
+.introLoader {
+  margin-bottom: 16px;
+  max-width: 300px;
+}
+
+// The 12px titles the page's tables had.
+.table {
+  --data-table-header-font-size: 12px;
+}
+
+.cellText {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.invoiceLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--payment-text-color);
+}
+
+.externalIcon {
+  flex-shrink: 0;
+
+  path {
+    fill: var(--payment-inactive-color);
+  }
+}
+
+.rowContainer {
+  overflow-x: clip;
+}
+
+.row {
+  min-height: 58px;
+  box-sizing: border-box;
+
+  [data-testid="tablet-side-info"] {
+    color: var(--payment-text-color);
+  }
+}
+
+.rowWithInvoice {
+  cursor: pointer;
+}

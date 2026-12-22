@@ -3,6 +3,7 @@ import React from "react";
 import type { ComponentProps, CSSProperties } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 
 import { Button } from "../button";
 import { DropDownItem } from "../drop-down-item";
@@ -21,7 +22,7 @@ const meta = {
     open: {
       control: "boolean",
       description:
-        "Whether the menu is shown; while it is off the menu stays in the page, hidden",
+        "Whether the menu is shown. The element stays in the DOM either way — it is `display: none` until this is true.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -30,7 +31,7 @@ const meta = {
       control: "select",
       options: ["left", "right"],
       description:
-        "Which edge of the anchor the menu lines up with: `right` opens it towards the right from the anchor's left edge, `left` towards the left from its right edge",
+        "Side the menu extends to: `right` lines it up with the anchor's start edge, `left` with its end edge.",
       table: {
         defaultValue: { summary: "right" },
       },
@@ -39,7 +40,7 @@ const meta = {
       control: "select",
       options: ["top", "bottom", "both"],
       description:
-        "Whether the menu opens below the anchor, above it, or (`both`) below unless there is no room left under it",
+        "Whether the menu opens below the anchor, above it, or below unless there is no room (`both`).",
       table: {
         defaultValue: { summary: "bottom" },
       },
@@ -47,24 +48,24 @@ const meta = {
     maxHeight: {
       control: "number",
       description:
-        "Height of the list in pixels; it also turns on the scrollbar, the virtualised list and the arrow keys, none of which happen without it",
+        "Height of the list in pixels. It also turns on virtualisation, the scrollbar and the arrow keys; without it every child renders as given.",
     },
     manualWidth: {
       control: "text",
       description:
-        "Exact width of the menu as a CSS length, for example `300px` or `100%`",
+        "Width of the menu as a CSS length, such as `200px` or `100%`.",
     },
     offsetX: {
       control: "number",
       description:
-        "Shifts the menu inwards from the anchor's edge by this many pixels; portal mode only",
+        "Horizontal shift from the anchor's edge, in pixels. Read only in the default portal mode.",
       table: {
         defaultValue: { summary: "0" },
       },
     },
     zIndex: {
       control: "number",
-      description: "Stacking order of the menu",
+      description: "Stacking order of the menu. The default is 400.",
       table: {
         defaultValue: { summary: "400" },
       },
@@ -72,7 +73,7 @@ const meta = {
     showDisabledItems: {
       control: "boolean",
       description:
-        "Keeps items whose `disabled` prop is true in the list, greyed out; by default they are dropped",
+        "Keeps children whose `disabled` prop is true in the list. They are dropped by default, together with a separator that ends up first or last.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -80,7 +81,7 @@ const meta = {
     isDefaultMode: {
       control: "boolean",
       description:
-        "Renders the menu in a portal on the page body, positioned against `forwardedRef`; off, it renders in place inside the nearest positioned ancestor",
+        "Whether the menu is rendered in a portal on `document.body`, positioned by measuring `forwardedRef`. Turn it off to render it in place, absolutely positioned inside the nearest positioned ancestor.",
       table: {
         defaultValue: { summary: "true" },
       },
@@ -88,7 +89,7 @@ const meta = {
     fixedDirection: {
       control: "boolean",
       description:
-        "Keeps `directionX` and `directionY` as given instead of flipping them when the menu would not fit the window",
+        "Keeps `directionX` and `directionY` exactly as given instead of flipping them to fit the viewport.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -96,7 +97,7 @@ const meta = {
     enableKeyboardEvents: {
       control: "boolean",
       description:
-        "Whether the Up and Down arrows move the highlight and Enter clicks the highlighted item; read only with `maxHeight`, and while it is on every key press on the page has its default action prevented",
+        "Whether the arrow keys move through the items and Enter clicks one. Read only with `maxHeight`; while on, those three keys lose their default.",
       table: {
         defaultValue: { summary: "true" },
       },
@@ -104,24 +105,23 @@ const meta = {
     withBackdrop: {
       control: "boolean",
       description:
-        "Puts a transparent layer behind the open menu that catches the next click and calls `clickOutsideAction`",
+        "Whether a `Backdrop` is rendered behind the menu to catch the next click.",
       table: {
         defaultValue: { summary: "true" },
       },
     },
     withBackground: {
       control: "boolean",
-      description: "Dims the page behind the open menu",
+      description: "Passed to the backdrop: gives it the dimming background.",
     },
     withoutBackground: {
       control: "boolean",
-      description:
-        "Keeps the layer behind the menu transparent, even with `withBackground` or `isAside` and on a phone, where it is dimmed otherwise",
+      description: "Passed to the backdrop: makes it transparent.",
     },
     usePortalBackdrop: {
       control: "boolean",
       description:
-        "Renders the backdrop inside the portal, above the rest of the page, instead of beneath the menu",
+        "Moves the backdrop inside the portal, above the page at z-index 400 rather than below the menu at 199.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -129,7 +129,7 @@ const meta = {
     shouldShowBackdrop: {
       control: "boolean",
       description:
-        "Renders the backdrop even when another one is already open on the page, which it otherwise leaves to catch the click",
+        "Passed to the backdrop: makes it render even when it would stay invisible.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -137,120 +137,111 @@ const meta = {
     isAside: {
       control: "boolean",
       description:
-        "Dims the page behind the menu and opens its backdrop over up to two others, for a menu inside a side panel",
+        "Passed to the backdrop, which then keeps an aside panel above itself.",
     },
     backDrop: {
       control: false,
       description:
-        "An element rendered in place of the backdrop that `withBackdrop` builds",
+        "The backdrop element itself. It is built from `withBackdrop`; passing your own replaces it.",
     },
     isMobileView: {
       control: "boolean",
       description:
-        "Pins the menu to the bottom edge of the screen at full width when the window is taller than it is wide",
+        "Pins the menu to the bottom edge of the screen, full width, in portrait.",
     },
     isNoFixedHeightOptions: {
       control: "boolean",
       description:
-        "With `maxHeight`, scrolls the items as they are instead of in the virtualised list, for items taller or shorter than 32px",
+        "Renders the children in a plain scrollbar instead of the virtualised list, for items whose height is not the 32px the list assumes.",
     },
     useFlexibleHeight: {
       control: "boolean",
       description:
-        "With `isNoFixedHeightOptions`, lets the list shrink below `maxHeight` when its items take less room",
+        "Sizes the menu to its content's width. With `isNoFixedHeightOptions` the list is also capped at `maxHeight` instead of fixed there.",
     },
     disableScrollbarPadding: {
       control: "boolean",
       description:
-        "With `isNoFixedHeightOptions`, removes the space kept for the scrollbar, so an item's hover fill reaches the menu's edge",
+        "Removes the scrollbar's side padding, so an item's hover background reaches the edge. Read only with `isNoFixedHeightOptions`.",
     },
     withDynamicScrollbar: {
       control: "boolean",
       description:
-        "Caps the menu at the room left between the anchor and the window edge on every open, and scrolls the rest",
+        "Measures the room around the anchor on every open and caps the menu at what is left, scrolling the rest. It replaces the virtualised list with a plain scrollbar.",
     },
     topSpace: {
       control: "number",
       description:
-        "With `withDynamicScrollbar`, pixels to keep free between the menu and the top of the window",
+        "(`withDynamicScrollbar` only) Space to leave above the menu, in pixels.",
     },
     bottomSpace: {
       control: "number",
       description:
-        "With `withDynamicScrollbar`, pixels to keep free between the menu and the bottom of the window",
+        "(`withDynamicScrollbar` only) Space to leave below the menu, in pixels.",
     },
     manualX: {
       control: "text",
       description:
-        "Distance from the anchor's edge as a CSS length; inline mode only",
+        "Horizontal distance from the anchor's edge, as a CSS length. Read only with `isDefaultMode` off.",
     },
     manualY: {
       control: "text",
       description:
-        "Distance from the anchor's top or bottom as a CSS length, instead of the anchor's full height; inline mode only",
+        "Vertical distance from the anchor, as a CSS length; the default of 100% opens the menu flush with it. Read only with `isDefaultMode` off.",
     },
     forwardedRef: {
       control: false,
       description:
-        "Ref of the element the menu belongs to; in portal mode the menu is positioned against it, and without it the menu goes to the corner of the window",
+        "Ref of the element the menu belongs to. The default portal mode positions the menu against it; without it the menu is not placed next to anything.",
     },
     appendTo: {
       control: false,
       description:
-        "Element the portal renders the menu into instead of the page body",
+        "Element the portal renders into, instead of `document.body`.",
     },
     clickOutsideAction: {
       action: "clickOutsideAction",
       description:
-        "Called when the backdrop or a listed outside event is clicked, with the event and the state being asked for: the opposite of `open`",
+        "Called when a click lands outside the dropdown, and by the backdrop. The second argument is the state being asked for — the negation of `open`, not the current value.",
     },
     enableOnClickOutside: {
       action: "enableOnClickOutside",
-      description: "Called once each time the menu opens",
+      description: "Called once each time the dropdown opens.",
     },
     eventTypes: {
       control: "object",
       description:
-        "DOM event names listened for on the window while the menu is open; one outside the menu calls `clickOutsideAction`",
+        "DOM event names listened for on `window` to detect a click outside. Nothing is listened for when it is absent; the backdrop is the usual mechanism.",
     },
     forceCloseClickOutside: {
       control: "boolean",
-      description: "Stops the outside-event listeners from being added at all",
+      description:
+        "Drops the mobile default outside-click listeners. An `eventTypes` you pass is still listened for.",
     },
     children: {
       control: false,
-      description: "Items of the menu, normally `DropDownItem`s",
+      description:
+        "Items of the menu, normally `DropDownItem`s. With `maxHeight` set they are virtualised, so each child's height is read from its `height` prop rather than measured.",
     },
     className: {
       control: "text",
-      description: "Class added to the menu element",
+      description: "Applied to the dropdown element.",
     },
     style: {
       control: "object",
-      description: "Inline style merged into the menu element's own",
+      description: "Merged into the dropdown element's inline style.",
     },
     dataTestId: {
       control: "text",
-      description: "Value of the menu element's `data-testid`",
+      description: "Value of `data-testid` on the dropdown.",
       table: {
         defaultValue: { summary: "dropdown" },
       },
     },
     id: {
       control: false,
-      description: "Ignored; no `id` reaches the page",
-    },
-    columnCount: {
-      control: false,
-      description: "Ignored; nothing reads it",
-    },
-    disableOnClickOutside: {
-      control: false,
-      description: "Ignored; nothing reads it",
-    },
-    withBlur: {
-      control: false,
-      description: "Ignored; nothing reads it",
+      description:
+        "`id` of the menu element, for `aria-controls` on the control that opens it.",
     },
   },
 } satisfies Meta<typeof DropDown>;
@@ -258,6 +249,28 @@ const meta = {
 type Story = StoryObj<ComponentProps<typeof DropDown>>;
 
 export default meta;
+
+type PlayContext = Parameters<NonNullable<Story["play"]>>[0];
+
+// The menu stays mounted, in a portal; closed, it is hidden.
+const shownMenu = () =>
+  screen.getAllByTestId("dropdown").find((menu) => menu.checkVisibility());
+
+const openMenu = async ({ canvas, userEvent }: PlayContext, label: string) => {
+  const button = canvas.getByRole("button", { name: label });
+  await userEvent.click(button);
+  await waitFor(() => expect(shownMenu()).toBeDefined());
+  return { button, menu: shownMenu() as HTMLElement };
+};
+
+const menuClosed = () => waitFor(() => expect(shownMenu()).toBeUndefined());
+
+// An open menu renders exactly one backdrop; the click outside lands on it.
+const clickOutside = async (userEvent: PlayContext["userEvent"]) => {
+  const backdrops = screen.getAllByTestId("backdrop");
+  await expect(backdrops).toHaveLength(1);
+  await userEvent.click(backdrops[0]);
+};
 
 const BasicTemplate = (args: ComponentProps<typeof DropDown>) => {
   const [isOpen, setIsOpen] = React.useState(false);
@@ -292,12 +305,32 @@ export const Default: Story = {
   args: {
     directionX: "right",
     directionY: "bottom",
+    clickOutsideAction: fn(),
+  },
+  play: async (context) => {
+    const { args, userEvent } = context;
+    await expect(shownMenu()).toBeUndefined();
+
+    const { button, menu } = await openMenu(context, "Open Dropdown");
+    await expect(within(menu).getAllByRole("option")).toHaveLength(3);
+    // Below the button, from its left edge.
+    await expect(menu.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      button.getBoundingClientRect().bottom - 1,
+    );
+    await userEvent.click(within(menu).getByText("Option 2"));
+    await menuClosed();
+
+    // A click anywhere else closes it through clickOutsideAction.
+    await openMenu(context, "Open Dropdown");
+    await clickOutside(userEvent);
+    await menuClosed();
+    await expect(args.clickOutsideAction).toHaveBeenCalled();
   },
   parameters: {
     docs: {
       description: {
         story:
-          "The everyday case: a short menu opened from a button and closed by the next click anywhere else. Press **Open Dropdown**, then change any other prop live in the Controls panel below and open it again.",
+          "The everyday case: a short menu that **Open Dropdown** opens and the next click anywhere else closes.",
       },
       source: {
         code: `const [isOpen, setIsOpen] = useState(false);
@@ -349,7 +382,17 @@ const WithHeadersTemplate = () => {
 };
 
 export const WithHeadersAndSeparators: Story = {
+  name: "With headers and separators",
   render: () => <WithHeadersTemplate />,
+  play: async (context) => {
+    const { menu } = await openMenu(context, "File Actions");
+    await expect(within(menu).getAllByRole("separator")).toHaveLength(2);
+    // A header is a caption: clicking it keeps the menu open.
+    await context.userEvent.click(within(menu).getByText("Edit"));
+    await expect(menu).toBeVisible();
+    await context.userEvent.click(within(menu).getByText("Rename"));
+    await menuClosed();
+  },
   parameters: {
     docs: {
       description: {
@@ -370,6 +413,9 @@ export const WithHeadersAndSeparators: Story = {
     },
   },
 };
+
+const onDisabledMove = fn();
+const onDisabledDelete = fn();
 
 const WithDisabledItemsTemplate = () => {
   const [isOpen, setIsOpen] = React.useState(false);
@@ -393,13 +439,13 @@ const WithDisabledItemsTemplate = () => {
         <DropDownItem label="Share" onClick={() => setIsOpen(false)} />
         <DropDownItem
           label="Move (no permission)"
-          onClick={() => {}}
+          onClick={onDisabledMove}
           disabled
         />
         <DropDownItem isSeparator />
         <DropDownItem
           label="Delete (no permission)"
-          onClick={() => {}}
+          onClick={onDisabledDelete}
           disabled
         />
       </DropDown>
@@ -408,7 +454,25 @@ const WithDisabledItemsTemplate = () => {
 };
 
 export const WithDisabledItems: Story = {
+  name: "With disabled items",
   render: () => <WithDisabledItemsTemplate />,
+  beforeEach: () => {
+    onDisabledMove.mockClear();
+    onDisabledDelete.mockClear();
+  },
+  play: async (context) => {
+    const { menu } = await openMenu(context, "Actions Menu");
+    // Shown, but refusing the click.
+    const move = within(menu)
+      .getByText("Move (no permission)")
+      .closest('[role="option"]') as HTMLElement;
+    await expect(move).toHaveAttribute("aria-disabled", "true");
+    await context.userEvent.click(move);
+    await expect(onDisabledMove).not.toHaveBeenCalled();
+    await expect(menu).toBeVisible();
+    await context.userEvent.click(within(menu).getByText("Edit"));
+    await menuClosed();
+  },
   parameters: {
     docs: {
       description: {
@@ -462,7 +526,24 @@ const ScrollableTemplate = () => {
 };
 
 export const ScrollableList: Story = {
+  name: "Long scrolling list",
   render: () => <ScrollableTemplate />,
+  play: async (context) => {
+    const { userEvent } = context;
+    const { menu } = await openMenu(context, "Long List");
+    await expect(getComputedStyle(menu).height).toBe("200px");
+    // Nothing is highlighted at first; the arrows move the highlight from
+    // the top, and Enter picks the highlighted option.
+    await expect(menu.querySelector('[class*="activeDescendant"]')).toBeNull();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await waitFor(() =>
+      expect(
+        menu.querySelector('[class*="activeDescendant"]'),
+      ).toHaveTextContent("Option 2"),
+    );
+    await userEvent.keyboard("{Enter}");
+    await menuClosed();
+  },
   parameters: {
     docs: {
       description: {
@@ -575,7 +656,38 @@ const DirectionsTemplate = () => {
 };
 
 export const DirectionVariants: Story = {
+  name: "Opening directions",
   render: () => <DirectionsTemplate />,
+  play: async (context) => {
+    const { userEvent } = context;
+    const placed = async (label: string) => {
+      const { button, menu } = await openMenu(context, label);
+      const at = {
+        button: button.getBoundingClientRect(),
+        menu: menu.getBoundingClientRect(),
+      };
+      await clickOutside(userEvent);
+      await menuClosed();
+      return at;
+    };
+
+    const bottomRight = await placed("Bottom Right");
+    await expect(bottomRight.menu.top).toBeGreaterThanOrEqual(
+      bottomRight.button.bottom - 1,
+    );
+    await expect(
+      Math.abs(bottomRight.menu.left - bottomRight.button.left),
+    ).toBeLessThanOrEqual(1);
+
+    const bottomLeft = await placed("Bottom Left");
+    await expect(
+      Math.abs(bottomLeft.menu.right - bottomLeft.button.right),
+    ).toBeLessThanOrEqual(1);
+
+    const topRight = await placed("Top Right");
+    await expect(topRight.menu.top).toBeLessThan(topRight.button.top);
+    await expect(topRight.menu.bottom).toBeLessThan(topRight.button.bottom);
+  },
   parameters: {
     docs: {
       description: {
@@ -624,7 +736,12 @@ const CustomWidthTemplate = () => {
 };
 
 export const CustomWidth: Story = {
+  name: "Custom width",
   render: () => <CustomWidthTemplate />,
+  play: async (context) => {
+    const { menu } = await openMenu(context, "Wide Dropdown");
+    await expect(menu.getBoundingClientRect().width).toBe(300);
+  },
   parameters: {
     docs: {
       description: {
@@ -671,7 +788,13 @@ const SeparatorsTemplate = () => {
 };
 
 export const WithSeparators: Story = {
+  name: "With separators",
   render: () => <SeparatorsTemplate />,
+  play: async (context) => {
+    const { menu } = await openMenu(context, "Edit Menu");
+    await expect(within(menu).getAllByRole("separator")).toHaveLength(2);
+    await expect(within(menu).getAllByRole("option")).toHaveLength(6);
+  },
   parameters: {
     docs: {
       description: {
@@ -720,7 +843,16 @@ const RightToLeftTemplate = () => {
 };
 
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: () => <RightToLeftTemplate />,
+  play: async ({ canvas }) => {
+    // Open from the start, lined up with the button's right edge.
+    await waitFor(() => expect(shownMenu()).toBeDefined());
+    const menu = (shownMenu() as HTMLElement).getBoundingClientRect();
+    const button = canvas.getByRole("button").getBoundingClientRect();
+    await expect(Math.abs(menu.right - button.right)).toBeLessThanOrEqual(1);
+    await expect(menu.width).toBe(200);
+  },
   globals: { direction: "rtl" },
   parameters: {
     layout: "fullscreen",
@@ -730,7 +862,7 @@ export const RightToLeft: Story = {
       story: { inline: false, height: "220px" },
       description: {
         story:
-          "The menu in a right-to-left interface, open from the start: the button sits at the right, the menu lines up with the button's right edge and extends towards the left, and the labels are aligned to the right. The menu renders into the right-to-left container (`appendTo`), because on its own it goes to the end of the page body, outside any `dir` wrapper.",
+          "The menu in a right-to-left interface, open from the start. It lines up with the button's right edge and extends left, with right-aligned labels. It renders into the right-to-left container (`appendTo`), since the page body is outside any `dir` wrapper.",
       },
       source: {
         code: `<div dir="rtl" ref={setContainer}>
@@ -759,7 +891,7 @@ const CssCustomizationTemplate = () => {
       style={
         {
           "--dropdown-radius": "12px",
-          "--dropdown-bg": "#f5f3ff",
+          "--dropdown-bg": "light-dark(#f5f3ff, #221b3a)",
           "--dropdown-border-style": "1px solid #7c3aed",
           "--dropdown-shadow": "0 4px 20px rgba(124, 58, 237, 0.25)",
           "--dropdown-inner-padding": "12px 0",
@@ -789,16 +921,25 @@ const CssCustomizationTemplate = () => {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
   render: () => <CssCustomizationTemplate />,
+  play: async (context) => {
+    const { menu } = await openMenu(context, "Dropdown trigger");
+    const box = getComputedStyle(menu);
+    await expect(box.backgroundColor).toBe("rgb(245, 243, 255)");
+    await expect(box.borderTopLeftRadius).toBe("12px");
+    await expect(box.borderTopColor).toBe("rgb(124, 58, 237)");
+    await expect(box.paddingTop).toBe("12px");
+  },
   parameters: {
     docs: {
       description: {
-        story: `The variables are listed under CSS variables on this page. Press **Dropdown trigger** to open the menu. It renders inline here (\`isDefaultMode={false}\`), inside the wrapper that sets the variables; in the default portal mode the menu is on the page body, outside any wrapper, so set them through the DropDown's own \`style\` prop instead.`,
+        story: `The menu restyled by the variables on its wrapper, opened from **Dropdown trigger**. It renders in place here (\`isDefaultMode={false}\`). In the default portal mode it sits on the page body, so set them through its own \`style\`.`,
       },
       source: {
         code: `<div style={{
   "--dropdown-radius": "12px",
-  "--dropdown-bg": "#f5f3ff",
+  "--dropdown-bg": "light-dark(#f5f3ff, #221b3a)",
   "--dropdown-border-style": "1px solid #7c3aed",
   "--dropdown-shadow": "0 4px 20px rgba(124,58,237,0.25)",
   "--dropdown-inner-padding": "12px 0",

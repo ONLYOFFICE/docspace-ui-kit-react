@@ -1,10 +1,9 @@
+import type { FolderDto, SearchArea } from "@onlyoffice/docspace-api-sdk";
 import type {
-  FolderType,
-  RoomType,
-  FolderDto,
-  SearchArea,
-} from "@onlyoffice/docspace-api-sdk";
-import type { TFileEntrySecurity } from "../../../types";
+  TFileEntrySecurity,
+  TFolderTypeValue as FolderType,
+  TRoomTypeValue as RoomType,
+} from "../../../types";
 
 import type { TSelectorItem, TBreadCrumb } from "../../../components/selector";
 
@@ -20,13 +19,28 @@ export type TGetIcon = (
 ) => React.FC<React.SVGProps<SVGSVGElement>> | string | null;
 
 export type UseRoomsHelperProps = TUseInputItemHelper & {
-  isAgent?: boolean;
   searchValue?: string;
   searchArea?: SearchArea | string;
   disableThirdParty?: boolean;
   isRoomsOnly: boolean;
   roomType?: RoomType | RoomType[];
   formsSection?: boolean;
+  /**
+   * The "Private" section is open: the listing asks for the PrivateRooms
+   * search area and offers no room creation and no Recent / Favorites rows.
+   */
+  privateSection?: boolean;
+  /**
+   * The room types the Rooms section lists when no `roomType` is given.
+   * Defaults to the ordinary rooms; a host adds Instructions or Knowledge
+   * rooms when what it carries can land there.
+   */
+  roomsSectionTypes?: RoomType[];
+  /**
+   * Set while the "AI rooms" section is open: the room types it lists. The
+   * listing then asks for the AiHub search area and offers no room creation.
+   */
+  aiRoomsSectionTypes?: RoomType[];
   excludeItems?: (number | string | undefined)[];
   isInit: boolean;
   createDefineRoomLabel?: string;
@@ -45,13 +59,18 @@ export type UseRoomsHelperProps = TUseInputItemHelper & {
   setTotal: (value: number) => void;
   setIsRoot?: (value: boolean) => void;
   setSelectedItemType?: React.Dispatch<
-    React.SetStateAction<"rooms" | "files" | "agents" | undefined>
+    React.SetStateAction<"rooms" | "files" | undefined>
   >;
   setSelectedItemSecurity?: React.Dispatch<
     React.SetStateAction<TFileEntrySecurity | undefined>
   >;
   setSelectedTreeNode?: React.Dispatch<React.SetStateAction<FolderDto>>;
   isRoomDisabled?: (room: FolderDto) => boolean;
+  getRoomIcon?: (room: FolderDto) => React.ReactElement | undefined;
+  /** Receives a failed room-list request in place of the error toast. */
+  onLoadError?: (error: unknown) => void;
+  /** The hint shown on a disabled room (`disabledText`); read for every room, used for the disabled ones. */
+  getRoomDisabledText?: (room: FolderDto) => string | undefined;
   recentFolder?: FolderDto | null;
   favoritesFolder?: FolderDto | null;
   withRecentTreeFolder?: boolean;
@@ -60,6 +79,7 @@ export type UseRoomsHelperProps = TUseInputItemHelper & {
 
 export type UseAgentsHelperProps = TUseInputItemHelper & {
   searchValue?: string;
+  onCreateAIAgent?: () => void;
   // isRoomsOnly: boolean;
   excludeItems?: (number | string | undefined)[];
   isInit: boolean;
@@ -76,7 +96,7 @@ export type UseAgentsHelperProps = TUseInputItemHelper & {
   setTotal: (value: number) => void;
   setIsRoot?: (value: boolean) => void;
   setSelectedItemType?: React.Dispatch<
-    React.SetStateAction<"rooms" | "files" | "agents" | undefined>
+    React.SetStateAction<"rooms" | "files" | undefined>
   >;
   setSelectedItemSecurity?: React.Dispatch<
     React.SetStateAction<TFileEntrySecurity | undefined>
@@ -96,7 +116,7 @@ export type UseSocketHelperProps = {
   disabledItems: (string | number)[];
   disabledFolderType?: FolderType;
   filterParam?: string | number;
-  withCreate?: boolean;
   disableBySecurity?: string;
   isRoomDisabled?: (room: FolderDto) => boolean;
+  getRoomIcon?: (room: FolderDto) => React.ReactElement | undefined;
 };

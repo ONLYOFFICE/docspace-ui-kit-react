@@ -52,10 +52,8 @@
       --filled-button-hover-background-color: #{$gray-dark-strong};
       --filled-button-active-background-color: #{$gray-dark-mid};
 
-      --filled-button-icon-color: #{$dark-gray-dark};
       --filled-button-text-color: #{$dark-gray-dark};
 
-      --filled-button-icon-color-hover: #{$white};
       --filled-button-text-color-hover: #{$white};
 
       --button-background-accent: color-mix(in srgb, white 15%, transparent);
@@ -123,10 +121,8 @@
   --filled-button-hover-background-color: #{$light-gray-selected};
   --filled-button-active-background-color: #{$gray-strong};
 
-  --filled-button-icon-color: #{$light-gray-dark};
   --filled-button-text-color: #{$gray-text};
 
-  --filled-button-icon-color-hover: #{$light-gray-dark};
   --filled-button-text-color-hover: #{$gray-text};
 
   --button-background-accent: var(
@@ -179,6 +175,17 @@
 
   &:focus {
     outline: none;
+  }
+
+  // The pointer gets no ring; the keyboard does, in the accent and clear of
+  // the button so it shows on the primary variant's accent background too.
+  &:focus-visible {
+    outline: 2px solid
+      var(
+        --button-focus-color,
+        var(--accent-main, var(--color-scheme-main-accent, #{$light-blue-main}))
+      );
+    outline-offset: 2px;
   }
 
   &.extraSmall {

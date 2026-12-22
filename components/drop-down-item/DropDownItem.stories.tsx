@@ -1,6 +1,7 @@
 import type { CSSProperties, ComponentProps } from "react";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, within } from "storybook/test";
 
 import SettingsReactSvgUrl from "../../assets/settings.react.svg?url";
 
@@ -18,25 +19,24 @@ const meta = {
     label: {
       control: "text",
       description:
-        "Text or node shown in the item; a string also becomes the hover title",
+        "Text of the row. A string also becomes the row's hover tooltip.",
     },
     icon: {
       control: "text",
       description:
-        "Icon before the label: a component or element rendered as given, or a URL — a path with `.svg` or `images/` is inlined, anything else becomes an image",
+        "Icon at the start of the item: a component, an element or a URL. A same-origin `.svg` or an SVG data URL is inlined; any other URL becomes an `<img>`.",
     },
     disabled: {
       control: "boolean",
       description:
-        "Greys the item out and stops `onClick`; inside `DropDown` the item is dropped from the list unless `showDisabledItems` is set",
+        "Stops `onClick` firing and greys the item out. The enclosing `DropDown` also drops disabled items from its list unless `showDisabledItems` is set.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     isSeparator: {
       control: "boolean",
-      description:
-        "Renders a one-pixel line between items instead of any content",
+      description: "Renders a divider line in place of the label and children.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -44,7 +44,7 @@ const meta = {
     isHeader: {
       control: "boolean",
       description:
-        "Renders a taller, non-clickable section title with a line under it",
+        "Renders the row as a menu title: taller, with a line under it and no hover or pressed look.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -52,7 +52,7 @@ const meta = {
     isSelected: {
       control: "boolean",
       description:
-        "Marks the item as the current choice: sets `aria-selected` and calls `onClickSelectedItem` on click; it is highlighted only while also disabled",
+        "Sets `aria-selected` and sends clicks to `onClickSelectedItem`. It paints the background only on a disabled item.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -60,28 +60,28 @@ const meta = {
     isSubMenu: {
       control: "boolean",
       description:
-        "Shows an arrow at the end of the row; it points the other way in right-to-left and turns down with `isActive`",
+        "Draws a trailing arrow for a row that leads to a submenu. It opens nothing by itself.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     isModern: {
       control: "boolean",
-      description: "Narrows the side padding of the row to 8px",
+      description: "Narrows the row's side padding to 8px.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     noHover: {
       control: "boolean",
-      description: "Keeps the background unchanged under the pointer",
+      description: "Turns off the background on hover.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     noActive: {
       control: "boolean",
-      description: "Keeps the background unchanged while the item is pressed",
+      description: "Turns off the background while the row is pressed.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -89,30 +89,28 @@ const meta = {
     withToggle: {
       control: "boolean",
       description:
-        "Shows a switch at the end of the row; changing it calls `onClick`",
+        "Shows a switch at the end of the row; its change calls `onClick`.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     checked: {
       control: "boolean",
-      description: "Whether the switch shown by `withToggle` is on",
+      description: "Turns that switch on. It needs `withToggle`.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     isBeta: {
       control: "boolean",
-      description:
-        "Shows a beta badge at the end of the row, labelled by `betaLabel`",
+      description: "Shows a purple beta badge after the label.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     isPaidBadge: {
       control: "boolean",
-      description:
-        "Shows a paid badge at the end of the row, labelled by `badgeLabel` or `paidLabel`",
+      description: "Shows a paid-plan badge after the label.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -120,7 +118,7 @@ const meta = {
     textOverflow: {
       control: "boolean",
       description:
-        "Cuts the whole row off with an ellipsis when it is wider than the item",
+        "Makes the row a block instead of a flex row, so its own ellipsis applies to a long label.",
       table: {
         defaultValue: { summary: "false" },
       },
@@ -128,7 +126,7 @@ const meta = {
     fillIcon: {
       control: "boolean",
       description:
-        "Recolours an icon given as a URL to the item's icon colour; off, the icon keeps its own colours",
+        "Paints an inlined SVG icon in the item's icon colour. Off, it keeps its own colours.",
       table: {
         defaultValue: { summary: "true" },
       },
@@ -136,118 +134,123 @@ const meta = {
     isActiveDescendant: {
       control: "boolean",
       description:
-        "Paints the item with the hover background as the one keyboard navigation is on; ignored while disabled",
+        "Highlights the row the arrow keys reached, with a ring and the hover background.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     minWidth: {
       control: "text",
-      description: "Minimum width of the item, as a CSS length",
+      description: "Minimum width of the row, as a CSS length.",
     },
     onClick: {
       action: "clicked",
       description:
-        "Called on a click on the item and on a change of its switch; not called while disabled",
+        "Called on a click on the item, and on a change of the toggle when `withToggle` is set — hence the event union. It is not called while the item is disabled.",
     },
     isActive: {
       control: "boolean",
       description:
-        "Highlights the item with the selected background; on a submenu entry it also turns the arrow down",
+        "Paints the selected background. On a submenu row it also turns the arrow down.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     withoutIcon: {
       control: "boolean",
-      description: "Hides the icon even when `icon` is set",
+      description: "Hides the icon even when `icon` is set.",
       table: {
         defaultValue: { summary: "false" },
       },
     },
     withHeaderArrow: {
       control: "boolean",
-      description: "Shows a back arrow before the label of a header item",
+      description:
+        "Puts a back arrow before a header's title. It does nothing without `isHeader`.",
     },
     headerArrowAction: {
       action: "headerArrowAction",
-      description: "Called when the back arrow of a header item is clicked",
+      description:
+        "Called by a click on the header's back arrow, before the row's own click handling.",
     },
     children: {
       control: false,
       description:
-        "Content of the item, rendered only when `label` is empty — never next to it",
+        "Content of the item, used **instead of** `label` — it is rendered only when `label` is empty, not alongside it. `additionalElement` is the one that comes after the label.",
     },
     additionalElement: {
       control: false,
-      description: "Element placed at the end of the row, after the label",
+      description:
+        "Node at the end of the row, after the badges and the external link.",
     },
     description: {
       control: "text",
       description:
-        "Second line under the label, always visible; the item grows to fit it",
+        "Second line under the label, always visible: what choosing the item means. It shows only with a `label`, and the row grows to fit it.",
     },
     truncateText: {
       control: "boolean",
       description:
-        "Cuts the label alone off with an ellipsis, so the elements at the end of the row stay visible",
+        "Cuts a long label off with an ellipsis, keeping the rest of the row in place.",
     },
     betaLabel: {
       control: "text",
       description:
-        "Text of the beta badge, used instead of the host's own constant",
+        "Text of the beta badge, used instead of the host's own constant.",
     },
     paidLabel: {
       control: "text",
       description:
-        "Text of the paid badge, used instead of the translated default",
+        "Text of the paid badge, used instead of the translated default. `badgeLabel` wins over it.",
     },
     badgeLabel: {
       control: "text",
-      description: "Text of the paid badge; takes precedence over `paidLabel`",
+      description:
+        "Text of the paid badge. It wins over `paidLabel` and the translated default.",
     },
     withExternalLink: {
       control: "boolean",
       description:
-        "Shows an external-link icon at the end of the row, when `externalLinkPath` is also set",
+        "Shows an external-link icon at the end of the row. It needs `externalLinkPath` as well.",
     },
     externalLinkPath: {
       control: "text",
       description:
-        "Must be non-empty for the external-link icon to show; the item does not navigate to it itself",
+        "Address of the external-link icon. It becomes the icon's `href` only together with `onExternalLinkClick`.",
     },
     onExternalLinkClick: {
       action: "onExternalLinkClick",
       description:
-        "Called when the external-link icon is clicked, without calling `onClick`",
+        "Called on a plain click of the external-link icon, in place of following the `href`. A middle or modified click is left to the browser.",
     },
     onClickSelectedItem: {
       action: "onClickSelectedItem",
-      description: "Called when an item with `isSelected` is clicked",
+      description:
+        "Called on every click of an item marked `isSelected`, a disabled one included.",
     },
     onMouseDown: {
       action: "onMouseDown",
-      description: "Called when a mouse button is pressed on the item",
+      description: "Called on a mouse press on the row, before the click.",
     },
     stopMouseDownPropagation: {
       control: "boolean",
       description:
-        "Keeps a mouse press on the item from reaching the page, so a menu that closes on an outside press stays open until the click",
+        "Keeps a mouse press on the row from reaching the page, so a click-outside handler does not close the menu before the click lands.",
     },
     setOpen: {
       action: "setOpen",
       description:
-        "Called with `false` after every click, disabled ones included, so the enclosing menu can close",
+        "Called with `false` after a click, a disabled item's included, for the enclosing menu to close itself. A disabled item with `tooltip` on a touch device skips it.",
     },
     tooltip: {
       control: "text",
       description:
-        "Hint shown on a touch device when a disabled item is tapped; needs `RootTooltip` mounted",
+        "Hint shown when the item is disabled, on a touch device only. It needs `RootTooltip` mounted, and it does nothing on an enabled item or with a pointer.",
     },
     tabIndex: {
       control: "number",
       description:
-        "Position in the Tab order; the default keeps the item off it",
+        "Position in the tab order. The default of -1 keeps the item off it.",
       table: {
         defaultValue: { summary: "-1" },
       },
@@ -255,27 +258,28 @@ const meta = {
     height: {
       control: "number",
       description:
-        "Height in pixels the enclosing `DropDown` reserves for the item in its list; the item's own height does not follow it",
+        "Height the enclosing `DropDown` reserves for this item in its virtualised list, in pixels. It does not resize the row, and it reaches the DOM as an attribute.",
     },
     heightTablet: {
       control: "number",
-      description: "The same as `height`, used on a tablet-width window",
+      description:
+        "The same, used instead of `height` on a tablet-width viewport. Unlike `height`, it stays off the DOM.",
     },
     className: {
       control: "text",
-      description: "Class name added to the item",
+      description: "Extra class name for the row.",
     },
     style: {
       control: "object",
-      description: "Inline styles of the item",
+      description: "Inline styles for the row.",
     },
     id: {
       control: "text",
-      description: "Id of the item element",
+      description: "HTML id of the row.",
     },
     testId: {
       control: "text",
-      description: "Value of `data-testid` on the item",
+      description: "Value of `data-testid` on the item.",
       table: {
         defaultValue: { summary: '"drop-down-item"' },
       },
@@ -286,6 +290,8 @@ const meta = {
 type Story = StoryObj<ComponentProps<typeof DropDownItem>>;
 
 export default meta;
+
+const left = (element: Element) => element.getBoundingClientRect().left;
 
 const Wrapper = (props: { children: React.ReactNode }) => {
   return (
@@ -306,12 +312,16 @@ export const Default: Story = {
   render: (args) => <DropDownItem {...args} />,
   args: {
     label: "Default Item",
+    onClick: fn(),
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("option", { name: "Default Item" }));
+    await expect(args.onClick).toHaveBeenCalledTimes(1);
   },
   parameters: {
     docs: {
       description: {
-        story:
-          "A plain item with a label, the row a menu is made of; change any other prop live in the Controls panel below.",
+        story: "A plain item with a label, the row a menu is made of.",
       },
       source: {
         code: `<DropDownItem label="Default Item" onClick={handleClick} />`,
@@ -343,7 +353,18 @@ const WithDescriptionTemplate = () => {
 };
 
 export const WithDescription: Story = {
+  name: "With a description",
   render: () => <WithDescriptionTemplate />,
+  play: async ({ canvas }) => {
+    // The explanation sits on a line of its own under the label.
+    const editor = canvas.getByRole("option", { name: /^Editor/ });
+    const label = within(editor).getByText("Editor");
+    const description = within(editor).getByText(/^Can edit the document/);
+    await expect(description).toBeVisible();
+    await expect(
+      description.getBoundingClientRect().top,
+    ).toBeGreaterThanOrEqual(label.getBoundingClientRect().bottom);
+  },
   parameters: {
     docs: {
       description: {
@@ -375,12 +396,22 @@ const ItemTypesTemplate = () => {
 };
 
 export const ItemTypes: Story = {
+  name: "Item kinds",
   render: () => <ItemTypesTemplate />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("separator")).toBeInTheDocument();
+    await expect(
+      canvas.getByRole("option", { name: "Selected Item" }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      canvas.getByRole("option", { name: "Disabled Item" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "The building blocks of a menu, top to bottom: **Header Item** — a section title with a line under it (`isHeader`); **Regular Item** and **With Icon** — plain rows, with and without an icon (`icon`); a separator line (`isSeparator`); **Selected Item** — the current choice, highlighted (`isActive`) and announced as selected (`isSelected`); **Disabled Item** — greyed out and not clickable (`disabled`).",
+          "The building blocks of a menu, top to bottom:\n\n- **Header Item** — a section title (`isHeader`).\n- **Regular Item** and **With Icon** — plain rows (`icon`).\n- A separator line (`isSeparator`).\n- **Selected Item** — highlighted (`isActive`) and announced as selected (`isSelected`).\n- **Disabled Item** — greyed out and not clickable (`disabled`).",
       },
       source: {
         code: `<DropDownItem isHeader label="Header Item" />
@@ -404,12 +435,19 @@ const WithToggleTemplate = () => {
 };
 
 export const WithToggle: Story = {
+  name: "With a switch",
   render: () => <WithToggleTemplate />,
+  play: async ({ canvas }) => {
+    const toggleOf = (name: string) =>
+      within(canvas.getByRole("option", { name })).getByRole("checkbox");
+    await expect(toggleOf("Toggle On")).toBeChecked();
+    await expect(toggleOf("Toggle Off")).not.toBeChecked();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "A menu entry that switches an option on and off in place, without opening a dialog: **Toggle Off** and **Toggle On** show both positions (`withToggle`, `checked`); a change of the switch calls `onClick`.",
+          "**Toggle Off** and **Toggle On**: entries that switch an option in place, without a dialog (`withToggle`, `checked`). A change of the switch calls `onClick`.",
       },
       source: {
         code: `<DropDownItem label="Toggle Off" withToggle checked={false} />
@@ -439,12 +477,25 @@ const WithBadgesTemplate = () => {
 };
 
 export const WithBadges: Story = {
+  name: "With badges",
   render: () => <WithBadgesTemplate />,
+  play: async ({ canvas }) => {
+    await expect(
+      within(canvas.getByRole("option", { name: /New Feature/ })).getByText(
+        "Beta",
+      ),
+    ).toBeVisible();
+    await expect(
+      within(canvas.getByRole("option", { name: /Premium Feature/ })).getByText(
+        "Pro",
+      ),
+    ).toBeVisible();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Badges tell the reader before clicking that an entry is new or needs a paid plan: **New Feature** carries a beta badge (`isBeta`, `betaLabel`), **Premium Feature** a paid one (`isPaidBadge`, `paidLabel`).",
+          "**New Feature** carries a beta badge (`isBeta`, `betaLabel`), **Premium Feature** a paid one (`isPaidBadge`, `paidLabel`). A badge says before the click that an entry is new or paid.",
       },
       source: {
         code: `<DropDownItem label="New Feature" icon={SettingsIcon} isBeta betaLabel="Beta" />
@@ -469,12 +520,25 @@ const SubmenuTemplate = () => {
 };
 
 export const Submenu: Story = {
+  name: "Submenu entries",
   render: () => <SubmenuTemplate />,
+  play: async ({ canvas }) => {
+    const arrow = (name: string) =>
+      canvas
+        .getByRole("option", { name })
+        .querySelector('[class*="submenuArrow"]') as HTMLElement;
+    await expect(arrow("Open Submenu")).toBeVisible();
+    await expect(arrow("Open Submenu")).toHaveStyle({ transform: "none" });
+    // The open entry's arrow is turned down.
+    await expect(arrow("Active Submenu")).toHaveStyle({
+      transform: "matrix(0, 1, -1, 0, 0, 0)",
+    });
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "An arrow at the end of the row tells the reader the entry leads to more options: **Open Submenu** shows it pointing sideways (`isSubMenu`), **Active Submenu** — the entry whose submenu is open — highlighted with the arrow turned down (`isActive`).",
+          "**Open Submenu** ends in a sideways arrow: the entry leads to more options (`isSubMenu`). **Active Submenu**, whose submenu is open, is highlighted with the arrow turned down (`isActive`).",
       },
       source: {
         code: `<DropDownItem label="Open Submenu" icon={SettingsIcon} isSubMenu />
@@ -502,12 +566,23 @@ const WithAdditionalElementTemplate = () => {
 };
 
 export const WithAdditionalElement: Story = {
+  name: "With a trailing element",
   render: () => <WithAdditionalElementTemplate />,
+  play: async ({ canvas }) => {
+    const save = canvas.getByRole("option", { name: /^Save/ });
+    const shortcut = within(save).getByText("Ctrl+S");
+    await expect(left(shortcut)).toBeGreaterThan(
+      left(within(save).getByText("Save")),
+    );
+    await expect(
+      within(canvas.getByRole("option", { name: /^Copy/ })).getByText("Ctrl+C"),
+    ).toBeVisible();
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "Any element can sit at the end of the row, such as the keyboard shortcut of a command: **Save** and **Copy** show theirs on the right (`additionalElement`).",
+          "**Save** and **Copy** end in their keyboard shortcuts (`additionalElement`). Any element can sit at the end of the row.",
       },
       source: {
         code: `<DropDownItem label="Save" icon={SettingsIcon} additionalElement={<span>Ctrl+S</span>} />
@@ -537,14 +612,21 @@ const HeaderWithArrowTemplate = ({
 };
 
 export const HeaderWithArrow: Story = {
+  name: "Header with a back arrow",
   render: (args) => (
     <HeaderWithArrowTemplate headerArrowAction={args.headerArrowAction} />
   ),
+  args: { headerArrowAction: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    const header = canvas.getByRole("option", { name: "Header with Back" });
+    await userEvent.click(header.querySelector("svg") as SVGElement);
+    await expect(args.headerArrowAction).toHaveBeenCalledTimes(1);
+  },
   parameters: {
     docs: {
       description: {
         story:
-          "A nested menu level needs a way back: **Header with Back** shows an arrow before the title (`isHeader`, `withHeaderArrow`); click it to see `headerArrowAction` in the Actions panel.",
+          "**Header with Back** has an arrow before the title, the way back from a nested level (`isHeader`, `withHeaderArrow`). A click on the arrow calls `headerArrowAction`.",
       },
       source: {
         code: `<DropDownItem
@@ -571,7 +653,17 @@ const TextOverflowTemplate = () => {
 };
 
 export const WithTextOverflow: Story = {
+  name: "Long labels",
   render: () => <TextOverflowTemplate />,
+  play: async ({ canvas }) => {
+    // The row itself cuts the label.
+    const row = canvas.getByRole("option");
+    await expect(row.scrollWidth).toBeGreaterThan(row.clientWidth);
+    await expect(row).toHaveStyle({
+      textOverflow: "ellipsis",
+      whiteSpace: "nowrap",
+    });
+  },
   parameters: {
     docs: {
       description: {
@@ -586,6 +678,7 @@ export const WithTextOverflow: Story = {
 };
 
 export const WithExternalLink: Story = {
+  name: "With an external link",
   render: (args) => (
     <Wrapper>
       <DropDownItem {...args} />
@@ -596,12 +689,29 @@ export const WithExternalLink: Story = {
     icon: SettingsReactSvgUrl,
     withExternalLink: true,
     externalLinkPath: "https://example.com/help",
+    onClick: fn(),
+    onExternalLinkClick: fn(),
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    // The icon is a real link: it has the address and a name, and it is
+    // reachable with the keyboard.
+    const external = canvas.getByRole("link", { name: "Open Help center" });
+    await expect(external).toHaveAttribute("href", "https://example.com/help");
+    await expect(external).toHaveAttribute("target", "_blank");
+    external.focus();
+    await expect(external).toHaveFocus();
+    // With onExternalLinkClick the plain click is left to the callback.
+    await userEvent.click(external);
+    await expect(args.onExternalLinkClick).toHaveBeenCalledTimes(1);
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onExternalLinkClick).toHaveBeenCalledTimes(2);
+    await expect(args.onClick).not.toHaveBeenCalled();
   },
   parameters: {
     docs: {
       description: {
         story:
-          "An entry can carry a second target at its end: **Help center** shows an external-link icon (`withExternalLink`, `externalLinkPath`); click the icon to see `onExternalLinkClick` in the Actions panel while `onClick` stays silent, and open the link from that callback yourself.",
+          '**Help center** ends in an external-link icon (`withExternalLink`, `externalLinkPath`), a focusable link named "Open Help center". A plain click on it calls `onExternalLinkClick`, not `onClick`. Without that callback the icon does nothing.',
       },
       source: {
         code: `<DropDownItem
@@ -609,7 +719,7 @@ export const WithExternalLink: Story = {
   icon={SettingsIcon}
   withExternalLink
   externalLinkPath="https://example.com/help"
-  onExternalLinkClick={() => window.open(helpUrl, "_blank")}
+  onExternalLinkClick={() => navigate("/help")}
 />`,
       },
     },
@@ -642,8 +752,22 @@ const RightToLeftTemplate = () => (
 );
 
 export const RightToLeft: Story = {
+  name: "Right to left",
   render: () => <RightToLeftTemplate />,
   globals: { direction: "rtl" },
+  play: async ({ canvas }) => {
+    const [settings, more, notifications] = canvas.getAllByRole("option");
+    // The icon on the right of the label, the arrow and the switch at the
+    // left end.
+    const iconOf = (option: HTMLElement) =>
+      option.querySelector('[class*="iconWrapper"]') as Element;
+    const label = settings.querySelector('[dir="auto"]') as Element;
+    await expect(left(iconOf(settings))).toBeGreaterThan(left(label));
+    const arrow = more.querySelector('[class*="submenuArrow"]') as Element;
+    await expect(left(arrow)).toBeLessThan(left(iconOf(more)));
+    const toggle = within(notifications).getByRole("checkbox");
+    await expect(left(toggle)).toBeLessThan(left(iconOf(notifications)));
+  },
   parameters: {
     noPadding: true,
     docs: {
@@ -651,7 +775,7 @@ export const RightToLeft: Story = {
       story: { inline: false, height: "130px" },
       description: {
         story:
-          'The same rows under a right-to-left interface: the icons move to the right of the labels, and the submenu arrow and the switch move to the left end, the arrow mirrored to point left. The direction comes from the theme\'s `interfaceDirection` (the Direction toolbar); the wrapper also carries `dir="rtl"` for the rules that read the DOM direction.',
+          'The same rows under a right-to-left interface. The icons sit right of the labels; the submenu arrow and the switch move to the left end, the arrow pointing left. The direction comes from the theme\'s `interfaceDirection`; the wrapper also carries `dir="rtl"`.',
       },
       source: {
         code: `<div dir="rtl">
@@ -665,46 +789,74 @@ export const RightToLeft: Story = {
 };
 
 export const CssCustomization: Story = {
+  name: "CSS variables",
+  play: async () => {
+    const custom = screen.getByRole("option", { name: "Custom Item" });
+    await expect(custom).toHaveStyle({
+      height: "40px",
+      color: "rgb(76, 29, 149)",
+      fontSize: "14px",
+    });
+    await expect(screen.getByRole("option", { name: "Header" })).toHaveStyle({
+      height: "56px",
+    });
+    await expect(
+      screen.getByRole("option", { name: "Disabled Item" }),
+    ).toHaveStyle({ color: "rgb(167, 139, 250)" });
+  },
   render: () => (
     <div
-      style={
-        {
-          position: "relative",
-          height: "20px",
-          width: "240px",
-          "--drop-down-item-color": "#4c1d95",
-          "--drop-down-item-icon-fill": "#7c3aed",
-          "--drop-down-item-hover-bg": "#ede9fe",
-          "--drop-down-item-divider": "#c4b5fd",
-          "--drop-down-item-disabled-color": "#a78bfa",
-          "--drop-down-item-height": "40px",
-          "--drop-down-item-font-size": "14px",
-          "--drop-down-item-font-weight": "400",
-          "--drop-down-item-padding": "0 20px",
-          "--drop-down-item-header-height": "56px",
-          "--drop-down-item-header-font-size": "18px",
-        } as CSSProperties
-      }
+      style={{
+        height: "240px",
+        overflow: "hidden",
+        transform: "translateZ(0)",
+      }}
     >
-      <DropDown
-        open
-        directionY="bottom"
-        fixedDirection
-        isDefaultMode={false}
-        showDisabledItems
+      <div
+        style={
+          {
+            position: "relative",
+            height: "20px",
+            width: "240px",
+            "--drop-down-item-color": "light-dark(#4c1d95, #c4b5fd)",
+            "--drop-down-item-icon-fill": "#7c3aed",
+            "--drop-down-item-hover-bg": "light-dark(#ede9fe, #2a2147)",
+            "--drop-down-item-divider": "light-dark(#c4b5fd, #4c3d80)",
+            "--drop-down-item-disabled-color": "#a78bfa",
+            "--drop-down-item-height": "40px",
+            "--drop-down-item-font-size": "14px",
+            "--drop-down-item-font-weight": "400",
+            "--drop-down-item-padding": "0 20px",
+            "--drop-down-item-header-height": "56px",
+            "--drop-down-item-header-font-size": "18px",
+          } as CSSProperties
+        }
       >
-        <DropDownItem isHeader label="Header" />
-        <DropDownItem label="Custom Item" icon={SettingsReactSvgUrl} />
-        <DropDownItem label="Another Item" icon={SettingsReactSvgUrl} />
-        <DropDownItem isSeparator />
-        <DropDownItem label="Disabled Item" disabled />
-      </DropDown>
+        <DropDown
+          open
+          directionY="bottom"
+          fixedDirection
+          isDefaultMode={false}
+          showDisabledItems
+        >
+          <DropDownItem isHeader label="Header" />
+          <DropDownItem label="Custom Item" icon={SettingsReactSvgUrl} />
+          <DropDownItem label="Another Item" icon={SettingsReactSvgUrl} />
+          <DropDownItem isSeparator />
+          <DropDownItem label="Disabled Item" disabled />
+        </DropDown>
+      </div>
     </div>
   ),
   parameters: {
     docs: {
       description: {
-        story: `Every overridable variable set on one wrapper -- the variables are listed under CSS variables on this page. **Header** shows the header height, font size and the line under it, **Custom Item** and **Another Item** the text and icon colors, row height, font and padding — hover them for the hover background — the separator its color, and **Disabled Item** the disabled text color (\`showDisabledItems\` keeps it in the list).`,
+        story: `Every overridable variable set on one wrapper.
+
+- **Header** — the header height, font size and the line under it.
+- **Custom Item** and **Another Item** — text and icon colours, row height, font, padding and hover background.
+- The separator: its colour.
+- **Disabled Item** — the disabled text colour; \`showDisabledItems\` keeps it in the list.`,
       },
     },
   },

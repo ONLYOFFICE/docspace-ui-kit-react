@@ -11,6 +11,7 @@ import {
   type OnFilesAttached,
 } from "./attach-files";
 import { notifyAttachmentLimit } from "./notices";
+import { rememberDeviceUpload, removeDeviceUpload } from "./device-uploads";
 import type { AttachmentCap } from "./attachment-limit";
 import { reserveAttachmentChips } from "./limits";
 
@@ -19,9 +20,36 @@ type AttachmentsStore = ReturnType<typeof useStores>["useAttachmentsStore"];
 // Archives make no sense as chat attachments: the AI backend cannot extract
 // text from them, so they are rejected up front with the same "unsupported
 // file type" toast the uploader always showed. Extension-based on purpose —
-// browsers report unreliable (often empty) mime types for archives.
+// browsers report unreliable (often empty) mime types for archives. Kept next
+// to the settings-driven check below as the floor for a portal whose settings
+// could not be read.
 const ARCHIVE_EXTENSION =
   /\.(zip|rar|7z|tar|gz|tgz|bz2|tbz2?|xz|txz|zst|lz|lzma|cab|iso)$/i;
+
+// Lower-cased extension with its dot, the form the portal files settings list
+// extensions in.
+const getExtension = (name: string): string => {
+  const dot = name.lastIndexOf(".");
+  return dot === -1 ? "" : name.slice(dot).toLowerCase();
+};
+
+/**
+ * What the AI backend takes as a chat attachment, read off the portal files
+ * settings: a picture, or a format it can extract text from. Anything else it
+ * refuses at attach time with a bare 400 -- after the file was already
+ * uploaded to the portal (Bug 85645). `undefined` when the settings do not
+ * name both lists: then only archives are refused here and the backend stays
+ * the judge of the rest.
+ */
+const getAttachableExtensions = (settings?: {
+  extsImage?: string[] | null;
+  extsFilesVectorized?: string[] | null;
+}): Set<string> | undefined => {
+  const images = settings?.extsImage;
+  const readable = settings?.extsFilesVectorized;
+  if (!images?.length || !readable?.length) return undefined;
+  return new Set([...images, ...readable].map((ext) => ext.toLowerCase()));
+};
 
 // Mirrors the server-side default (SetupInfo.ChunkUploadSize); used only
 // when the portal files settings cannot be fetched.
@@ -56,6 +84,8 @@ export type UploadFilesToChatDeps = {
   // portal files; when absent they land in My documents.
   entityId?: string;
   foldersApi: TApiContext["foldersApi"];
+  // Removes an upload whose loading chip was dismissed while it uploaded.
+  filesApi: TApiContext["filesApi"];
   operationsApi: TApiContext["operationsApi"];
   filesSettingsApi: TApiContext["filesSettingsApi"];
   useAttachmentsStore: AttachmentsStore;
@@ -80,7 +110,8 @@ export type UploadFilesToChatDeps = {
  * with a stored portal file instead of a raw in-memory draft.
  *
  * Shared by the device picker (`<input onChange>`) and drag-and-drop, so both
- * routes behave identically. Archives are rejected up front; per-file failures
+ * routes behave identically. Archives and formats the AI backend does not take
+ * are rejected up front, before anything is uploaded; per-file failures
  * are collected and surfaced in a single toast without sinking the batch.
  */
 export const uploadFilesToChat = async (
@@ -88,6 +119,7 @@ export const uploadFilesToChat = async (
   {
     entityId,
     foldersApi,
+    filesApi,
     operationsApi,
     filesSettingsApi,
     useAttachmentsStore,
@@ -98,9 +130,26 @@ export const uploadFilesToChat = async (
 ): Promise<void> => {
   if (allPicked.length === 0) return;
 
-  const unsupported = allPicked
-    .filter((f) => ARCHIVE_EXTENSION.test(f.name))
-    .map((f) => f.name);
+  // The server rejects chunks above its configured limit, so the chunk size
+  // comes from the portal files settings -- and so do the formats the AI
+  // backend accepts, which is why they are read before anything else.
+  let chunkSize = DEFAULT_CHUNK_UPLOAD_SIZE;
+  let attachable: Set<string> | undefined;
+  try {
+    const settingsRes = await filesSettingsApi.getFilesSettings();
+    const settings = settingsRes.data.response;
+    chunkSize = settings?.chunkUploadSize ?? DEFAULT_CHUNK_UPLOAD_SIZE;
+    attachable = getAttachableExtensions(settings);
+  } catch {
+    // Keep the defaults; worst case an oversized chunk is rejected and the
+    // file is reported as failed, or the backend refuses a format itself.
+  }
+
+  const isUnsupported = (f: File) =>
+    ARCHIVE_EXTENSION.test(f.name) ||
+    (attachable !== undefined && !attachable.has(getExtension(f.name)));
+
+  const unsupported = allPicked.filter(isUnsupported).map((f) => f.name);
   if (unsupported.length > 0) {
     toastr.error(
       t("Common:UnsupportedFileType", {
@@ -110,15 +159,15 @@ export const uploadFilesToChat = async (
     );
   }
 
-  const picked = allPicked.filter((f) => !ARCHIVE_EXTENSION.test(f.name));
+  const picked = allPicked.filter((f) => !isUnsupported(f));
   if (picked.length === 0) return;
 
   // Loading chips first: the user sees the file names the instant the picker
   // closes, long before the chunked upload finishes. The reservation is also
   // the cap check — the store refuses anything past the attachment limit
   // (counting chips already in flight), so we never upload a file we would
-  // have to drop at attach. Archives were filtered above, so a rejected
-  // archive never flashes a chip. Ids stay aligned with `accepted` by
+  // have to drop at attach. Unsupported files were filtered above, so a
+  // rejected file never flashes a chip. Ids stay aligned with `accepted` by
   // slicing the files to the accepted count.
   // Images reserve `kind: "file"` on purpose: they settle through
   // `addAttachmentFile` and are re-keyed to images afterwards.
@@ -145,20 +194,8 @@ export const uploadFilesToChat = async (
   // may lack Create rights there (e.g. chat-only access to an AI agent room),
   // which surfaces as a 403 when the upload session is created — then the
   // whole batch falls back to the My documents section (404 too: a scope
-  // folder that disappeared mid-flight).
+  // folder that disappeared mid-flight). A 400 sends that one file there.
   let targetFolderId = entityId ? Number(entityId) : undefined;
-
-  // The server rejects chunks above its configured limit, so the chunk size
-  // comes from the portal files settings.
-  let chunkSize = DEFAULT_CHUNK_UPLOAD_SIZE;
-  try {
-    const settingsRes = await filesSettingsApi.getFilesSettings();
-    chunkSize =
-      settingsRes.data.response?.chunkUploadSize ?? DEFAULT_CHUNK_UPLOAD_SIZE;
-  } catch {
-    // Keep the default; worst case an oversized chunk is rejected and the
-    // file is reported as failed.
-  }
 
   // Folder uploads go through the chunked upload session — the same flow the
   // portal's own uploader uses. The simpler `foldersApi.insertFile` cannot be
@@ -201,16 +238,7 @@ export const uploadFilesToChat = async (
     };
   };
 
-  const uploadOne = async (file: File): Promise<UploadedPortalFile> => {
-    if (targetFolderId !== undefined) {
-      try {
-        return await uploadToFolder(file, targetFolderId);
-      } catch (err) {
-        const status = getHttpStatus(err);
-        if (status !== 403 && status !== 404) throw err;
-        targetFolderId = undefined;
-      }
-    }
+  const uploadToMy = async (file: File): Promise<UploadedPortalFile> => {
     const res = await foldersApi.insertFileToMyFromBody({
       file,
       title: file.name,
@@ -220,6 +248,23 @@ export const uploadFilesToChat = async (
       id: res.data.response?.id,
       title: res.data.response?.title,
     };
+  };
+
+  const uploadOne = async (file: File): Promise<UploadedPortalFile> => {
+    if (targetFolderId !== undefined) {
+      try {
+        return await uploadToFolder(file, targetFolderId);
+      } catch (err) {
+        const status = getHttpStatus(err);
+        // A 400 is this file's own refusal: an agent's room takes only the
+        // formats it can read, so the file goes to My documents and the
+        // room stays the target of the rest.
+        if (status === 400) return uploadToMy(file);
+        if (status !== 403 && status !== 404) throw err;
+        targetFolderId = undefined;
+      }
+    }
+    return uploadToMy(file);
   };
 
   // Sequential on purpose: parallel multi-file uploads of large documents gain
@@ -235,6 +280,18 @@ export const uploadFilesToChat = async (
       if (created.id === undefined) {
         useAttachmentsStore.getState().failPendingAttachments([pendingId]);
         failed.push(file.name);
+        continue;
+      }
+
+      // The chat brought this file into the folder: once its attachment
+      // leaves the draft, the file goes too (see `device-uploads`). A chip
+      // dismissed while the file uploaded wants no attachment at all.
+      rememberDeviceUpload(created.id);
+      const stillWanted = useAttachmentsStore
+        .getState()
+        .pendingAttachments.some((pending) => pending.id === pendingId);
+      if (!stillWanted) {
+        await removeDeviceUpload(filesApi, created.id);
         continue;
       }
 
