@@ -48,16 +48,6 @@ export const DEFAULT_CHAT_PANEL_WIDTH = 400;
 export type AiChatPresetRoom = { cloud: string; id: string; name: string };
 
 /**
- * A folder connected as the chat's context, with where it sits for its pill
- * and whether it is a room (drawn with the room icon) or a folder; one
- * remembered before the kind existed has none and is drawn as a folder.
- */
-export type AiChatContextFolder = AiChatPresetRoom & {
-  path?: string;
-  kind?: "room" | "folder";
-};
-
-/**
  * The chat settings a host saves as a preset and hands back to open one: the
  * model (profile), the Instructions rooms connected for their skills and
  * the Knowledge rooms the chat searches. Empty lists mean "nothing
@@ -68,12 +58,6 @@ export type AiChatPresetSettings = {
   profileName: string | null;
   contextRooms: AiChatPresetRoom[];
   knowledgeRooms: AiChatPresetRoom[];
-  /**
-   * The folder a fresh conversation opens with as its context, if the
-   * host remembers one (an AI project's last folder); absent or `null`,
-   * it opens without one.
-   */
-  folderContext?: AiChatContextFolder | null;
   /**
    * The text the chat's composer is to hold, replacing the unsent draft,
    * such as a skill's call (`"/skill-name "`) for "Use in chat". With
@@ -94,8 +78,6 @@ export type AiChatProjectSettings = {
   profileName: string | null;
   instructionsRooms: AiChatPresetRoom[];
   knowledgeRooms: AiChatPresetRoom[];
-  /** The folder the project's chat last worked in, as the host remembers it. */
-  folderContext?: AiChatContextFolder | null;
 };
 
 /** An agent the panel title's menu offers: an id the host knows it by, a name, a logo. */
@@ -159,7 +141,6 @@ export const projectToPreset = (
   profileName: project.profileName,
   contextRooms: project.instructionsRooms,
   knowledgeRooms: project.knowledgeRooms,
-  folderContext: project.folderContext ?? null,
 });
 
 const panelWidthStorage = createPanelWidthStorage("chatPanelWidth", {
@@ -272,15 +253,6 @@ class AiChatStore {
   sourcesManager: AiChatSourcesManager | null = null;
 
   /**
-   * Opens the selector that connects one more folder or room as a data
-   * source of the chat, the one "Manage sources..." of the composer's menus
-   * opens. Set by the providers while they are mounted, so a host view
-   * outside the composer (an agent's Info panel) offers the same action;
-   * `null` until then.
-   */
-  addDataSource: (() => void) | null = null;
-
-  /**
    * The agent the chat runs on, as its replies show it: its logo beside
    * each reply and its name on the documents they create. `null` (the
    * default) for the default agent.
@@ -308,8 +280,8 @@ class AiChatStore {
   projectTitle: string | null = null;
 
   /**
-   * Whether the composer's "+" menu leaves the sources out (no Skill sets,
-   * Knowledge bases or Data sources rows): set by a host that shows and
+   * Whether the composer's "+" menu leaves the sources out (no Skill sets
+   * or Knowledge bases rows): set by a host that shows and
    * manages them beside the chat, as the AI project view does. Mirrored into
    * the widget's `hideComposerContext`.
    */
@@ -347,7 +319,6 @@ class AiChatStore {
       agentPicker: observable.ref,
       agentActions: observable.ref,
       sourcesManager: observable.ref,
-      addDataSource: observable.ref,
       chatAgent: observable.ref,
     });
   }
@@ -527,10 +498,6 @@ class AiChatStore {
 
   setSourcesManager = (manager: AiChatSourcesManager | null) => {
     this.sourcesManager = manager;
-  };
-
-  setAddDataSource = (open: (() => void) | null) => {
-    this.addDataSource = open;
   };
 
   setKnowledgePickerHidden = (value: boolean) => {

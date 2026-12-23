@@ -104,7 +104,6 @@ import {
 import { addDialogSubmitInterceptor } from "./components-overrides/dialog-footer/submit-interceptors";
 import { useApi as useFilesApi } from "../../providers/api";
 import { ContextRoomProvider, type ContextRoom } from "./context-room";
-import { ContextFolderProvider, type ContextFolder } from "./context-folder";
 import ContextRoomWatcher from "./context-room/ContextRoomWatcher";
 import { CONTEXT_ROOM_CLOUD } from "./context-room/ContextRoomSync";
 import {
@@ -138,6 +137,7 @@ import {
   CreatedDocumentsContext,
   type CreatedDocumentsContextValue,
 } from "./files/created-documents";
+import { dropFolderContexts } from "./drop-folder-contexts";
 import { useComposerSourceLists } from "./files/use-composer-sources";
 import { ByokBadge, isByokProfile } from "./byok-badge";
 
@@ -176,12 +176,6 @@ const AiChatI18nIsolator = ({
 // Loaded with the first picture opened: the media viewer brings its players
 // and its PDF view, which a chat that opens no picture never needs.
 const ChatImageViewer = lazy(() => import("./image-viewer"));
-
-// Where `ContextFolderSync` keeps which data source of a conversation it
-// connected itself: the browser's storage the conversations' sources are
-// kept in. Not during SSR, which has no storage to read.
-const contextFolderStorage =
-  typeof window === "undefined" ? undefined : settingsAdapter;
 
 type AiAgentProvidersProps = {
   locale: string;
@@ -359,14 +353,6 @@ type AiAgentProvidersProps = {
    */
   contextRoom?: ContextRoom | ContextRoom[] | null;
   /**
-   * The place the chat is open in, by name: the room or folder of
-   * `contextEntityId`. While the chat is open `ContextFolderSync` keeps it
-   * among the chat's data sources and follows the user from place to place,
-   * beside the sources the user picks; `null` (no location, or a host that
-   * does not say) connects nothing and takes away what it connected.
-   */
-  contextFolder?: ContextFolder | null;
-  /**
    * How many attachments the composer accepts in the section the host is
    * showing. Defaults to the widget's own `CHAT_ATTACHMENT_LIMIT`; the Forms
    * section passes 1, because a question there is about a single form and its
@@ -387,8 +373,8 @@ type AiAgentProvidersProps = {
    */
   serverApi?: AiServerApi;
   /**
-   * The signed-in user's id. The chat remembers the skill sets, knowledge
-   * bases and data sources connected to each conversation in the browser's
+   * The signed-in user's id. The chat remembers the skill sets and knowledge
+   * bases connected to each conversation in the browser's
    * storage, and brings them back when the conversation is opened again,
    * after a reload as well, and the order picked for the AI Models list;
    * the id keeps the records of the users of one browser profile apart.
@@ -728,7 +714,6 @@ const AiAgentProviders = ({
   chatIntro,
   getContextRoomIcon,
   contextRoom,
-  contextFolder,
   attachmentLimit,
   serverApi,
   userId,
@@ -832,7 +817,6 @@ const AiAgentProviders = ({
     composerActions: attachActions,
     onPickContextRooms,
     onPickKnowledgeRooms,
-    onAddContextFolder,
     onOpenContextRoom,
     onSaveAsFile,
     onSaveToRoom,
@@ -1052,7 +1036,7 @@ const AiAgentProviders = ({
       // has to be set here — `WidgetConfig.enablePagination` only reaches
       // the stores the library builds for itself.
       enablePagination: true,
-      // The skill sets, knowledge bases and data sources of each
+      // The skill sets and knowledge bases of each
       // conversation are kept in the browser's storage, per user, and come
       // back when the conversation is opened again (or the page reloads);
       // the thread storage has no field for them. Not during SSR, which
@@ -1070,6 +1054,10 @@ const AiAgentProviders = ({
           : { storage: settingsAdapter, scope: userId || undefined },
     });
 
+    // A chat no longer takes folders and rooms as its context: a list
+    // saved with a conversation before is emptied as it comes back.
+    dropFolderContexts(appStores.useCloudsStore);
+
     return { stores: appStores, ctx: appCtx, serverApiConfig: config };
   }, [
     isStandalone,
@@ -1080,19 +1068,12 @@ const AiAgentProviders = ({
     userId,
   ]);
 
-  // The host reaches the data source selector through the panel store.
-  useEffect(() => {
-    aiChatStore.setAddDataSource(onAddContextFolder);
-    return () => aiChatStore.setAddDataSource(null);
-  }, [aiChatStore, onAddContextFolder]);
-
-  // The "+" menu's Knowledge bases and Data sources: the connected sources,
-  // each with its remove control, and the "Manage ..." row of each list.
-  const { composerKnowledge, composerDataSources } = useComposerSourceLists({
+  // The "+" menu's Knowledge bases: the connected ones, each with its
+  // remove control, and the "Manage knowledge bases..." row.
+  const { composerKnowledge } = useComposerSourceLists({
     useCloudsStore: stores.useCloudsStore,
     onPickKnowledgeRooms,
     onOpenContextRoom,
-    onAddContextFolder,
     knowledgePickerHidden,
     sourcesManager,
   });
@@ -1407,10 +1388,6 @@ const AiAgentProviders = ({
       // from its row. With knowledge search off the list keeps the bases
       // connected earlier, each removable, and nothing to add one.
       composerKnowledge,
-      // Data sources: any folders and rooms of the portal as the chat's
-      // context, up to the library's limit; the AI service tells the model
-      // which they are.
-      composerDataSources,
       onPickContextRooms: skillSetMenu.onPickContextRooms,
       hideContextRoomDisconnect: skillSetMenu.hideContextRoomDisconnect,
       onDisconnectContextRoom: skillSetMenu.onDisconnectContextRoom,
@@ -1420,15 +1397,9 @@ const AiAgentProviders = ({
       onPickKnowledgeRooms: onManageKnowledge,
       hideKnowledgeDisconnect: sourcesOwned,
       onOpenKnowledgeRoom: onOpenContextRoom,
-      // The slash menu's "Manage sources": one more folder or room as a
-      // data source, the same selector the "+" menu's Data sources opens.
-      // The "+" menu's own list is `composerDataSources`, so this adds no
-      // Folder slot to it.
-      onPickFolderContext: onAddContextFolder,
       // Inside an agent its skill sets and knowledge bases are its settings,
       // set for every conversation: a conversation opened again does not
-      // bring back its own copy of them. Its data sources stay the user's
-      // own and come back with it.
+      // bring back its own copy of them.
       hostOwnedSources: sourcesOwned ? HOST_OWNED_SOURCES : undefined,
       // Every reply of a chat on an agent starts with the agent's logo; the
       // default agent's replies carry none.
@@ -1468,12 +1439,10 @@ const AiAgentProviders = ({
       skillSetMenu.onManageSkillSets,
       onManageKnowledge,
       sourcesOwned,
-      onAddContextFolder,
       onOpenContextRoom,
       sourcesManager,
       chatAgent,
       composerKnowledge,
-      composerDataSources,
       t,
     ],
   );
@@ -1537,53 +1506,47 @@ const AiAgentProviders = ({
                                     : []
                               }
                             >
-                              <ContextFolderProvider
-                                folder={contextFolder}
-                                storage={contextFolderStorage}
-                                scope={userId || undefined}
-                              >
-                                <ContextRoomWatcher />
-                                <AiChatStoresBridge />
-                                {getAgentRoomId ? null : <AgentRoomIdSync />}
-                                {/* The per-section attachment cap covers the
+                              <ContextRoomWatcher />
+                              <AiChatStoresBridge />
+                              {getAgentRoomId ? null : <AgentRoomIdSync />}
+                              {/* The per-section attachment cap covers the
                                   host subtree and the chat's own dialogs
                                   alike — picker, device upload, "Ask AI" row
                                   action, drop zone. */}
-                                <AttachmentLimitContext.Provider
-                                  value={attachmentCap}
-                                >
-                                  {/* The host subtree attaches files too (the
+                              <AttachmentLimitContext.Provider
+                                value={attachmentCap}
+                              >
+                                {/* The host subtree attaches files too (the
                                     "Ask AI" action, the chat-panel drop
                                     zone): hand it the same reporter the
                                     dialogs get as a prop, so `canAnalyze`
                                     survives every entry point. */}
-                                  <OnFilesAttachedContext.Provider
-                                    value={onFilesAttached}
-                                  >
-                                    {/* The cards the chat draws for created
+                                <OnFilesAttachedContext.Provider
+                                  value={onFilesAttached}
+                                >
+                                  {/* The cards the chat draws for created
                                       documents read the agent and the copy
                                       action from here. */}
-                                    <CreatedDocumentsContext.Provider
-                                      value={createdDocuments}
-                                    >
-                                      {children}
-                                    </CreatedDocumentsContext.Provider>
-                                  </OnFilesAttachedContext.Provider>
-                                  {overlay}
-                                  {openedImage ? (
-                                    <ImageViewerBoundary
-                                      onClose={closeOpenedImage}
-                                    >
-                                      <Suspense fallback={null}>
-                                        <ChatImageViewer
-                                          request={openedImage}
-                                          onClose={closeOpenedImage}
-                                        />
-                                      </Suspense>
-                                    </ImageViewerBoundary>
-                                  ) : null}
-                                </AttachmentLimitContext.Provider>
-                              </ContextFolderProvider>
+                                  <CreatedDocumentsContext.Provider
+                                    value={createdDocuments}
+                                  >
+                                    {children}
+                                  </CreatedDocumentsContext.Provider>
+                                </OnFilesAttachedContext.Provider>
+                                {overlay}
+                                {openedImage ? (
+                                  <ImageViewerBoundary
+                                    onClose={closeOpenedImage}
+                                  >
+                                    <Suspense fallback={null}>
+                                      <ChatImageViewer
+                                        request={openedImage}
+                                        onClose={closeOpenedImage}
+                                      />
+                                    </Suspense>
+                                  </ImageViewerBoundary>
+                                ) : null}
+                              </AttachmentLimitContext.Provider>
                             </ContextRoomProvider>
                           </AiChatStoreProvider>
                         </ToolsProvider>
