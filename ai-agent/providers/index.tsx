@@ -841,7 +841,6 @@ const AiAgentProviders = ({
   } = useFilesIntegration({
     entityId: uploadFolderId,
     onFilesAttached,
-    onSkillRoomsChange: sourcesManager?.onSkillRoomsChange,
     getContextRoomIcon,
     roomsSectionAvailable,
   });
@@ -1603,11 +1602,7 @@ const AiAgentProviders = ({
 export default AiAgentProviders;
 
 export { useIsAiChatAvailable } from "./availability";
-export {
-  useContextRoom,
-  useContextRooms,
-  type ContextRoom,
-} from "./context-room";
+export { useContextRooms, type ContextRoom } from "./context-room";
 export { useApi, useI18n, useStores } from "@onlyoffice/ai-chat";
 export { DEFAULT_SERVER_API_ROUTES } from "@onlyoffice/ai-chat";
 export type {
