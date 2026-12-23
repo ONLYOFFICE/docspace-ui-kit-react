@@ -38,6 +38,7 @@ const UpdatePlanButtonContainer = ({
     fetchBalance,
     availableCredits,
     tariffDueTodayAmount,
+    isPlanPricedInOtherCurrency,
     isTariffDueTodayCalculating,
     isCardLinkedToPortal,
     allowedStorageSizeByQuota,
@@ -99,12 +100,13 @@ const UpdatePlanButtonContainer = ({
     ? managersCount
     : managersCount - maxCountManagersByQuota;
 
-  const dueTodayAmount = tariffDueTodayAmount ?? totalPrice;
-  const isBalanceInsufficient = availableCredits < dueTodayAmount;
-  const topUpShortfall = Math.max(
-    0,
-    Math.ceil(dueTodayAmount - availableCredits),
-  );
+  const dueTodayAmount =
+    tariffDueTodayAmount ?? (isPlanPricedInOtherCurrency ? null : totalPrice);
+  const isBalanceInsufficient =
+    dueTodayAmount !== null && availableCredits < dueTodayAmount;
+  const topUpShortfall = isBalanceInsufficient
+    ? Math.ceil(dueTodayAmount - availableCredits)
+    : 0;
   const isDelayedPaymentTopUp = isDelayedPaymentMethod && isBalanceInsufficient;
   const isCardMissingTopUp = isCardMissingOrInactive && isBalanceInsufficient;
 

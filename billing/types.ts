@@ -234,8 +234,11 @@ export type TServiceUsage = {
   sources?: OperationSource[] | null;
   operationCount: number;
   title: string;
+  accountAmount?: number | null;
+  accountCurrency?: string | null;
   /** Per-unit price for the service. */
   price: number;
+  priceCurrency?: string | null;
   /** Whether the service is billed as a recurring subscription. */
   subscription: boolean;
 };
@@ -271,6 +274,8 @@ export type TServiceUsageMonthly = {
   month: number;
   currency: string;
   totalAmount: number;
+  accountAmount?: number | null;
+  accountCurrency?: string | null;
   operationCount: number;
 };
 

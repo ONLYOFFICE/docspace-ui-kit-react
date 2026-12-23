@@ -80,6 +80,7 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
     storageServiceName,
     storagePriceIncrement,
     formatWalletCurrency,
+    isStoragePricedInOtherCurrency,
     walletBalance,
     availableCredits,
     walletCodeCurrency,
@@ -151,7 +152,8 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
       ? false
       : newStorageSizeOnUpgrade
         ? isWalletBalanceInsufficient(partialUpgradeFee)
-        : isWalletBalanceInsufficient(totalPrice);
+        : !isStoragePricedInOtherCurrency &&
+          isWalletBalanceInsufficient(totalPrice);
 
   const isPaymentBlocked =
     (!hasScheduledStorageChange && +amount < MIN_VALUE && amount === "") ||

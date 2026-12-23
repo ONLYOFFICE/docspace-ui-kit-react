@@ -53,6 +53,7 @@ const AdditionalStoragePage: React.FC<AdditionalStoragePageProps> = ({
 
   const {
     formatWalletCurrency,
+    isStoragePricedInOtherCurrency,
     storagePriceIncrement,
     storageSizeIncrement,
     fetchBalance,
@@ -179,14 +180,14 @@ const AdditionalStoragePage: React.FC<AdditionalStoragePageProps> = ({
     : currentStoragePlanSize;
 
   const monthlyPrice = calculateTotalPrice(planSize, storagePriceIncrement);
-  const renewalShortfall = Math.max(
-    0,
-    Math.ceil(monthlyPrice - availableCredits),
-  );
-  const isDelayedPaymentTopUp = isDelayedPaymentMethod && renewalShortfall > 0;
+  const renewalShortfall = isStoragePricedInOtherCurrency
+    ? null
+    : Math.max(0, Math.ceil(monthlyPrice - availableCredits));
+  const isTopUpNeeded = renewalShortfall !== null && renewalShortfall > 0;
+  const isDelayedPaymentTopUp = isDelayedPaymentMethod && isTopUpNeeded;
 
   const getRenewLabel = () => {
-    if (renewalShortfall <= 0) return t("RenewSubscription");
+    if (!isTopUpNeeded) return t("RenewSubscription");
     if (isDelayedPaymentMethod) return t("TopUpWallet");
     return t("TopUpAndRenew");
   };

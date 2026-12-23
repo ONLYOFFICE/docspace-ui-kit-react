@@ -57,14 +57,14 @@ const MonthToDateSpend = ({ onViewUsage }: MonthToDateSpendProps) => {
         const unitPrice = formatWalletCurrency(
           item.price,
           2,
-          item.currency || walletCodeCurrency,
+          item.priceCurrency || item.currency || walletCodeCurrency,
         );
         const rate = getServiceUnitRate(t, item.service, unitPrice);
         if (rate) subLabel = `${subLabel} | ${rate}`;
       }
 
       return (
-        <Fragment key={item.service}>
+        <Fragment key={`${item.service}-${item.currency}`}>
           {index > 0 ? <div className={styles.spendDivider} /> : null}
           <div className={styles.spendRow}>
             <div className={styles.spendRowInfo}>

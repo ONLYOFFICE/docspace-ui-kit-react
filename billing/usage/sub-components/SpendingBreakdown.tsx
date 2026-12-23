@@ -194,7 +194,7 @@ const SpendingBreakdown = ({
     <div className={styles.list}>
       {serviceUsage.map((item) => (
         <BreakdownRow
-          key={item.service}
+          key={`${item.service}-${item.currency}`}
           title={item.title}
           subLabel={getSubLabel(item)}
           amount={item.totalAmount}

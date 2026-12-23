@@ -53,7 +53,9 @@ const AvailableCredits = ({ isMobile }: AvailableCreditsProps) => {
     gracePeriodEndDate,
   } = store.tariff;
   const overduePlanCost = store.quotas.currentPlanCost?.value ?? 0;
-  const graceShortfall = overduePlanCost - availableCredits;
+  const graceShortfall = store.isPlanPricedInOtherCurrency
+    ? null
+    : overduePlanCost - availableCredits;
 
   const toDueDay = (dueDate: string) =>
     DateTime.fromISO(dueDate).setZone(getAppTimezone()).toISODate();
@@ -88,7 +90,12 @@ const AvailableCredits = ({ isMobile }: AvailableCreditsProps) => {
         </div>
       );
 
-    if (isGracePeriod && graceShortfall > 0 && !isLoading)
+    if (
+      isGracePeriod &&
+      graceShortfall !== null &&
+      graceShortfall > 0 &&
+      !isLoading
+    )
       return (
         <div className={styles.topUpWarning}>
           <WarningIcon className={styles.topUpWarningIcon} />

@@ -5,6 +5,7 @@ import type { TBalance } from "../types";
 import type { TTranslation } from "../../utils/common";
 import { formatCurrencyValue, sumAmounts } from "../utils/common";
 import { parseAiPrices } from "../utils/parsers";
+import { mergeMonthlyUsage } from "../utils/serviceUsage";
 import {
   AI_ENUM,
   AI_SEARCH,
@@ -380,9 +381,11 @@ class ServicesStore {
       const response = data?.response;
 
       runInAction(() => {
-        this.serviceUsageMonthly = (
-          Array.isArray(response) ? response : (response?.collection ?? [])
-        ) as TServiceUsageMonthly[];
+        this.serviceUsageMonthly = mergeMonthlyUsage(
+          (Array.isArray(response)
+            ? response
+            : (response?.collection ?? [])) as TServiceUsageMonthly[],
+        );
       });
     } catch (error: unknown) {
       if (error instanceof Error && error.name === "CanceledError") return;

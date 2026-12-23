@@ -75,18 +75,48 @@ export const formatPaymentDate = (
   return `${dateStr}T${timeTypeValue}`;
 };
 
-export const getWalletBalanceAmount = (data: TBalance): number => {
+// Without accountCurrency (an older server) the first sub-account is the wallet.
+const getAccountSubAccount = (data: TBalance) => {
   const balance = data && typeof data !== "number" ? data : null;
-  if (balance?.subAccounts && balance.subAccounts.length > 0)
-    return balance.subAccounts[0].amount ?? 0;
+  if (!balance?.accountCurrency) return balance?.subAccounts?.[0];
 
-  return 0.0;
+  return balance.subAccounts?.find(
+    (sub) => sub.currency === balance.accountCurrency,
+  );
 };
 
-export const getWalletBalanceCurrency = (data: TBalance): string => {
-  const balance = data && typeof data !== "number" ? data : null;
-  if (balance?.subAccounts && balance.subAccounts.length > 0)
-    return balance.subAccounts[0].currency ?? "USD";
+export const getWalletBalanceAmount = (data: TBalance): number =>
+  getAccountSubAccount(data)?.amount ?? 0;
 
-  return "USD";
+export const getWalletBalanceCurrency = (
+  data: TBalance,
+  defaultCurrency = "USD",
+): string => {
+  const balance = data && typeof data !== "number" ? data : null;
+
+  return (
+    balance?.accountCurrency ??
+    getAccountSubAccount(data)?.currency ??
+    defaultCurrency
+  );
+};
+
+type TPriced = { price?: { isoCurrencySymbol?: string | null } | null };
+
+export const getWalletServicesCurrency = (services: Iterable<unknown>) => {
+  for (const service of services) {
+    const currency = (service as TPriced | undefined)?.price?.isoCurrencySymbol;
+    if (currency) return currency;
+  }
+
+  return "";
+};
+
+export const isPricedInOtherCurrency = (
+  priced: unknown,
+  walletCurrency: string,
+) => {
+  const currency = (priced as TPriced | undefined)?.price?.isoCurrencySymbol;
+
+  return !!currency && currency !== walletCurrency;
 };

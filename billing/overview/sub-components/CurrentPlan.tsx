@@ -29,6 +29,7 @@ const CurrentPlan = ({ onEditPlan, isMobile }: CurrentPlanProps) => {
     isLoading,
     setBasicTariffContainer,
     executeWalletUpdate,
+    isPlanPricedInOtherCurrency,
   } = store;
   const {
     currentTariffPlanTitle,
@@ -50,12 +51,13 @@ const CurrentPlan = ({ onEditPlan, isMobile }: CurrentPlanProps) => {
   const planPrice = formatPaymentCurrency(overduePlanCost, 2);
 
   const isBalanceInsufficient =
-    isGracePeriod && availableCredits < overduePlanCost;
+    isGracePeriod &&
+    !isPlanPricedInOtherCurrency &&
+    availableCredits < overduePlanCost;
   const isDelayedPaymentTopUp = isBalanceInsufficient && isDelayedPaymentMethod;
-  const topUpShortfall = Math.max(
-    0,
-    Math.ceil(overduePlanCost - availableCredits),
-  );
+  const topUpShortfall = isPlanPricedInOtherCurrency
+    ? null
+    : Math.max(0, Math.ceil(overduePlanCost - availableCredits));
 
   const onRenewPlan = () => {
     setBasicTariffContainer();
@@ -115,7 +117,7 @@ const CurrentPlan = ({ onEditPlan, isMobile }: CurrentPlanProps) => {
         <SimpleTopUpDialog
           visible={isTopUpDialogVisible}
           onClose={closeTopUpDialog}
-          minValue={topUpShortfall > 0 ? `${topUpShortfall}` : undefined}
+          minValue={topUpShortfall ? `${topUpShortfall}` : undefined}
         />
       ) : null}
     </div>

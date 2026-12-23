@@ -72,6 +72,8 @@ import {
   getIsStripePortalAvailable,
   getWalletBalanceAmount,
   getWalletBalanceCurrency,
+  getWalletServicesCurrency,
+  isPricedInOtherCurrency,
   formatPaymentDate,
 } from "../utils/paymentSelectors";
 import {
@@ -80,6 +82,7 @@ import {
 } from "../utils/parsers";
 import { getUsageRange } from "../usage/utils";
 import { getServiceRoute } from "../utils/url";
+import { mergeServiceUsage } from "../utils/serviceUsage";
 import { openLoadingTab } from "../utils/loadingTab";
 import {
   isUnconfirmedTopUp,
@@ -300,6 +303,8 @@ class PaymentStore {
   balance: TBalance = 0;
 
   previousBalance: TBalance = 0;
+
+  defaultWalletCurrency = "";
 
   goodwill: TGoodwill | null = null;
 
@@ -564,7 +569,32 @@ class PaymentStore {
   }
 
   get walletCodeCurrency(): string {
-    return getWalletBalanceCurrency(this.balance);
+    return getWalletBalanceCurrency(
+      this.balance,
+      this.walletServicesCurrency || this.defaultWalletCurrency || undefined,
+    );
+  }
+  get walletServicesCurrency() {
+    return getWalletServicesCurrency(this.servicesQuotasFeatures.values());
+  }
+
+  get isPlanPricedInOtherCurrency() {
+    return isPricedInOtherCurrency(
+      this.paymentQuotas.portalPaymentQuotas,
+      this.walletCodeCurrency,
+    );
+  }
+  get tariffDueToday() {
+    return (
+      this.tariffDueTodayAmount ??
+      (this.isPlanPricedInOtherCurrency ? null : this.totalPrice)
+    );
+  }
+  get isStoragePricedInOtherCurrency() {
+    return isPricedInOtherCurrency(
+      this.servicesQuotasFeatures.get(TOTAL_SIZE),
+      this.walletCodeCurrency,
+    );
   }
 
   get walletBalance(): number {
@@ -1158,12 +1188,32 @@ class PaymentStore {
         },
       );
 
-      if (!res?.data?.response) return;
+      if (!res?.data?.response) {
+        await this.fetchDefaultWalletCurrency();
+        return;
+      }
 
       this.#setBalance(res.data.response as unknown as TBalance);
     } catch (e: unknown) {
       if (e instanceof Error && e.name === "CanceledError") return;
       throw e;
+    }
+  };
+
+  fetchDefaultWalletCurrency = async () => {
+    if (this.defaultWalletCurrency) return;
+
+    try {
+      const { data } = await this.#rawApiClient.instance.get(
+        "api/2.0/portal/payment/accounting/currencies",
+      );
+      const code = (data?.response as { code?: string }[] | null)?.[0]?.code;
+
+      runInAction(() => {
+        this.defaultWalletCurrency = code ?? "";
+      });
+    } catch {
+      // keeps USD
     }
   };
 
@@ -1382,7 +1432,9 @@ class PaymentStore {
       },
     );
 
-    return (data?.response?.collection ?? []) as TServiceUsage[];
+    return mergeServiceUsage(
+      (data?.response?.collection ?? []) as TServiceUsage[],
+    );
   };
 
   fetchWalletUsage = async ({
@@ -2179,9 +2231,10 @@ class PaymentStore {
     let isUpdated = false;
 
     try {
-      const dueTodayAmount = this.tariffDueTodayAmount ?? this.totalPrice;
+      const dueTodayAmount = this.tariffDueToday;
 
       if (
+        dueTodayAmount !== null &&
         type === ProductQuantityType.Add &&
         !this.tariff.isDelayedPaymentMethod
       )
@@ -2244,8 +2297,9 @@ class PaymentStore {
 
     const isTheSameCount =
       !isFreeTariff && this.managersCount === maxCountManagersByQuota;
-    const dueTodayAmount = this.tariffDueTodayAmount ?? this.totalPrice;
-    const isBalanceInsufficient = this.availableCredits < dueTodayAmount;
+    const dueTodayAmount = this.tariffDueToday;
+    const isBalanceInsufficient =
+      dueTodayAmount !== null && this.availableCredits < dueTodayAmount;
 
     if (this.isTariffDueTodayCalculating) return t("UpgradeNow");
 
@@ -2255,7 +2309,7 @@ class PaymentStore {
           ? t("TopUpWallet")
           : t("TopUpAndUpgrade");
       return t("PayAndUpgrade", {
-        amount: this.formatDueTodayAmount(dueTodayAmount),
+        amount: this.formatDueTodayAmount(this.tariffDueTodayAmount),
       });
     }
 
