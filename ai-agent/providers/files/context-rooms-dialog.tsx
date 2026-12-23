@@ -27,14 +27,6 @@ type ContextRoomsDialogProps = {
   kind: ContextRoomsKind;
   onClose: () => void;
   /**
-   * Hears what a pick of skills rooms connected and disconnected, for a
-   * host that saves them (an AI project); not called for an unchanged pick.
-   */
-  onSkillRoomsChange?: (change: {
-    added: { id: string; name: string }[];
-    removed: string[];
-  }) => void;
-  /**
    * The icon every row of a kind is drawn with in place of the room's own
    * logo, for a host that draws its Skill sets and Knowledge bases with one
    * icon each; without it, or for a kind it answers nothing for, the rows
@@ -53,7 +45,6 @@ type ContextRoomsDialogProps = {
 const ContextRoomsDialog: React.FC<ContextRoomsDialogProps> = ({
   kind,
   onClose,
-  onSkillRoomsChange,
   getRoomIcon,
 }) => {
   const { t } = useTranslation(["Common"]);
@@ -89,19 +80,10 @@ const ContextRoomsDialog: React.FC<ContextRoomsDialogProps> = ({
         return [{ id, name: String(item.label ?? "") }];
       });
       if (isKnowledge) state.selectKnowledgeFolders(CONTEXT_ROOM_CLOUD, rooms);
-      else {
-        const before = state.selectedContextFolders
-          .filter((item) => item.cloud === CONTEXT_ROOM_CLOUD)
-          .map((item) => item.room.id);
-        state.selectContextFolders(CONTEXT_ROOM_CLOUD, rooms);
-        const added = rooms.filter((room) => !before.includes(room.id));
-        const removed = before.filter((id) => !seen.has(id));
-        if (added.length > 0 || removed.length > 0)
-          onSkillRoomsChange?.({ added, removed });
-      }
+      else state.selectContextFolders(CONTEXT_ROOM_CLOUD, rooms);
       onClose();
     },
-    [isKnowledge, onClose, onSkillRoomsChange, useCloudsStore],
+    [isKnowledge, onClose, useCloudsStore],
   );
 
   // One icon for the whole list, and one function for as long as it is

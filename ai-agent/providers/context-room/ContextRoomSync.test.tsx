@@ -36,7 +36,7 @@ const flush = () => act(async () => {});
 
 const renderSync = (room: { id: string; name: string } | null) =>
   render(
-    <ContextRoomProvider room={room}>
+    <ContextRoomProvider rooms={room ? [room] : null}>
       <ContextRoomSync />
     </ContextRoomProvider>,
   );
@@ -50,7 +50,7 @@ const Chat = ({
   room: { id: string; name: string } | null;
   open: boolean;
 }) => (
-  <ContextRoomProvider room={room}>
+  <ContextRoomProvider rooms={room ? [room] : null}>
     {open ? <ContextRoomSync /> : null}
   </ContextRoomProvider>
 );
@@ -126,7 +126,7 @@ describe("ContextRoomSync", () => {
     expect(clouds.selectContextFolders).toHaveBeenCalledTimes(1);
 
     rerender(
-      <ContextRoomProvider room={{ id: "13", name: "Empty" }}>
+      <ContextRoomProvider rooms={[{ id: "13", name: "Empty" }]}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -149,7 +149,7 @@ describe("ContextRoomSync", () => {
     ];
 
     rerender(
-      <ContextRoomProvider room={null}>
+      <ContextRoomProvider rooms={null}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -169,7 +169,7 @@ describe("ContextRoomSync", () => {
     ];
 
     rerender(
-      <ContextRoomProvider room={null}>
+      <ContextRoomProvider rooms={null}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -208,13 +208,87 @@ describe("ContextRoomSync", () => {
     expect(clouds.clearContextFolder).not.toHaveBeenCalled();
   });
 
-  it("treats a failed check as no skills", async () => {
-    hasRoomSkills.mockRejectedValue(new Error("boom"));
+  // A check that failed says nothing of the room. Connecting it would
+  // replace the skill sets the user picked with a room that may hold none.
+  it("leaves the user's skill sets alone when the room's check failed", async () => {
+    clouds.selectedContextFolders = [
+      { cloud: CONTEXT_ROOM_CLOUD, room: { id: "77", name: "Contracts" } },
+    ];
+    hasRoomSkills.mockRejectedValue(
+      Object.assign(new Error("503"), { status: 503 }),
+    );
     renderSync({ id: "12", name: "Sales" });
     await flush();
 
     expect(clouds.selectContextFolders).not.toHaveBeenCalled();
+    expect(clouds.deselectContextFolder).not.toHaveBeenCalled();
     expect(clouds.clearContextFolder).not.toHaveBeenCalled();
+  });
+
+  it("asks a room whose check failed again when the chat reopens there", async () => {
+    hasRoomSkills.mockRejectedValueOnce(new Error("boom"));
+    const room = { id: "12", name: "Sales" };
+    const { rerender } = render(<Chat room={room} open />);
+    await flush();
+    expect(clouds.selectContextFolders).not.toHaveBeenCalled();
+
+    hasRoomSkills.mockResolvedValue(true);
+    rerender(<Chat room={room} open={false} />);
+    rerender(<Chat room={room} open />);
+    await flush();
+
+    expect(hasRoomSkills).toHaveBeenCalledTimes(2);
+    expect(clouds.selectContextFolders).toHaveBeenCalledWith(
+      CONTEXT_ROOM_CLOUD,
+      [room],
+    );
+  });
+
+  it("connects the rooms known to hold skills, and beside them a room that could not be asked only if it is connected", async () => {
+    clouds.selectedContextFolders = [
+      { cloud: CONTEXT_ROOM_CLOUD, room: { id: "14", name: "Legal" } },
+    ];
+    hasRoomSkills.mockImplementation(async (roomId: string) => {
+      if (roomId === "12") return true;
+      throw new Error("boom");
+    });
+    render(
+      <ContextRoomProvider
+        rooms={[
+          { id: "12", name: "Sales" },
+          { id: "13", name: "Unknown" },
+          { id: "14", name: "Legal" },
+        ]}
+      >
+        <ContextRoomSync />
+      </ContextRoomProvider>,
+    );
+    await flush();
+
+    expect(clouds.selectContextFolders).toHaveBeenCalledWith(
+      CONTEXT_ROOM_CLOUD,
+      [
+        { id: "12", name: "Sales" },
+        { id: "14", name: "Legal" },
+      ],
+    );
+  });
+
+  it("takes a room the user may not read for a room without skills", async () => {
+    hasRoomSkills.mockRejectedValue(
+      Object.assign(new Error("403"), { status: 403 }),
+    );
+    const { rerender } = render(
+      <Chat room={{ id: "12", name: "Sales" }} open />,
+    );
+    await flush();
+    rerender(<Chat room={{ id: "12", name: "Sales" }} open={false} />);
+    rerender(<Chat room={{ id: "12", name: "Sales" }} open />);
+    await flush();
+
+    // Settled: the room is not asked again, and nothing is connected.
+    expect(hasRoomSkills).toHaveBeenCalledTimes(1);
+    expect(clouds.selectContextFolders).not.toHaveBeenCalled();
   });
 
   // The chat brings back the skill sets of the open conversation (after a
@@ -238,7 +312,7 @@ describe("ContextRoomSync", () => {
     await flush();
 
     rerender(
-      <ContextRoomProvider room={{ id: "12", name: "Sales" }}>
+      <ContextRoomProvider rooms={[{ id: "12", name: "Sales" }]}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -247,7 +321,7 @@ describe("ContextRoomSync", () => {
     expect(hasRoomSkills).toHaveBeenCalledTimes(1);
 
     rerender(
-      <ContextRoomProvider room={{ id: "13", name: "Legal" }}>
+      <ContextRoomProvider rooms={[{ id: "13", name: "Legal" }]}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -259,7 +333,7 @@ describe("ContextRoomSync", () => {
     );
 
     rerender(
-      <ContextRoomProvider room={null}>
+      <ContextRoomProvider rooms={null}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
@@ -409,7 +483,7 @@ describe("ContextRoomSync", () => {
     await flush();
 
     rerender(
-      <ContextRoomProvider room={null}>
+      <ContextRoomProvider rooms={null}>
         <ContextRoomSync />
       </ContextRoomProvider>,
     );
