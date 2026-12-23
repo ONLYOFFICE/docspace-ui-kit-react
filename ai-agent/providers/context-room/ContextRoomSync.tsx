@@ -10,6 +10,7 @@ import {
   useSyncedContextRoom,
   type SyncedContextRoom,
 } from "./index";
+import { checkRoomSkills } from "./roomSkillsCheck";
 
 // DocSpace is a single cloud to the chat library. The AI service lists the
 // Instructions rooms under the same label (`CONTEXT_CLOUD` in ASC.AI.Chat),
@@ -30,9 +31,14 @@ const connectedBySync = new WeakMap<SyncedContextRoom, string[]>();
  * chat closed.
  *
  * Coming to a room (or opening the chat there for the first time) connects
- * it if it holds a `.ai` folder: one `GET /files/rooms/{id}/ai` decides. The
- * skills themselves are then read by the library's clouds store through the
- * AI service. Leaving the rooms it connected for a place without such a
+ * it if its skills catalogue lists a skill: one `GET /files/rooms/{id}/skills`
+ * decides. A check that failed says nothing of the room: it connects
+ * nothing and takes nothing away, so the skill sets the chat has stay, a
+ * room already connected with them, and the room is asked again the next
+ * time the chat opens there. A room the user may not read (401, 403) is a
+ * room without skills. The skills themselves are then read by the library's
+ * clouds store through the AI service. Leaving the rooms it connected for a
+ * place without such a
  * room disconnects those rooms, and those alone: a skill set the user
  * picked beside them stays, and so does every skill set when the sync had
  * connected none. Nothing else is taken away: on its first sync,
@@ -108,16 +114,32 @@ const ContextRoomSync = () => {
     let cancelled = false;
     let settled = false;
     Promise.all(
-      rooms.map((room) => aiApi.hasRoomSkills(room.id).catch(() => false)),
+      // `null` is a check that failed: unknown, not a room without skills.
+      // A room the user may not read has none for them.
+      rooms.map((room) => checkRoomSkills(aiApi, room.id)),
     ).then((flags) => {
       settled = true;
       if (cancelled) return;
       const current = useCloudsStore.getState();
-      const withSkills = rooms.filter((_, index) => flags[index]);
-      if (withSkills.length === 0) {
+      if (!flags.includes(true)) {
+        if (flags.includes(null)) {
+          // No room is known to hold skills and one could not be asked:
+          // nothing is connected and nothing taken away, and the rooms are
+          // asked again next time, from where the sync stood.
+          if (synced.current === here) synced.current = previous;
+          return;
+        }
         dropOwnRooms(current);
         return;
       }
+      // Beside the rooms known to hold skills, one that could not be asked
+      // stays if it is connected already.
+      const connectedNow = connectedIds(current.selectedContextFolders);
+      const withSkills = rooms.filter(
+        (room, index) =>
+          flags[index] === true ||
+          (flags[index] === null && connectedNow.includes(room.id)),
+      );
       // The store reads the skills of a changed list itself (it compares
       // cloud, id and name in order); an unchanged list is read again here,
       // as a reopen of the chat wants.

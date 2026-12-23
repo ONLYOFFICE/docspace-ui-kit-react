@@ -12,6 +12,7 @@ import socket, {
 } from "../../../utils/socket";
 import { CONTEXT_ROOM_CLOUD } from "./ContextRoomSync";
 import { useContextRooms } from "./index";
+import { checkRoomSkills, isNoAccessError } from "./roomSkillsCheck";
 
 /** Skill re-reads are coalesced over this window: an upload lands as several events. */
 const SKILLS_REFRESH_DELAY_MS = 300;
@@ -51,8 +52,9 @@ const isMarkdown = (data: EntryEventData | undefined): boolean =>
  * offers while they are not connected. Lives above the chat pane, so the
  * connection stays true to the portal even while the chat is closed.
  *
- * The skills of a room are the Markdown files in the root of an
- * Instructions room, so the room itself is the skills folder. For the
+ * The skills of a room are the entries of its skills catalogue, read from
+ * the Markdown files in the root of an Instructions room, so the room
+ * itself is the skills folder. For the
  * connected room it listens in two places, because the portal announces a
  * change to the folder that holds the entry: the room (files added,
  * changed, removed -> the skills are read again, and a room left without
@@ -61,9 +63,12 @@ const isMarkdown = (data: EntryEventData | undefined): boolean =>
  * disconnected). Each connected room is followed on its own: one of them
  * losing its skills disconnects that room alone.
  *
- * For an offered room that is not connected it listens to the room: the
- * first skill file appearing there connects the room, as opening the chat
- * would have. An Instructions room without a skill file connects nothing.
+ * For an offered room that is not connected it listens to the room: a
+ * Markdown file appearing there makes it ask the room's skills catalogue
+ * again, and the room is connected, as opening the chat would have, once
+ * the catalogue lists a skill. A Markdown file that is no valid skill (a
+ * README) connects nothing, and neither does an Instructions room without
+ * a skill.
  *
  * For the rooms the composer's picker offers it listens to each room and
  * the rooms root as well: a room renamed or removed, a skill file coming
@@ -161,9 +166,15 @@ const ContextRoomWatcher = () => {
     const confirmed = new Set<string>();
     // Watched rooms that hold no skill yet.
     const awaitingSkill = new Set<string>();
+    // Their catalogue re-reads, coalesced per room like the skill re-reads.
+    const awaitingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
     // Re-read the skills of every connected room; a room left without one
-    // is disconnected on its own.
+    // is disconnected on its own. The store lists no skill both for a room
+    // that holds none and for one whose read failed, so the room's
+    // catalogue is asked before the room is let go: only its answer that
+    // there is no skill (or no such room, or no access) disconnects, and a
+    // failed check leaves the room connected.
     const scheduleSkillsRefresh = () => {
       scheduleListRefresh();
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
@@ -181,9 +192,14 @@ const ContextRoomWatcher = () => {
                 skill.cloud === CONTEXT_ROOM_CLOUD &&
                 skill.roomId === item.room.id,
             );
-            if (!hasSkill) {
-              state.deselectContextFolder(CONTEXT_ROOM_CLOUD, item.room.id);
-            }
+            if (hasSkill) continue;
+            const roomId = item.room.id;
+            void checkRoomSkills(aiApi, roomId).then((has) => {
+              if (cancelled || has !== false) return;
+              useCloudsStore
+                .getState()
+                .deselectContextFolder(CONTEXT_ROOM_CLOUD, roomId);
+            });
           }
         });
       }, SKILLS_REFRESH_DELAY_MS);
@@ -200,6 +216,29 @@ const ContextRoomWatcher = () => {
       // Connecting reruns this effect, whose cleanup would cancel a
       // scheduled refresh: the list is read right away instead.
       void clouds.fetchContextFolders();
+    };
+
+    // A Markdown file in a watched room is not a skill by itself: the
+    // room's catalogue decides, as it does for every other connection. Only
+    // its answer that the room lists a skill connects it; "no skill" and a
+    // failed check keep the room watched for the next file.
+    const scheduleAwaitingCheck = (roomId: string) => {
+      const pending = awaitingTimers.get(roomId);
+      if (pending) clearTimeout(pending);
+      awaitingTimers.set(
+        roomId,
+        setTimeout(() => {
+          awaitingTimers.delete(roomId);
+          if (cancelled) return;
+          void checkRoomSkills(aiApi, roomId).then((has) => {
+            if (cancelled || has !== true || !awaitingSkill.has(roomId)) {
+              return;
+            }
+            awaitingSkill.delete(roomId);
+            connectWatched(roomId);
+          });
+        }, SKILLS_REFRESH_DELAY_MS),
+      );
     };
 
     const handle = (opt?: TOptSocket) => {
@@ -227,8 +266,7 @@ const ContextRoomWatcher = () => {
           opt.cmd !== "delete" &&
           isMarkdown(data)
         ) {
-          awaitingSkill.delete(folderId);
-          connectWatched(folderId);
+          scheduleAwaitingCheck(folderId);
         }
         return;
       }
@@ -258,13 +296,10 @@ const ContextRoomWatcher = () => {
     if (watched.length > 0) {
       subscribe(watched.map((room) => room.id));
       for (const room of watched) {
-        aiApi
-          .getRoomSkillsFolder(room.id)
-          .catch(() => null)
-          .then((folder) => {
-            if (cancelled || !folder || folder.hasSkills) return;
-            awaitingSkill.add(room.id);
-          });
+        void checkRoomSkills(aiApi, room.id).then((has) => {
+          if (cancelled || has !== false) return;
+          awaitingSkill.add(room.id);
+        });
       }
     }
 
@@ -281,19 +316,25 @@ const ContextRoomWatcher = () => {
       }
     }
 
+    // The socket ids and the catalogue answer are asked side by side. A
+    // refusal of either is a room gone for this user; any other failure
+    // leaves the room connected and unfollowed.
     for (const roomId of connectedIds) {
-      let failed = false;
-      aiApi
-        .getRoomSkillsFolder(roomId)
-        .catch((error: unknown) => {
-          const status = (error as { status?: number }).status;
-          if (status === 401 || status === 403) return null;
-          failed = true;
-          return null;
-        })
-        .then((folder) => {
+      Promise.all([
+        aiApi.getRoomSkillsFolder(roomId),
+        aiApi.hasRoomSkills(roomId),
+      ])
+        .then(
+          ([folder, hasSkills]) => ({ folder, hasSkills, failed: false }),
+          (error: unknown) => ({
+            folder: null,
+            hasSkills: false,
+            failed: !isNoAccessError(error),
+          }),
+        )
+        .then(({ folder, hasSkills, failed }) => {
           if (cancelled || failed) return;
-          if (!folder || !folder.hasSkills) {
+          if (!folder || !hasSkills) {
             useCloudsStore
               .getState()
               .deselectContextFolder(CONTEXT_ROOM_CLOUD, roomId);
@@ -315,6 +356,8 @@ const ContextRoomWatcher = () => {
         clearTimeout(listRefreshTimer);
         listRefreshTimer = null;
       }
+      for (const timer of awaitingTimers.values()) clearTimeout(timer);
+      awaitingTimers.clear();
       if (mine.size > 0) {
         socket?.emit(SocketCommands.Unsubscribe, {
           roomParts: Array.from(mine),
