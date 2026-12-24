@@ -16,6 +16,7 @@ A comprehensive file and folder browser selector for navigating the ONLYOFFICE A
 - Validates folder write access via `checkCreating` (creates and deletes a test file)
 - Handles third-party storage providers
 - Supports file selection with detailed info (extension, type, viewUrl)
+- Lists the host's own sections, such as an outside storage, after the portal's ones via `extraSections`
 
 ## Import
 
@@ -63,6 +64,7 @@ import FilesSelector from "@onlyoffice/apps-ui-kit/selectors/Files";
 | `resolveItemTitle`          | `(file: TFilesSelectorFile) => string \| undefined`                                                                                                               | No           | Title to show for a file instead of the server's, e.g. a decrypted name |
 | `itemTitlesVersion`         | `number`                                                                                                                                                          | No           | Change it to redraw rows when resolved titles change                    |
 | `onFilesLoaded`             | `(files: TFilesSelectorFile[], context: TFilesSelectorLoadedFiles) => void`                                                                                       | No           | Called with each loaded page of files and the room they sit in          |
+| `extraSections`             | `TFilesSelectorSection[]`                                                                                                                                         | No           | The host's own sections, listed at the root after the portal's ones     |
 
 ## Usage
 
@@ -138,14 +140,56 @@ const titlesVersion = useNameCacheVersion();
 />;
 ```
 
+## Sections of the host
+
+`extraSections` adds sections of an outside service to the root, after the portal's own. The host returns
+their folders and files from `getItems`, and the selector draws the rows, breadcrumbs, search and loader. For a
+folder or a file of such a section the selector calls the section's `onSubmit` instead of its own.
+
+```tsx
+<FilesSelector
+  {...props}
+  extraSections={[
+    {
+      id: "crm",
+      label: "CRM",
+      icon: <CrmIcon />,
+      getItems: async ({ folderId, search, startIndex }) => {
+        const { deals, total } = await loadDeals(folderId, search, startIndex);
+
+        return {
+          items: deals.map(({ id, name }) => ({ id, label: name })),
+          hasNextPage: startIndex + deals.length < total,
+          isSubmitDisabled: folderId === undefined,
+        };
+      },
+      createFolder: async ({ folderId, title }) => {
+        const deal = await createDeal(folderId, title);
+
+        return { id: deal.id, label: deal.name };
+      },
+      onSubmit: ({ folderId }) => copyToDeal(folderId),
+    },
+  ]}
+/>
+```
+
+- `folderId` is `undefined` at the top level of the section, and `startIndex` counts the rows already loaded.
+- A file (`isFile`) and a disabled folder are greyed out and do not open. Where the selector picks files (`filterParam`), a file can be picked; `onSubmit` gets it in `file`, also in a folder with `isSubmitDisabled`. The filter itself is not applied to a section.
+- Without `createFolder` the section has no "New folder" row; `isCreateDisabled` hides it in one folder.
+- A rejected `getItems`, `createFolder` or `onSubmit` shows its error. A folder that failed to open returns the user to the root; a failed search or next page keeps the rows already loaded.
+- The host closes the selector after `onSubmit`, as it does for the portal's folders.
+- `getIsDisabled`, `onSelectItem`, `withCreate` and `onSubmit` of the selector do not apply inside a section. The section's `onSubmit` gets the footer's `fileName` and `isChecked` too.
+
 ## Key Files
 
-| File                        | Description                                                  |
-| --------------------------- | ------------------------------------------------------------ |
-| `index.tsx`                 | Main component orchestrating rooms, files, agents navigation |
-| `FilesSelector.types.ts`    | TypeScript definitions for all props and helper types        |
-| `FilesSelector.utils.ts`    | `getFilterParams`, and the host-supplied file titles         |
-| `hooks/useFilesHelper.ts`   | Hook for fetching and managing file/folder lists             |
-| `hooks/useRootHelper.tsx`   | Hook for root-level tree folder navigation                   |
-| `hooks/useSelectorState.ts` | Hook managing selector state (breadcrumbs, items, selection) |
-| `hooks/useSelectorBody.tsx` | Hook composing the Selector UI body with all props           |
+| File                        | Description                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| `index.tsx`                 | Main component orchestrating rooms, files, agents navigation                         |
+| `FilesSelector.types.ts`    | TypeScript definitions for all props and helper types                                |
+| `FilesSelector.utils.ts`    | `getFilterParams`, the host-supplied file titles and the rows of the host's sections |
+| `hooks/useFilesHelper.ts`   | Hook for fetching and managing file/folder lists                                     |
+| `hooks/useRootHelper.tsx`   | Hook for root-level tree folder navigation                                           |
+| `hooks/useSectionHelper.ts` | Hook loading the folders of the host's sections                                      |
+| `hooks/useSelectorState.ts` | Hook managing selector state (breadcrumbs, items, selection)                         |
+| `hooks/useSelectorBody.tsx` | Hook composing the Selector UI body with all props                                   |

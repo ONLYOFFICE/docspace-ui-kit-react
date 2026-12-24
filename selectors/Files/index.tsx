@@ -19,19 +19,21 @@ import type {
 } from "../../components/selector";
 import { Aside } from "../../components/aside";
 import { Backdrop } from "../../components/backdrop";
-import { toastr } from "../../components/toast";
+import { toastr, type TData } from "../../components/toast";
 
 import useRoomsHelper from "../utils/hooks/useRoomsHelper";
 import useSocketHelper from "../utils/hooks/useSocketHelper";
 
 import useFilesHelper from "./hooks/useFilesHelper";
 import useRootHelper from "./hooks/useRootHelper";
+import useSectionHelper from "./hooks/useSectionHelper";
 import useSelectorBody from "./hooks/useSelectorBody";
 import useSelectorState from "./hooks/useSelectorState";
 
 import { useCommonTranslation } from "../../utils/i18n";
 import type {
   FilesSelectorProps,
+  TSectionScope,
   TSelectedFileInfo,
 } from "./FilesSelector.types";
 import { SettingsContextProvider } from "../utils/contexts/Settings";
@@ -40,7 +42,11 @@ import {
   LoadersContextProvider,
 } from "../utils/contexts/Loaders";
 import { getDefaultBreadCrumb } from "../utils";
-import { applyResolvedTitles } from "./FilesSelector.utils";
+import {
+  applyResolvedTitles,
+  getSectionFile,
+  parseSectionRowId,
+} from "./FilesSelector.utils";
 import {
   AI_HUB_ROOT_FOLDER_TYPE,
   AI_ROOMS_SECTION_TYPES,
@@ -65,6 +71,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     withRoomsTreeFolder = true,
     withFormsTreeFolder = true,
     withPrivateTreeFolder = false,
+    extraSections,
 
     onSetBaseFolderPath,
     roomType,
@@ -253,6 +260,18 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
   >(undefined);
   const [activeSpecialScope, setActiveSpecialScope] =
     React.useState<SpecialFolderScope | null>(null);
+  // The host's own section, or a folder of it, that is open.
+  const [sectionScope, setSectionScope] = React.useState<TSectionScope | null>(
+    null,
+  );
+  const section = extraSections?.find(
+    ({ id }) => id === sectionScope?.sectionId,
+  );
+  // The id stays after a return to the root, and a section's one means nothing
+  // to the host's callbacks.
+  const portalItemId = parseSectionRowId(selectedItemId)
+    ? undefined
+    : selectedItemId;
 
   const { subscribe, unsubscribe } = useSocketHelper({
     disabledItems,
@@ -278,6 +297,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     withRoomsTreeFolder,
     withFormsTreeFolder,
     withPrivateTreeFolder,
+    extraSections,
     setRecentFolder,
     setFavoritesFolder,
   });
@@ -382,9 +402,43 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     withPrivateTreeFolder,
   });
 
+  const openRootList = React.useCallback(() => {
+    // The host's callbacks know nothing about a file of a section.
+    if (getSectionFile(selectedFileInfoRef.current)) {
+      selectedFileInfoRef.current = null;
+      setSelectedFileInfo(null);
+    }
+    setSectionScope(null);
+    setActiveSpecialScope(null);
+    setSelectedItemSecurity(undefined);
+    setSelectedItemType(undefined);
+    getRootData();
+  }, [
+    getRootData,
+    setSelectedFileInfo,
+    setSelectedItemSecurity,
+    setSelectedItemType,
+  ]);
+
+  const { getSectionList, isSubmitDisabled: isSectionSubmitDisabled } =
+    useSectionHelper({
+      section,
+      sectionScope,
+      searchValue,
+      filterParam,
+      setItems,
+      setTotal,
+      setHasNextPage,
+      setIsRoot,
+      setIsInit,
+      onLoadError: openRootList,
+    });
+
   const onClickBreadCrumb = React.useCallback(
     (item: TBreadCrumb) => {
-      if (!isFullLoadActive) {
+      // A host's section may answer late or never, so its folder can be left
+      // while it still loads.
+      if (!isFullLoadActive || sectionScope) {
         afterSearch.current = false;
         setSearchValue("");
         startFullLoad();
@@ -393,10 +447,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
             finishFullLoad();
             return;
           }
-          setActiveSpecialScope(null);
-          setSelectedItemSecurity(undefined);
-          setSelectedItemType(undefined);
-          getRootData();
+          openRootList();
         } else {
           setBreadCrumbs((bc) => {
             const idx = bc.findIndex(
@@ -435,6 +486,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
 
           const specialScope = specialScopesRef.current.get(String(item.id));
 
+          setSectionScope(parseSectionRowId(item.id));
           setSelectedItemId(specialScope ? specialScope.folderId : item.id);
           selectedFileInfoRef.current = null;
           setSelectedFileInfo(null);
@@ -463,7 +515,8 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     },
     [
       disabledItems,
-      getRootData,
+      openRootList,
+      sectionScope,
       isFullLoadActive,
       isSelectedParentFolder,
       pinnedRootId,
@@ -474,7 +527,6 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
       setSearchValue,
       setSelectedFileInfo,
       setSelectedItemId,
-      setSelectedItemSecurity,
       setSelectedItemType,
     ],
   );
@@ -491,10 +543,31 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
         onFolderToggle?.(item, breadCrumbs);
         return;
       }
-      onSelectItem?.(item);
+      const newSectionScope = parseSectionRowId(item.id);
+      const isSectionFile = !!getSectionFile({
+        id: item.id!,
+        title: item.label,
+      });
+      if (!newSectionScope && !isSectionFile) onSelectItem?.(item);
       if (item.isFolder) {
         if (isDoubleClick) return;
         if (navigatingRef.current) return;
+
+        if (newSectionScope) {
+          navigatingRef.current = true;
+          startFullLoad();
+          setSectionScope(newSectionScope);
+          setBreadCrumbs((value) => [
+            ...value,
+            { label: item.label, id: item.id! },
+          ]);
+          setSelectedItemId(item.id);
+          setSelectedItemType("files");
+          setSearchValue("");
+          selectedFileInfoRef.current = null;
+          setSelectedFileInfo(null);
+          return;
+        }
 
         const specialScope = item.specialFolderScope;
         if (specialScope) {
@@ -663,10 +736,10 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
 
   React.useEffect(() => {
     if (!selectedItemId) return;
-    if (selectedItemId && isRoot) return unsubscribe();
+    if (isRoot || sectionScope) return unsubscribe();
 
     subscribe(selectedItemId);
-  }, [selectedItemId, isRoot, unsubscribe, subscribe]);
+  }, [selectedItemId, isRoot, sectionScope, unsubscribe, subscribe]);
 
   React.useEffect(() => {
     if (initSelectedItemId === currentFolderId) return;
@@ -774,8 +847,23 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
 
       const folderTitle = breadCrumbs[breadCrumbs.length - 1].label;
 
+      if (sectionScope) {
+        try {
+          await section?.onSubmit({
+            folderId: sectionScope.folderId,
+            folderTitle,
+            file: getSectionFile(selectedFileInfoRef.current) ?? undefined,
+            fileName,
+            isChecked,
+          });
+        } catch (error) {
+          toastr.error(error as TData);
+        }
+        return;
+      }
+
       await onSubmit(
-        selectedItemId,
+        portalItemId,
         folderTitle,
         showMoveToPublicDialog,
         breadCrumbs,
@@ -791,7 +879,9 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     [
       breadCrumbs,
       onSubmit,
-      selectedItemId,
+      section,
+      sectionScope,
+      portalItemId,
       selectedTreeNode,
       selectedFileInfoRef,
       folderIsShared,
@@ -806,6 +896,8 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
       ssrRendered.current = true;
       return;
     }
+
+    if (sectionScope) return;
 
     if (selectedItemType === "rooms") {
       getRoomList(0);
@@ -833,8 +925,20 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     openRoot,
     isRoot,
     isUserOnly,
+    sectionScope,
     withInit,
   ]);
+
+  React.useEffect(() => {
+    if (sectionScope) getSectionList(0);
+  }, [sectionScope, getSectionList]);
+
+  // The host took the open section away.
+  const isSectionGone = !!sectionScope && !section;
+
+  React.useEffect(() => {
+    if (isSectionGone) openRootList();
+  }, [isSectionGone, openRootList]);
 
   React.useEffect(() => {
     if (
@@ -864,7 +968,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
   const withFolderCheckboxes = !!withFolderSelection && !!isMultiSelect;
   const displayItems = React.useMemo(() => {
     const titled = applyResolvedTitles(items, resolveItemTitle);
-    if (!withFolderCheckboxes || isRoot) return titled;
+    if (!withFolderCheckboxes || isRoot || sectionScope) return titled;
     return titled.map((item) =>
       item.isFolder
         ? { ...item, disableMultiSelect: false, selectByCheckboxOnly: true }
@@ -876,6 +980,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     itemTitlesVersion,
     withFolderCheckboxes,
     isRoot,
+    sectionScope,
   ]);
 
   const SelectorBody = useSelectorBody({
@@ -887,30 +992,39 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     onClearSearch: onClearSearchAction,
 
     onSubmit: onSubmitAction,
-    disableSubmitButton: getIsDisabled(
-      isFullLoadActive,
-      isSelectedParentFolder,
-      selectedItemId,
-      selectedItemType,
-      isRoot,
-      selectedItemSecurity,
-      selectedFileInfo,
-      isDisabledFolder,
-      isInsideKnowledge,
-      isInsideResultStorage,
-      isInsidePrivateRoom,
-    ),
+    disableSubmitButton: sectionScope
+      ? isFullLoadActive ||
+        isContentLoading ||
+        (isSectionSubmitDisabled && !selectedFileInfo)
+      : getIsDisabled(
+          isFullLoadActive,
+          isSelectedParentFolder,
+          portalItemId,
+          selectedItemType,
+          isRoot,
+          selectedItemSecurity,
+          selectedFileInfo,
+          isDisabledFolder,
+          isInsideKnowledge,
+          isInsideResultStorage,
+          isInsidePrivateRoom,
+        ),
 
-    selectedTreeNode,
+    // The portal folder open before the section says nothing about it.
+    selectedTreeNode: sectionScope
+      ? ({} as FolderDtoInteger)
+      : selectedTreeNode,
 
     breadCrumbs,
     onSelectBreadCrumb: onClickBreadCrumb,
 
     loadNextPage: isRoot
       ? async () => {}
-      : selectedItemType === "rooms"
-        ? getRoomList
-        : getFileList,
+      : sectionScope
+        ? getSectionList
+        : selectedItemType === "rooms"
+          ? getRoomList
+          : getFileList,
 
     items: displayItems,
     onSelect: onSelectAction,

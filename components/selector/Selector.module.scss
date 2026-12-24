@@ -464,6 +464,12 @@
     min-width: 32px;
   }
 
+  // What an icon drawn with currentColor takes: the colour of the icons the
+  // selector paints itself.
+  .userAvatar {
+    color: var(--info-panel-role-color);
+  }
+
   .roomLogo {
     height: 32px;
 

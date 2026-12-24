@@ -57,6 +57,95 @@ export type TFilesSelectorLoadedFiles = {
   isInsidePrivateRoom: boolean;
 };
 
+/** A folder or a file listed in a host's section. */
+export type TFilesSelectorSectionEntry = {
+  /** Unique within its section, among the folders or among the files. */
+  id: number | string;
+  /** The name, a file's one with its extension. */
+  label: string;
+  /** Whether it is a file: it can be picked where the selector picks files, with `filterParam`. */
+  isFile?: boolean;
+  /** Whether it is greyed out: the folder cannot be opened, the file cannot be picked. */
+  isDisabled?: boolean;
+  /** URL of the picture shown instead of the folder or file icon. */
+  icon?: string;
+};
+
+/** A file picked in a section. */
+export type TFilesSelectorSectionFile = Pick<
+  TFilesSelectorSectionEntry,
+  "id" | "label"
+>;
+
+/** Which rows of a section to load. */
+export type TFilesSelectorSectionRequest = {
+  /** The open folder; undefined at the top level of the section. */
+  folderId?: number | string;
+  /** The text in the search field; empty when there is none. */
+  search: string;
+  /** How many rows of the folder are already loaded. */
+  startIndex: number;
+};
+
+export type TFilesSelectorSectionPage = {
+  items: TFilesSelectorSectionEntry[];
+  /** Whether to ask for more rows when the list is scrolled to the end. */
+  hasNextPage?: boolean;
+  /**
+   * Whether the open folder cannot be picked, only passed through. A picked
+   * file can still be submitted.
+   */
+  isSubmitDisabled?: boolean;
+  /** Whether `createFolder` is not offered in the open folder. */
+  isCreateDisabled?: boolean;
+};
+
+/** A section of the host at the root of the selector, such as an outside storage. */
+export type TFilesSelectorSection = {
+  /** Unique among the sections. */
+  id: string;
+  label: string;
+  /** Icon of the row, 16px. Drawn with `currentColor`, it takes the colour of the selector's own icons. */
+  icon: React.ReactElement;
+  /**
+   * Loads the rows of a folder. A rejection shows its error. A folder that
+   * failed to open also returns the user to the root; after a failed search or
+   * next page the rows already loaded stay.
+   */
+  getItems: (
+    request: TFilesSelectorSectionRequest,
+  ) => Promise<TFilesSelectorSectionPage>;
+  /**
+   * Creates a folder in the open one and returns it. When set, the list starts
+   * with the "New folder" row; a rejection shows its error.
+   */
+  createFolder?: (folder: {
+    folderId?: number | string;
+    title: string;
+  }) => Promise<TFilesSelectorSectionEntry>;
+  /**
+   * Called instead of the selector's `onSubmit` for a folder of the section, or
+   * for a `file` picked in it. The submit button stays busy until it settles,
+   * and the host closes the selector. A rejection shows its error.
+   */
+  onSubmit: (selection: {
+    folderId?: number | string;
+    folderTitle: string;
+    /** The picked file; undefined when the open folder is submitted. */
+    file?: TFilesSelectorSectionFile;
+    /** The text of the footer input. */
+    fileName: string;
+    /** Whether the footer checkbox is on. */
+    isChecked: boolean;
+  }) => void | Promise<void>;
+};
+
+/** A section, or a folder of it when `folderId` is set. */
+export type TSectionScope = {
+  sectionId: string;
+  folderId?: number | string;
+};
+
 export type TCreateDefineRoom = {
   label: string;
   type: RoomType;
@@ -82,10 +171,27 @@ export interface UseRootHelperProps {
   withRoomsTreeFolder?: boolean;
   withFormsTreeFolder?: boolean;
   withPrivateTreeFolder?: boolean;
+  extraSections?: TFilesSelectorSection[];
   isUserOnly?: boolean;
   setRecentFolder?: (folder?: FolderDtoInteger) => void;
   setFavoritesFolder?: (folder?: FolderDtoInteger) => void;
 }
+
+export type UseSectionHelperProps = {
+  /** The open section. */
+  section?: TFilesSelectorSection;
+  /** The open folder of the section, null outside the sections. */
+  sectionScope: TSectionScope | null;
+  searchValue?: string;
+  filterParam?: string | number;
+
+  setItems: React.Dispatch<React.SetStateAction<TSelectorItem[]>>;
+  setTotal: (value: number) => void;
+  setHasNextPage: (value: boolean) => void;
+  setIsRoot: (value: boolean) => void;
+  setIsInit: (value: boolean) => void;
+  onLoadError: () => void;
+};
 
 export type UseSocketHelperProps = {
   setItems: React.Dispatch<React.SetStateAction<TSelectorItem[]>>;
@@ -275,6 +381,13 @@ export type FilesSelectorProps = TInfoBar &
      * too when the selection can land there.
      */
     roomsSectionTypes?: TRoomTypeValue[];
+    /**
+     * The host's own sections, listed at the root after the portal's ones. The
+     * host supplies their folders and handles the submit; `onSubmit`,
+     * `getIsDisabled`, `onSelectItem` and `withCreate` do not apply inside
+     * them, a section offers a new folder by its own `createFolder`.
+     */
+    extraSections?: TFilesSelectorSection[];
 
     onSetBaseFolderPath?: (
       value: number | string | undefined | TBreadCrumb[],

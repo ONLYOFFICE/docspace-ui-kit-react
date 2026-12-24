@@ -11,11 +11,17 @@ import { toastr } from "../../../components/toast";
 import { convertFoldersToItems, convertRoomsToItems } from "..";
 import type { TUseInputItemHelper } from "../types";
 
+type UseInputItemHelperProps = TUseInputItemHelper & {
+  /** Creates the folder instead of the portal's API and returns its row. */
+  createFolder?: (title: string) => Promise<TSelectorItem | undefined>;
+};
+
 const useInputItemHelper = ({
   withCreate,
   selectedItemId,
   setItems,
-}: TUseInputItemHelper) => {
+  createFolder,
+}: UseInputItemHelperProps) => {
   const { foldersApi, roomsApi } = useApi();
   const selectedItemIdRef = React.useRef(selectedItemId);
 
@@ -44,13 +50,16 @@ const useInputItemHelper = ({
   const onAcceptInput = React.useCallback(
     async (value: string, roomType?: RoomType) => {
       const currentSelectedItemId = selectedItemIdRef.current;
-      if (!withCreate || (!currentSelectedItemId && !roomType)) return;
+      if (!withCreate) return;
+      if (!createFolder && !currentSelectedItemId && !roomType) return;
 
       let createdItem: TSelectorItem | undefined;
 
       try {
         // NOTE: currentSelectedItemId can be string but types cannot be fixed right now, using type assertion
-        if (currentSelectedItemId) {
+        if (createFolder) {
+          createdItem = await createFolder(value.trimEnd());
+        } else if (currentSelectedItemId) {
           const res = await foldersApi.createFolder({
             folderId: Number(currentSelectedItemId),
             createFolder: {
@@ -104,7 +113,7 @@ const useInputItemHelper = ({
         return newValue;
       });
     },
-    [withCreate, foldersApi, roomsApi, setItems, onCancelInput],
+    [withCreate, createFolder, foldersApi, roomsApi, setItems, onCancelInput],
   );
 
   const addInputItem = React.useCallback(
