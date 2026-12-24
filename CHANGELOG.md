@@ -577,6 +577,11 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   that row count, and the skeleton rows stayed
 - **A `DataTable` mounted in a container of width 0 restores its stored widths at the first real
   width.** A column the record did not know took its share at width 0 and kept it
+- **A virtualised `DataTable` that scrolls with the window works in a development build while the
+  page holds a frame from another origin.** React 19.2's development build reads the props of
+  every component it re-renders, met the window there and threw `SecurityError` on the frame: the
+  body stayed empty and the app stopped updating until a reload. Production builds were not
+  affected
 - **`pnpm check:css-selectors` also finds `[style]`, `:not([class])` and selectors in capitals.**
   They re-run on every change of the attribute just as `[class*=…]` does; none are in the
   stylesheets today
