@@ -62,7 +62,6 @@ export type FilesIntegration = {
 export const useFilesIntegration = ({
   entityId,
   onFilesAttached,
-  onSkillRoomsChange,
   getContextRoomIcon,
   roomsSectionAvailable = true,
 }: {
@@ -71,12 +70,6 @@ export const useFilesIntegration = ({
   // caller can keep the record flags the attachments store drops
   // (`canAnalyze`).
   onFilesAttached?: OnFilesAttached;
-  // Hears what the skills room picker connected and disconnected, for a host
-  // that saves the chat's Skill sets (an AI project).
-  onSkillRoomsChange?: (change: {
-    added: { id: string; name: string }[];
-    removed: string[];
-  }) => void;
   // The icon the rows of the Skill sets or Knowledge bases picker are drawn
   // with in place of the rooms' own logos.
   getContextRoomIcon?: (
@@ -228,7 +221,6 @@ export const useFilesIntegration = ({
         <ContextRoomsDialog
           kind={roomsPicker}
           onClose={closeRoomsPicker}
-          onSkillRoomsChange={onSkillRoomsChange}
           getRoomIcon={getContextRoomIcon}
         />
       ) : null}

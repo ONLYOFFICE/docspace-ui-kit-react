@@ -81,6 +81,13 @@ import {
 import { getUsageRange } from "../usage/utils";
 import { getServiceRoute } from "../utils/url";
 import { openLoadingTab } from "../utils/loadingTab";
+import {
+  isUnconfirmedTopUp,
+  localizeTopUpError,
+  TopUpError,
+  topUpWallet,
+} from "../utils/topUpWallet";
+import { getOpenDeposits } from "../shared/top-up-balance/openDeposits";
 import { isDocsConnectServiceName } from "../utils/docs-connect";
 import { combineUrl } from "../../utils/combineUrl";
 import { getCookie } from "../../utils/cookie";
@@ -154,6 +161,9 @@ const getTransactionType = (key: string) => ({
 // a billing request from this page" does not apply: there is no such user on
 // these pages. The flags that matter here are `isOwner` and `isPayer`, which
 // tell admins apart from each other.
+// Spending can hide an accepted top-up that did arrive, so after this wait the billing service is asked.
+const ACCEPTED_TOP_UP_WAIT_MS = 5 * 60 * 1000;
+
 class PaymentStore {
   private paymentApi: PaymentApi;
 
@@ -162,6 +172,13 @@ class PaymentStore {
   private commonSettingsApi: CommonSettingsApi;
 
   #rawApiClient: TApiClient;
+
+  // The last top-up the balance does not show yet.
+  #pendingTopUp: {
+    balanceBefore: number;
+    at: number;
+    isAccepted: boolean;
+  } | null = null;
 
   #openingInvoiceIds = new Set<number>();
 
@@ -1143,13 +1160,102 @@ class PaymentStore {
 
       if (!res?.data?.response) return;
 
-      runInAction(() => {
-        this.balance = res.data.response as unknown as TBalance;
-      });
+      this.#setBalance(res.data.response as unknown as TBalance);
     } catch (e: unknown) {
       if (e instanceof Error && e.name === "CanceledError") return;
       throw e;
     }
+  };
+
+  #setBalance = (balance: TBalance) => {
+    runInAction(() => {
+      this.balance = balance;
+    });
+
+    if (
+      this.#pendingTopUp &&
+      this.walletBalance > this.#pendingTopUp.balanceBefore
+    )
+      this.#pendingTopUp = null;
+  };
+
+  #deposit = async (amount: number, currency: string) => {
+    const charged = { balanceBefore: this.walletBalance, at: Date.now() };
+
+    try {
+      await topUpWallet(this.paymentApi, amount, currency);
+      this.#pendingTopUp = { ...charged, isAccepted: true };
+    } catch (error) {
+      if (isUnconfirmedTopUp(error))
+        this.#pendingTopUp = { ...charged, isAccepted: false };
+      throw error;
+    }
+  };
+
+  topUpByAmount = async (amount: number, currency: string) => {
+    // The payer chose the amount, so a failed balance read does not stop the charge.
+    await this.fetchBalance(true).catch(() => undefined);
+    await this.#deposit(amount, currency);
+  };
+
+  // False: an accepted top-up is on its way. Throws: the balance is unknown or an unconfirmed top-up may still arrive.
+  #resolvePendingTopUp = async () => {
+    const pending = this.#pendingTopUp;
+    const isOnItsWay =
+      pending?.isAccepted === true &&
+      Date.now() - pending.at < ACCEPTED_TOP_UP_WAIT_MS;
+
+    const abortController = new AbortController();
+    this.addAbortController(abortController);
+    const { signal } = abortController;
+
+    try {
+      const res = await this.paymentApi.getCustomerBalance(
+        { refresh: true },
+        { signal },
+      );
+      const balance = res?.data?.response as unknown as TBalance | undefined;
+
+      if (balance) this.#setBalance(balance);
+      else if (pending || this.balance)
+        throw new Error("Wallet balance is unknown");
+
+      if (!this.#pendingTopUp) return true;
+      if (isOnItsWay) return false;
+
+      const openDeposits = await getOpenDeposits(
+        this.#rawApiClient.instance,
+        signal,
+      );
+      if (openDeposits.some(({ status }) => status === "Processing"))
+        throw new Error("A top-up is still processing");
+    } catch (error) {
+      if (error instanceof Error && error.name === "CanceledError") throw error;
+      if (isOnItsWay) return false;
+      throw new TopUpError(pending ? "unconfirmed" : "notCharged", {
+        cause: error,
+      });
+    }
+
+    this.#pendingTopUp = null;
+    return true;
+  };
+
+  // Never charges more than the payer was shown: the screens count from the stored balance.
+  topUpForShortfall = async (dueAmount: number) => {
+    if (dueAmount <= this.availableCredits) return;
+
+    const shownAmount = Math.ceil(dueAmount - this.availableCredits);
+    if (!(await this.#resolvePendingTopUp())) return;
+
+    const amount = Math.ceil(dueAmount - this.availableCredits);
+    if (amount > shownAmount) throw new TopUpError("notCharged");
+    if (amount > 0)
+      await this.#deposit(amount, this.walletCodeCurrency || "USD");
+  };
+
+  resetAcceptedTopUp = () => {
+    if (this.#pendingTopUp?.isAccepted) this.#pendingTopUp = null;
   };
 
   fetchGoodwill = async () => {
@@ -2074,25 +2180,12 @@ class PaymentStore {
 
     try {
       const dueTodayAmount = this.tariffDueTodayAmount ?? this.totalPrice;
-      const isBalanceInsufficient = this.availableCredits < dueTodayAmount;
 
       if (
         type === ProductQuantityType.Add &&
-        isBalanceInsufficient &&
         !this.tariff.isDelayedPaymentMethod
-      ) {
-        const recommendedAmount = Math.ceil(
-          dueTodayAmount - this.availableCredits,
-        );
-        if (recommendedAmount > 0) {
-          await this.paymentApi.topUpDeposit({
-            topUpDepositRequestDto: {
-              amount: recommendedAmount,
-              currency: this.walletCodeCurrency || "USD",
-            },
-          });
-        }
-      }
+      )
+        await this.topUpForShortfall(dueTodayAmount);
 
       const updateRes = await this.paymentApi.updateWalletPayment({
         walletQuantityRequestDto: {
@@ -2109,6 +2202,7 @@ class PaymentStore {
       isUpdated = true;
 
       if (type === ProductQuantityType.Add) {
+        this.resetAcceptedTopUp();
         window.dataLayer = window.dataLayer || [];
         window.dataLayer.push({
           event: AnalyticsEvents.Purchase,
@@ -2128,8 +2222,13 @@ class PaymentStore {
 
       return true;
     } catch (e) {
+      if (e instanceof Error && e.name === "CanceledError") return false;
       console.error(e);
-      toastr.error(t("ErrorNotification"));
+      toastr.error(
+        e instanceof TopUpError
+          ? localizeTopUpError(e, t)
+          : t("ErrorNotification"),
+      );
       return false;
     } finally {
       if (!isUpdated) await this.fetchBalance(true).catch(() => undefined);

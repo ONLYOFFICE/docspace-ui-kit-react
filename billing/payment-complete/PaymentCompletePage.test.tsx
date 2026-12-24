@@ -5,6 +5,8 @@ import {
   ProductQuantityType,
 } from "@onlyoffice/docspace-api-sdk";
 
+import { toastr } from "../../components/toast";
+
 import PaymentCompletePage from "./PaymentCompletePage";
 import {
   BACKUP_REDIRECT_URL,
@@ -39,7 +41,19 @@ vi.mock("./sub-components/SuccessCard", () => ({
   default: () => <div data-testid="success" />,
 }));
 vi.mock("./sub-components/ErrorCard", () => ({
-  default: () => <div data-testid="error" />,
+  default: ({
+    lead,
+    hint,
+    buttonLabel,
+  }: {
+    lead?: string;
+    hint: string;
+    buttonLabel: string;
+  }) => (
+    <div data-testid="error">
+      {lead} {hint} {buttonLabel}
+    </div>
+  ),
 }));
 
 const STORAGE_CALLBACK =
@@ -119,6 +133,37 @@ describe("<PaymentCompletePage /> storage purchase", () => {
       expect(screen.getByTestId("error")).toBeInTheDocument(),
     );
     expect(screen.queryByTestId("success")).not.toBeInTheDocument();
+  });
+
+  it("buys nothing after a declined top-up and offers to try again", async () => {
+    mocks.topUpDeposit.mockResolvedValue({ data: { response: false } });
+
+    openCallback(`${STORAGE_CALLBACK}&storageQuantity=100&storageType=1`);
+
+    const card = await screen.findByTestId("error");
+    expect(card).toHaveTextContent("Try again in Wallet");
+    expect(card).toHaveTextContent(
+      "Your payment method was saved successfully.",
+    );
+    expect(card).toHaveTextContent(
+      "Your payment was declined, so the wallet was not topped up. Try topping up again, or use another payment method.",
+    );
+    expect(toastr.error).not.toHaveBeenCalled();
+    expect(mocks.updateWalletPayment).not.toHaveBeenCalled();
+  });
+
+  it("buys nothing after an unconfirmed top-up and sends the payer to the wallet", async () => {
+    mocks.topUpDeposit.mockRejectedValue(
+      Object.assign(new Error("402"), { response: { status: 402 } }),
+    );
+
+    openCallback(`${STORAGE_CALLBACK}&storageQuantity=100&storageType=1`);
+
+    const card = await screen.findByTestId("error");
+    expect(card).toHaveTextContent(
+      "We could not confirm your payment. Check your wallet balance before topping up again. Go to Wallet",
+    );
+    expect(mocks.updateWalletPayment).not.toHaveBeenCalled();
   });
 
   it("only tops up for a callback link without a storage quantity", async () => {

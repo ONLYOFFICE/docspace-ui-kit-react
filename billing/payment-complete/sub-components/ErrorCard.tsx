@@ -9,6 +9,7 @@ import styles from "../PaymentCompletePage.module.scss";
 
 type ErrorCardProps = {
   title: string;
+  lead?: string;
   hint: string;
   buttonLabel: string;
   onGoToServiceClick: () => void;
@@ -16,6 +17,7 @@ type ErrorCardProps = {
 
 const ErrorCard = ({
   title,
+  lead,
   hint,
   buttonLabel,
   onGoToServiceClick,
@@ -30,6 +32,12 @@ const ErrorCard = ({
         <Text fontSize="16px" fontWeight={600} className={styles.title}>
           {title}
         </Text>
+
+        {lead ? (
+          <Text fontSize="13px" lineHeight="18px">
+            {lead}
+          </Text>
+        ) : null}
 
         <Text fontSize="13px" lineHeight="18px">
           {hint}

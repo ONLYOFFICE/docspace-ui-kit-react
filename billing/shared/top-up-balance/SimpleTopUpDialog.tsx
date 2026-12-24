@@ -13,6 +13,11 @@ import {
   type TTopUpCompletionDeps,
   waitForTopUpCompletion,
 } from "../../utils/stripe-flow";
+import {
+  isUnconfirmedTopUp,
+  localizeTopUpError,
+  topUpWallet,
+} from "../../utils/topUpWallet";
 import { AnalyticsEvents } from "../../../enums";
 
 import WarningIcon from "../../../assets/danger.toast.react.svg";
@@ -34,6 +39,8 @@ import styles from "./styles/SimpleTopUpDialog.module.scss";
 
 export type TSimpleTopUpDeps = {
   paymentApi: PaymentApi;
+  /** used for the charge instead of `paymentApi`, so that the billing store knows of it */
+  topUp?: PaymentStore["topUpByAmount"];
   formatWalletCurrency: PaymentStore["formatWalletCurrency"];
   walletCodeCurrency: string;
   fetchBalance: (isRefresh?: boolean) => Promise<number>;
@@ -55,7 +62,7 @@ export type TSimpleTopUpDeps = {
   isCardLinked?: boolean;
   /** opens the card linking flow; the dialog closes right after */
   onLinkCard?: () => Promise<void>;
-  /** when given, asked on every opening for earlier top-ups that are not finished yet */
+  /** when given, asked on every opening and after an unconfirmed top-up for earlier top-ups that are not finished yet */
   fetchOpenDeposits?: () => Promise<TOpenDeposit[]>;
 };
 
@@ -99,6 +106,7 @@ const SimpleTopUpDialogContent = observer(
     isStripeCheckoutRequired,
     minValue,
     paymentApi,
+    topUp,
     formatWalletCurrency,
     walletCodeCurrency,
     fetchBalance,
@@ -144,6 +152,7 @@ const SimpleTopUpDialogContent = observer(
     const [isCheckingOpenDeposits, setIsCheckingOpenDeposits] = useState(false);
     const [isOpenDepositsCheckSlow, setIsOpenDepositsCheckSlow] =
       useState(false);
+    const [unconfirmedTopUps, setUnconfirmedTopUps] = useState(0);
 
     useEffect(() => {
       if (!visible) {
@@ -191,8 +200,9 @@ const SimpleTopUpDialogContent = observer(
         clearTimeout(unlockTimer);
         clearTimeout(spinnerTimer);
       };
-      // Only `visible`: callers pass a new function on every render, and the check runs once per opening.
-    }, [visible]);
+      // Not `fetchOpenDeposits`: callers pass a new function on every render, and the check runs
+      // once per opening and once after each unconfirmed top-up.
+    }, [visible, unconfirmedTopUps]);
 
     const processingDeposits = summarizeProcessingDeposits(
       openDeposits,
@@ -281,14 +291,8 @@ const SimpleTopUpDialogContent = observer(
       setIsLoading(true);
 
       try {
-        const res = await paymentApi.topUpDeposit({
-          topUpDepositRequestDto: {
-            amount: +amount,
-            currency: walletCodeCurrency,
-          },
-        });
-
-        if (!res?.data?.response) throw new Error(t("UnexpectedError"));
+        if (topUp) await topUp(+amount, walletCodeCurrency);
+        else await topUpWallet(paymentApi, +amount, walletCodeCurrency);
 
         window.dataLayer = window.dataLayer || [];
         window.dataLayer.push({ event: AnalyticsEvents.WalletTopUp });
@@ -307,7 +311,11 @@ const SimpleTopUpDialogContent = observer(
 
         onClose();
       } catch (error) {
-        toastr.error(error as Error);
+        toastr.error(localizeTopUpError(error, t));
+        if (isUnconfirmedTopUp(error)) {
+          setUnconfirmedTopUps((count) => count + 1);
+          await fetchBalance(true).catch(() => undefined);
+        }
       } finally {
         setIsLoading(false);
       }

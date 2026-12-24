@@ -8,6 +8,8 @@ import {
 } from "@testing-library/react";
 import { PaymentApi } from "@onlyoffice/docspace-api-sdk";
 
+import { TopUpError } from "../../utils/topUpWallet";
+
 import SimpleTopUpDialog, {
   type SimpleTopUpDialogProps,
 } from "./SimpleTopUpDialog";
@@ -354,5 +356,105 @@ describe("<SimpleTopUpDialog /> Stripe flow", () => {
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("<SimpleTopUpDialog /> top-up with a linked card", () => {
+  const topUp = (
+    topUpDeposit: () => Promise<unknown>,
+    props: Partial<SimpleTopUpDialogProps> = {},
+  ) => {
+    const onClose = vi.fn();
+    const onConfirm = vi.fn();
+    const fetchBalance = vi.fn().mockResolvedValue(0);
+    const paymentApi = new PaymentApi();
+    vi.spyOn(paymentApi, "topUpDeposit").mockImplementation(
+      topUpDeposit as unknown as PaymentApi["topUpDeposit"],
+    );
+
+    render(
+      <SimpleTopUpDialog
+        visible
+        onClose={onClose}
+        onConfirm={onConfirm}
+        minValue="80"
+        paymentApi={paymentApi}
+        formatWalletCurrency={() => "$0"}
+        walletCodeCurrency="USD"
+        fetchBalance={fetchBalance}
+        walletCustomerStatusNotActive={false}
+        isDelayedPaymentMethod={false}
+        isStripeCheckoutRequired={false}
+        language="en"
+        fetchCardLinked={vi.fn()}
+        walletBalance={0}
+        fetchCustomerInfo={vi.fn()}
+        {...props}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("first_topup_continue_to_stripe"));
+
+    return { onClose, onConfirm, fetchBalance };
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("stays open and names a declined payment", async () => {
+    const { onClose, onConfirm } = topUp(async () => ({
+      data: { response: false },
+    }));
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+    expect(mocks.toastError.mock.calls[0][0].message).toContain(
+      "Your payment was declined",
+    );
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks to check the balance and refreshes it when the payment is unconfirmed", async () => {
+    const { onClose, onConfirm, fetchBalance } = topUp(async () => {
+      throw Object.assign(new Error("402"), { response: { status: 402 } });
+    });
+
+    await waitFor(() => expect(fetchBalance).toHaveBeenCalledWith(true));
+    expect(mocks.toastError.mock.calls[0][0].message).toContain(
+      "We could not confirm your payment",
+    );
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks for open top-ups again after an unconfirmed payment", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const processing = {
+      status: "Processing" as const,
+      amount: 80,
+      currency: "USD",
+      created: "2026-12-14T08:13:20Z",
+    };
+    const fetchOpenDeposits = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([processing]);
+    const charge = vi.fn().mockRejectedValue(new TopUpError("unconfirmed"));
+    const topUpDeposit = vi.fn();
+    topUp(topUpDeposit, { fetchOpenDeposits, topUp: charge });
+
+    const button = screen.getByTestId("first_topup_continue_to_stripe");
+    await waitFor(() => {
+      fireEvent.click(button);
+      expect(charge).toHaveBeenCalled();
+    });
+
+    expect(
+      await screen.findByTestId("top_up_processing_notice"),
+    ).toBeInTheDocument();
+    expect(charge).toHaveBeenCalledTimes(1);
+    expect(charge).toHaveBeenCalledWith(80, "USD");
+    expect(fetchOpenDeposits).toHaveBeenCalledTimes(2);
+    expect(topUpDeposit).not.toHaveBeenCalled();
   });
 });
