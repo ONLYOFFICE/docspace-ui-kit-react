@@ -194,20 +194,29 @@ const Selector = ({
   const [inputItemVisible, setInputItemVisible] = React.useState(false);
 
   const [requestRunning, setRequestRunning] = React.useState(false);
+  const isSubmittingRef = React.useRef(false);
   const [withErrorFooter, setWithErrorFooter] = React.useState(false);
 
   const onSubmitAction = React.useCallback(
     async (item?: TSelectorItem | React.MouseEvent, fromCallback?: boolean) => {
+      // The busy button takes no click, but Enter and a double click on a row
+      // come here past it.
+      if (isSubmittingRef.current) return;
+
+      isSubmittingRef.current = true;
       setRequestRunning(true);
 
-      await onSubmit(
-        fromCallback && item && "label" in item ? [item] : newSelectedItems,
-        selectedAccess,
-        newFooterInputValue,
-        isFooterCheckboxChecked,
-      );
-
-      setRequestRunning(false);
+      try {
+        await onSubmit(
+          fromCallback && item && "label" in item ? [item] : newSelectedItems,
+          selectedAccess,
+          newFooterInputValue,
+          isFooterCheckboxChecked,
+        );
+      } finally {
+        isSubmittingRef.current = false;
+        setRequestRunning(false);
+      }
     },
     [
       isFooterCheckboxChecked,

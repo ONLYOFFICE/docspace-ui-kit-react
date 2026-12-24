@@ -341,6 +341,26 @@ describe("<Selector /> rows ticked by the checkbox only", () => {
 });
 
 describe("<Selector /> Enter", () => {
+  it("submits once while onSubmit is running, and again after it", async () => {
+    let finish = () => {};
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderSelector({ onSubmit });
+
+    fireEvent.keyUp(window, { key: "Enter" });
+    fireEvent.keyUp(window, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledOnce();
+
+    await act(async () => finish());
+    fireEvent.keyUp(window, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    await act(async () => finish());
+  });
+
   it("submits the selector", async () => {
     const onSubmit = vi.fn();
     renderSelector({ onSubmit });

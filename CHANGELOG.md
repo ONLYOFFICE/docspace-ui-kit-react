@@ -582,6 +582,9 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   every component it re-renders, met the window there and threw `SecurityError` on the frame: the
   body stayed empty and the app stopped updating until a reload. Production builds were not
   affected
+- **`Selector` submits once while its `onSubmit` is running.** The button was busy, but Enter and a
+  double click on a row went past it and called `onSubmit` again. The button is also released when
+  `onSubmit` rejects; before, it stayed busy
 - **`pnpm check:css-selectors` also finds `[style]`, `:not([class])` and selectors in capitals.**
   They re-run on every change of the attribute just as `[class*=…]` does; none are in the
   stylesheets today
