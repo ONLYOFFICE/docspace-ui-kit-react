@@ -48,7 +48,8 @@
 }
 
 .card[data-status="success"],
-.card[data-status="error"] {
+.card[data-status="error"],
+.card[data-status="pricesChanged"] {
   .heroBadge {
     margin-bottom: 18px;
   }
@@ -99,6 +100,19 @@
       path {
         fill: var(--payment-callback-error-color);
       }
+    }
+  }
+
+  &[data-status="warning"] {
+    background: color-mix(
+      in srgb,
+      var(--payment-callback-warning-color) 10%,
+      transparent
+    );
+    border: 2px solid var(--payment-callback-warning-color);
+
+    svg path {
+      fill: var(--payment-callback-warning-color);
     }
   }
 }

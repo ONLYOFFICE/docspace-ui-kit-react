@@ -4,6 +4,7 @@ import { Text } from "../../../components/text";
 import { Button, ButtonSize } from "../../../components/button";
 
 import XIcon from "../../../assets/x.alert.react.svg";
+import WarningIcon from "../../../assets/danger.toast.react.svg";
 
 import styles from "../PaymentCompletePage.module.scss";
 
@@ -13,6 +14,7 @@ type ErrorCardProps = {
   hint: string;
   buttonLabel: string;
   onGoToServiceClick: () => void;
+  isWarning?: boolean;
 };
 
 const ErrorCard = ({
@@ -21,11 +23,16 @@ const ErrorCard = ({
   hint,
   buttonLabel,
   onGoToServiceClick,
+  isWarning,
 }: ErrorCardProps) => {
   return (
     <>
-      <div className={styles.heroBadge} data-status="error" aria-hidden="true">
-        <XIcon />
+      <div
+        className={styles.heroBadge}
+        data-status={isWarning ? "warning" : "error"}
+        aria-hidden="true"
+      >
+        {isWarning ? <WarningIcon /> : <XIcon />}
       </div>
 
       <div className={styles.cardBody}>

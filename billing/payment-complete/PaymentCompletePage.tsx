@@ -18,14 +18,15 @@ import {
   DOCS_CONNECT_PRODUCT,
   DOCS_CONNECT_DEVPACK_PRODUCT,
 } from "../constants";
-import { formatCurrencyValue } from "../utils/common";
+import { formatCurrencyValue, getCurrencySymbol } from "../utils/common";
 import {
   isDeclinedTopUp,
   isUnconfirmedTopUp,
   localizeTopUpError,
   topUpWallet,
 } from "../utils/topUpWallet";
-import type { TCustomerInfo } from "../types";
+import { getAccountCurrency } from "../utils/paymentSelectors";
+import type { TBalance, TCustomerInfo } from "../types";
 
 import styles from "./PaymentCompletePage.module.scss";
 import { toastr } from "../../components/toast";
@@ -43,7 +44,8 @@ import DelayedCard from "./sub-components/DelayedCard";
 import SuccessCard from "./sub-components/SuccessCard";
 import ErrorCard from "./sub-components/ErrorCard";
 
-type Status = "loading" | "processing" | "delayed" | "success" | "error";
+type Status =
+  "loading" | "processing" | "delayed" | "success" | "error" | "pricesChanged";
 
 const CUSTOMER_INFO_RETRY_ATTEMPTS = 10;
 const CUSTOMER_INFO_RETRY_DELAY_MS = 3000;
@@ -73,6 +75,17 @@ const waitForCustomerPaymentMethod = async (
   return undefined;
 };
 
+const fetchAccountCurrency = async (paymentApi: PaymentApi) => {
+  try {
+    const res = await paymentApi.getCustomerBalance({ refresh: true });
+
+    return getAccountCurrency(res?.data?.response as unknown as TBalance);
+  } catch (error) {
+    console.error("[paywall callback] balance fetch failed", error);
+    return undefined;
+  }
+};
+
 type PaymentCompletePageProps = {
   docsConnectUrl?: string;
 };
@@ -87,6 +100,7 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
   const [isTopUpUnconfirmed, setIsTopUpUnconfirmed] = React.useState(false);
   const [isTopUpDeclined, setIsTopUpDeclined] = React.useState(false);
   const [isDelayed, setIsDelayed] = React.useState(false);
+  const [accountCurrency, setAccountCurrency] = React.useState("");
 
   const {
     hasPaymentParams,
@@ -197,6 +211,17 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
 
       try {
         const customerInfo = await waitForCustomerPaymentMethod(paymentApi);
+
+        const actualCurrency = await fetchAccountCurrency(paymentApi);
+
+        if (
+          actualCurrency &&
+          actualCurrency.toUpperCase() !== currency.toUpperCase()
+        ) {
+          setAccountCurrency(actualCurrency);
+          setStatus("pricesChanged");
+          return;
+        }
 
         isDelayedPaymentMethod = customerInfo?.isDelayedPaymentMethod === true;
         setIsDelayed(isDelayedPaymentMethod);
@@ -388,6 +413,19 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
             docsConnectUsers={docsConnectUsers}
             formattedMonthlyPrice={formattedMonthlyPrice}
             docsConnectUrl={docsConnectUrl}
+          />
+        ) : null}
+
+        {status === "pricesChanged" ? (
+          <ErrorCard
+            title={t("PricesChanged")}
+            lead={t("WalletTopUpPaymentMethodSaved")}
+            isWarning
+            hint={t("PricesChangedHint", {
+              currency: getCurrencySymbol(accountCurrency, language),
+            })}
+            buttonLabel={t("ReviewPrices")}
+            onGoToServiceClick={onErrorRedirectClick}
           />
         ) : null}
 

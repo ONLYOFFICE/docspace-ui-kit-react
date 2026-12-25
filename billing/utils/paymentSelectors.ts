@@ -75,14 +75,19 @@ export const formatPaymentDate = (
   return `${dateStr}T${timeTypeValue}`;
 };
 
+export const getAccountCurrency = (data: TBalance): string | undefined => {
+  const balance = data && typeof data !== "number" ? data : null;
+
+  return balance?.accountCurrency || undefined;
+};
+
 // Without accountCurrency (an older server) the first sub-account is the wallet.
 const getAccountSubAccount = (data: TBalance) => {
   const balance = data && typeof data !== "number" ? data : null;
-  if (!balance?.accountCurrency) return balance?.subAccounts?.[0];
+  const accountCurrency = getAccountCurrency(data);
+  if (!accountCurrency) return balance?.subAccounts?.[0];
 
-  return balance.subAccounts?.find(
-    (sub) => sub.currency === balance.accountCurrency,
-  );
+  return balance?.subAccounts?.find((sub) => sub.currency === accountCurrency);
 };
 
 export const getWalletBalanceAmount = (data: TBalance): number =>
@@ -91,15 +96,10 @@ export const getWalletBalanceAmount = (data: TBalance): number =>
 export const getWalletBalanceCurrency = (
   data: TBalance,
   defaultCurrency = "USD",
-): string => {
-  const balance = data && typeof data !== "number" ? data : null;
-
-  return (
-    balance?.accountCurrency ??
-    getAccountSubAccount(data)?.currency ??
-    defaultCurrency
-  );
-};
+): string =>
+  getAccountCurrency(data) ??
+  getAccountSubAccount(data)?.currency ??
+  defaultCurrency;
 
 type TPriced = { price?: { isoCurrencySymbol?: string | null } | null };
 
