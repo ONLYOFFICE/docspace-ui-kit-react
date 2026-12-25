@@ -213,7 +213,7 @@
     "@codemirror/view": "^6.43.15",
     "@mdx-js/mdx": "3.1.1",
     "@mswjs/interceptors": "0.45.5",
-    "@onlyoffice/ai-chat": "file:onlyoffice-ai-chat-1.1.0-release.6.image.7.tgz",
+    "@onlyoffice/ai-chat": "file:onlyoffice-ai-chat-1.1.0-release.6.image.8.tgz",
     "@onlyoffice/doceditor-types": "10.0.0",
     "@onlyoffice/document-editor-react": "2.3.0",
     "@playwright/test": "1.58.1",
