@@ -290,6 +290,7 @@ export const applyResolvedTitles = (
 
   return items.map((item) => {
     if (item.isFolder || item.fileExst === undefined) return item;
+    if (getSectionFile({ id: item.id!, title: item.label })) return item;
 
     const title = (item as { title?: string }).title ?? item.label;
     const resolved = resolveItemTitle({
