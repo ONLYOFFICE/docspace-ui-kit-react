@@ -195,6 +195,18 @@ export const getCurrencySymbol = (
   }
 };
 
+export const getCurrencyName = (currency?: string, language = "en"): string => {
+  if (!currency) return "";
+  try {
+    return (
+      new Intl.DisplayNames([language], { type: "currency" }).of(currency) ??
+      currency
+    );
+  } catch {
+    return currency;
+  }
+};
+
 export type TTariffStateInput =
   | {
       state?: number;

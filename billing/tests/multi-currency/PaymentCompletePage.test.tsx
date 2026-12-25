@@ -81,11 +81,13 @@ describe("<PaymentCompletePage /> account currency", () => {
     openCallback();
 
     const card = await screen.findByTestId("error");
-    expect(card.textContent).toContain("Prices changed");
+    expect(card.textContent).toContain("Currency changed");
     expect(card.textContent).toContain(
       "Your payment method was saved successfully.",
     );
-    expect(card.textContent).toContain("now billed in $");
+    expect(card.textContent).toContain(
+      "Your account currency is now US Dollar ($), so the prices may have changed.",
+    );
     expect(card.textContent).toContain("Review prices");
     expect(mocks.topUpDeposit).not.toHaveBeenCalled();
     expect(mocks.changeTenantWalletServiceState).not.toHaveBeenCalled();

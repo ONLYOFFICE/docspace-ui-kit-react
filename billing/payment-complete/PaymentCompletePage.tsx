@@ -18,7 +18,11 @@ import {
   DOCS_CONNECT_PRODUCT,
   DOCS_CONNECT_DEVPACK_PRODUCT,
 } from "../constants";
-import { formatCurrencyValue, getCurrencySymbol } from "../utils/common";
+import {
+  formatCurrencyValue,
+  getCurrencyName,
+  getCurrencySymbol,
+} from "../utils/common";
 import {
   isDeclinedTopUp,
   isUnconfirmedTopUp,
@@ -418,7 +422,8 @@ const PaymentCompletePage = ({ docsConnectUrl }: PaymentCompletePageProps) => {
             lead={t("WalletTopUpPaymentMethodSaved")}
             isWarning
             hint={t("PricesChangedHint", {
-              currency: getCurrencySymbol(accountCurrency, language),
+              currency: getCurrencyName(accountCurrency, language),
+              sign: getCurrencySymbol(accountCurrency, language),
             })}
             buttonLabel={t("ReviewPrices")}
             onGoToServiceClick={onErrorRedirectClick}
