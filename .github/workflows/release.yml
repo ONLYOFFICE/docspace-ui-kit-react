@@ -23,6 +23,8 @@ jobs:
           install: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Check vendored packages are on npm
+        run: node .claude/scripts/release-check/registry.mjs
       - name: Build project
         run: pnpm run build
       - name: Publish to npm

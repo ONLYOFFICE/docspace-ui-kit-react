@@ -262,8 +262,7 @@ describe("useRoomsHelper", () => {
   it("lists the room types the host names for the Rooms section", async () => {
     emptyRooms();
 
-    // The SDK's room enum does not know the AI types, so the host's list must
-    // reach the request as given.
+    // The host's list must reach the request as given.
     const { result } = setup({
       formsSection: false,
       roomsSectionTypes: [RoomsType.CustomRoom, RoomsType.KnowledgeRoom],

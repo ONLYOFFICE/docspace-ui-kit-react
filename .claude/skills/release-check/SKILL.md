@@ -1,6 +1,6 @@
 ---
 name: release-check
-description: "Full pre-merge sweep -- the CI gate, plus the checks nothing runs: manifest invariants, the plugin API surface diff, drift against the plugin skill, what the tarball would actually ship, and (before a publish) that every vendored peer is already on npm"
+description: "Full pre-merge sweep -- the CI gate, plus the checks nothing runs: manifest invariants, the plugin API surface diff, drift against the plugin skill, what the tarball would actually ship, and (before a publish) that every vendored package is already on npm"
 argument-hint: "[--quick]"
 ---
 
@@ -114,7 +114,8 @@ The report names every package vendored today.
 The script fails on a `file:` spec in `dependencies` or `peerDependencies`, on a vendored
 package missing from npm, and on a range that no published version satisfies (npm resolves the
 range, so a prerelease such as `0.5.130-docs.8` does not meet `^0.5.121`). It needs the network;
-exit 2 means the registry could not be asked, not that the check passed.
+exit 2 means the registry could not be asked, not that the check passed. `release.yml` runs the
+same script before it publishes a version tag.
 
 While a package is vendored, a finding here before a merge is expected: report it as a
 standing note, not a blocker. Before a publish it blocks.

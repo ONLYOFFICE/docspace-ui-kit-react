@@ -33,10 +33,6 @@ import UnlinkedCardBanner from "../../../shared/unlinked-card-banner";
 import { usePaymentStore } from "../../../store/PaymentStoreProvider";
 import { useServicesStore } from "../../../store/ServicesStoreProvider";
 
-// AI search isn't part of the SDK's TenantWalletService enum yet; the backend
-// identifies it by -18.
-const AI_SEARCH_WALLET_SERVICE = -18 as TenantWalletService;
-
 type AiSearchPageProps = {
   currentDeviceType?: string;
   getAIConfig?: () => Promise<void>;
@@ -155,7 +151,7 @@ const AiSearchPage = (props: AiSearchPageProps) => {
   const onConfirm = () =>
     applyServiceStateChange(
       AI_SEARCH_ENUM,
-      AI_SEARCH_WALLET_SERVICE,
+      TenantWalletService.AISearch,
       !isAiSearchServiceOn,
     );
 
@@ -181,7 +177,7 @@ const AiSearchPage = (props: AiSearchPageProps) => {
 
     await applyServiceStateChange(
       AI_SEARCH_ENUM,
-      AI_SEARCH_WALLET_SERVICE,
+      TenantWalletService.AISearch,
       true,
     );
   };

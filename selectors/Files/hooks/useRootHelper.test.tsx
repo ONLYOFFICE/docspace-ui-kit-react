@@ -118,7 +118,7 @@ describe("useRootHelper AI sections", () => {
     {
       id: 4,
       parentId: 0,
-      rootFolderType: AI_HUB_ROOT_FOLDER_TYPE as FolderType,
+      rootFolderType: AI_HUB_ROOT_FOLDER_TYPE,
       security: {},
     },
   ] as FolderDto[];

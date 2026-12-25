@@ -38,14 +38,14 @@ const catalogIcons: Partial<Record<FolderType, React.FC>> = {
   [FolderType.Recent]: CatalogRecentSvg,
   [FolderType.Privacy]: CatalogPrivateSvg,
   [FolderType.TRASH]: CatalogTrashSvg,
-  [AI_HUB_ROOT_FOLDER_TYPE as FolderType]: CatalogRoomsSvg,
+  [AI_HUB_ROOT_FOLDER_TYPE]: CatalogRoomsSvg,
 };
 
 // Canonical display order of root folders, matching the left-side Article menu.
 const rootFolderDisplayOrder: FolderType[] = [
   FolderType.USER,
   FolderType.VirtualRooms,
-  AI_HUB_ROOT_FOLDER_TYPE as FolderType,
+  AI_HUB_ROOT_FOLDER_TYPE,
   FolderType.SHARE,
   FolderType.Favorites,
   FolderType.Recent,
@@ -153,7 +153,7 @@ const useRootHelper = ({
             case FolderType.VirtualRooms:
               title = t("Rooms");
               break;
-            case AI_HUB_ROOT_FOLDER_TYPE as FolderType:
+            case AI_HUB_ROOT_FOLDER_TYPE:
               title = t("Common:AIChat");
               break;
             default:
@@ -181,7 +181,7 @@ const useRootHelper = ({
             label: t("Forms"),
             id: FORMS_SECTION_ID,
             parentId: folder.parentId!,
-            rootFolderType: FORMS_ROOT_FOLDER_TYPE as FolderType,
+            rootFolderType: FORMS_ROOT_FOLDER_TYPE,
             filesCount: folder.filesCount!,
             foldersCount: folder.foldersCount!,
             security: folder.security!,
@@ -200,7 +200,7 @@ const useRootHelper = ({
             label: t("Private"),
             id: PRIVATE_SECTION_ID,
             parentId: folder.parentId!,
-            rootFolderType: PRIVATE_ROOMS_ROOT_FOLDER_TYPE as FolderType,
+            rootFolderType: PRIVATE_ROOMS_ROOT_FOLDER_TYPE,
             filesCount: folder.filesCount!,
             foldersCount: folder.foldersCount!,
             security: folder.security!,

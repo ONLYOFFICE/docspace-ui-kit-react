@@ -399,12 +399,11 @@ export const sdkSeedClient = (
   },
 
   invite: async (roomId, email) => {
-    // The SDK's RoomInvitation names only `id`; the portal also takes an
-    // `email`, which is how a person not yet on the portal is invited.
-    const invitation = {
+    // By `email` rather than `id`: the person is not on the portal yet.
+    const invitation: RoomInvitation = {
       email,
       access: FileShare.ContentCreator,
-    } as unknown as RoomInvitation;
+    };
     await api.roomsApi.setRoomSecurity({
       id: roomId,
       roomInvitationRequest: {

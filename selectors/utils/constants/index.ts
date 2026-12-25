@@ -11,14 +11,11 @@ export const PAGE_COUNT = 100;
 export const DEFAULT_FILE_EXTS = "file";
 
 /**
- * Root folder type of the "Forms" section (FolderType.Forms on the server).
- *
- * The bundled api-sdk enum stops at DefaultTemplates = 35 and has no Forms
- * member yet, so the value is declared here. It must not be confused with
- * FolderType.FillingFormsRoom = 15, which is the type of an individual form
- * filling room rather than the section that lists them.
+ * Root folder type of the "Forms" section. It must not be confused with
+ * FolderType.FillingFormsRoom, which is the type of an individual form filling
+ * room rather than the section that lists them.
  */
-export const FORMS_ROOT_FOLDER_TYPE = 36;
+export const FORMS_ROOT_FOLDER_TYPE = FolderType.Forms;
 
 /** Synthetic id of the client-side "Forms" root item in the selector tree. */
 export const FORMS_SECTION_ID = "forms-section";
@@ -33,11 +30,11 @@ export const FORMS_SEARCH_AREA = "Forms";
  */
 export const AI_HUB_SEARCH_AREA = "AiHub";
 
-/** Root folder type of the "AI rooms" section (FolderType.AiHub); the SDK enum lacks it. */
-export const AI_HUB_ROOT_FOLDER_TYPE = 41;
+/** Root folder type of the "AI rooms" section. */
+export const AI_HUB_ROOT_FOLDER_TYPE = FolderType.AiHub;
 
-/** Root folder type of the "Private" section (FolderType.PrivateRooms); the SDK enum lacks it. */
-export const PRIVATE_ROOMS_ROOT_FOLDER_TYPE = 42;
+/** Root folder type of the "Private" section. */
+export const PRIVATE_ROOMS_ROOT_FOLDER_TYPE = FolderType.PrivateRooms;
 
 /** Synthetic id of the client-side "Private" root item in the selector tree. */
 export const PRIVATE_SECTION_ID = "private-section";

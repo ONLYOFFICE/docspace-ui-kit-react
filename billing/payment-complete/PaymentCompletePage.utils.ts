@@ -43,14 +43,10 @@ export type TFlavorContent = {
   errorRedirectUrl?: string;
 };
 
-// AI search isn't part of the SDK's TenantWalletService enum yet; the backend
-// identifies it by -18.
-const AI_SEARCH_WALLET_SERVICE = -18 as TenantWalletService;
-
 export const resolveWalletService = (
   service: string,
 ): TenantWalletService | null => {
-  if (service.includes(AI_SEARCH)) return AI_SEARCH_WALLET_SERVICE;
+  if (service.includes(AI_SEARCH)) return TenantWalletService.AISearch;
   if (service.includes("ai")) return TenantWalletService.AITools;
   if (service.includes(DISK_STORAGE)) return TenantWalletService.Storage;
   if (service.includes(BACKUP_SERVICE)) return TenantWalletService.Backup;
@@ -64,10 +60,10 @@ export const resolveWalletServicesToActivate = (
   const walletService = resolveWalletService(service);
 
   if (walletService === null) return [];
-  if (walletService === AI_SEARCH_WALLET_SERVICE)
+  if (walletService === TenantWalletService.AISearch)
     return [TenantWalletService.AITools, walletService];
   if (walletService === TenantWalletService.AITools && !skipAiSearch)
-    return [walletService, AI_SEARCH_WALLET_SERVICE];
+    return [walletService, TenantWalletService.AISearch];
   return [walletService];
 };
 

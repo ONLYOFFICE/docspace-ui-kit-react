@@ -151,14 +151,12 @@ export const convertFilesToItems: (
       fileExst,
       fileType,
       encrypted: file.encrypted ?? undefined,
-      // isForm isn't declared on the SDK file DTO yet, but the backend returns
-      // it for PDF forms — surface it so consumers (e.g. chat) can detect forms.
-      isForm: (file as { isForm?: boolean }).isForm,
+      // Set for PDF forms: consumers (e.g. chat) detect forms by it.
+      isForm: file.isForm ?? undefined,
       // The form's results table in the external database, when the form has
       // one. Tells a form whose responses can be discussed apart from a form
       // that merely exists.
-      externalDbTableName: (file as { externalDbTableName?: string | null })
-        .externalDbTableName,
+      externalDbTableName: file.externalDbTableName,
       viewUrl,
     } as TSelectorItem;
   });

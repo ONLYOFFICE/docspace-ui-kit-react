@@ -193,7 +193,6 @@ const useRoomsHelper = ({
           if (createDefineRoomType && !types.includes(createDefineRoomType)) {
             types.push(createDefineRoomType);
           }
-          // The server takes every room type; only the SDK enum lags behind.
           typeFilter = types.length > 0 ? (types as RoomTypeEnum[]) : undefined;
         }
 
@@ -211,8 +210,7 @@ const useRoomsHelper = ({
           // selection can land there). Form filling rooms live in the Forms
           // section, an Instructions room takes Markdown only, a Knowledge
           // room takes the vectorized formats only and an AI project holds no
-          // files. The list comes from our own enum: the SDK's lacks the AI
-          // types.
+          // files.
           typeFilter = formsSection
             ? [ApiRoomType.FillingFormsRoom]
             : ((roomsSectionTypes ??
@@ -240,8 +238,8 @@ const useRoomsHelper = ({
           typeFilter.length > 0 &&
           typeFilter.every(
             (value) =>
-              (value as number) === RoomsType.InstructionsRoom ||
-              (value as number) === RoomsType.KnowledgeRoom,
+              value === ApiRoomType.InstructionsRoom ||
+              value === ApiRoomType.KnowledgeRoom,
           );
 
         const effectiveSearchArea = searchArea

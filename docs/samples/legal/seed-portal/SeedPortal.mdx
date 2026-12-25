@@ -64,8 +64,8 @@ Three of the calls are worth knowing:
   axios instance the SDK uses. It is one request, the right size for a file
   already in memory; the chunked session `Uploader` runs is for files a
   person chose.
-- **`setRoomSecurity`** invites by `email`, though the SDK's `RoomInvitation`
-  names only `id`. The portal takes both; the cast in the code says so.
+- **`setRoomSecurity`** takes an invitation by `email` or by `id`; the `email`
+  is how a person who is not on the portal yet is invited.
 
 <Source code={seedSource} language="tsx" />
 

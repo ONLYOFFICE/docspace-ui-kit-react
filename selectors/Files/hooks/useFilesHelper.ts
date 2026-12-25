@@ -393,7 +393,7 @@ const useFilesHelper = ({
               label: t("Forms"),
               id: FORMS_SECTION_ID,
               isRoom: true,
-              rootFolderType: FORMS_ROOT_FOLDER_TYPE as FolderType,
+              rootFolderType: FORMS_ROOT_FOLDER_TYPE,
             });
           }
 
@@ -415,7 +415,7 @@ const useFilesHelper = ({
                 label: t("Private"),
                 id: PRIVATE_SECTION_ID,
                 isRoom: true,
-                rootFolderType: PRIVATE_ROOMS_ROOT_FOLDER_TYPE as FolderType,
+                rootFolderType: PRIVATE_ROOMS_ROOT_FOLDER_TYPE,
               };
             }
           }

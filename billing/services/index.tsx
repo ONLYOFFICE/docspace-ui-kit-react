@@ -21,14 +21,10 @@ import {
 import type { TDocsConnectCardState } from "../types";
 import { getServiceRoute } from "../utils/url";
 
-// AI search isn't part of the SDK's TenantWalletService enum yet; the backend
-// identifies it by -18.
-const AI_SEARCH_WALLET_SERVICE = -18 as TenantWalletService;
-
 const toWalletService = (id: string): TenantWalletService => {
   if (id === BACKUP_SERVICE) return TenantWalletService.Backup;
   if (id === AI_ENUM) return TenantWalletService.AITools;
-  if (id === AI_SEARCH_ENUM) return AI_SEARCH_WALLET_SERVICE;
+  if (id === AI_SEARCH_ENUM) return TenantWalletService.AISearch;
   return TenantWalletService.Storage;
 };
 

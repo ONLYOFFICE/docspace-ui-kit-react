@@ -44,11 +44,7 @@ export type TPromoCodeResult =
 /** QuotaDto extended with serviceName (returned by wallet service endpoints). */
 export type TWalletServiceQuota = QuotaDto & { serviceName?: string };
 
-/** CustomerInfoDto with the payment method fields the SDK does not declare yet. */
-export type TCustomerInfo = CustomerInfoDto & {
-  paymentMethodType?: string | null;
-  isDelayedPaymentMethod?: boolean;
-};
+export type TCustomerInfo = CustomerInfoDto;
 
 export type TServiceFeatureWithPrice = TNumericPaymentFeature & {
   price: {
