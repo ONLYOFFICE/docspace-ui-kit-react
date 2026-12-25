@@ -172,6 +172,7 @@ export const DataTable = <T,>({
     true,
     virtualOptions?.scrollElement,
   );
+  const getScroller = useCallback(() => scroller, [scroller]);
 
   const headerRef = useRef<HTMLDivElement | null>(null);
   const headerStuck = useStuckHeader(headerRef, scroller);
@@ -242,7 +243,7 @@ export const DataTable = <T,>({
           getRowProps={getRowProps}
           renderRow={renderRow}
           virtualize={virtualOptions}
-          scroller={scroller}
+          getScroller={getScroller}
           loadMore={loadMore}
           rowHeight={rowHeight}
           apiRef={apiRef}
