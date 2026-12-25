@@ -59,7 +59,7 @@ const waitForCustomerPaymentMethod = async (
   for (let i = 0; i < CUSTOMER_INFO_RETRY_ATTEMPTS; i += 1) {
     try {
       const res = await paymentApi.getCustomerInfo({ refresh: true });
-      const info = res?.data?.response as unknown as TCustomerInfo | undefined;
+      const info = res?.data?.response;
 
       if (info?.paymentMethodStatus === PaymentMethodStatus.Set) return info;
     } catch (error) {

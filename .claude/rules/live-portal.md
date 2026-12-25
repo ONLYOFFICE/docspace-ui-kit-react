@@ -173,12 +173,13 @@ files:write`;
 createFileRequest: { title } })` makes an office document through the document server.
   `setRoomSecurity` invites by `email` a person who is not on the portal yet, and by `id` one who
   is.
-- **Do not upload through the SDK's `insertFile`.** It sends the multipart fields as
-  `InsertFile.Title` and `InsertFile.File`, the names the reference pages show, and a live portal
-  answers 400 "Value cannot be null. (Parameter 'title')": the server's `InsertFileModelBinder`
-  (`products/ASC.Files/Core/ApiModels/Binders.cs` in the DocSpace server) reads a bare `title`,
-  `createNewIfExist` and `keepConvertStatus`, and takes the first file part whatever it is named.
-  Post a `FormData` with `file`, `title` and `createNewIfExist` through `apiClient.instance` to
+- **Do not upload through the SDK's `insertFile` when the portal may be older than 4.1.** It sends
+  the multipart fields with a prefix, `insertFile.title` and `insertFile.file`, and a portal before
+  4.1 answers 400 "Value cannot be null. (Parameter 'title')": its `InsertFileModelBinder`
+  (`products/ASC.Files/Core/ApiModels/Binders.cs` in the DocSpace server) reads only a bare
+  `title`, `createNewIfExist` and `keepConvertStatus`. Since 4.1 the server reads both forms. Any
+  version takes the first file part whatever it is named. To work with every portal, post a
+  `FormData` with `file`, `title` and `createNewIfExist` through `apiClient.instance` to
   `/api/2.0/files/{folderId}/insert`; `seed.ts` does. The generated docs
   (`api.onlyoffice.com/docspace/api-backend/llms.txt`) repeat the
   SDK's OpenAPI, so when both agree and the portal still refuses, the server source under

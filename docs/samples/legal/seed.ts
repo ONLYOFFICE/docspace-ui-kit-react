@@ -382,12 +382,10 @@ export const sdkSeedClient = (
   },
 
   uploadFile: async (folderId, title, bytes, type) => {
-    // Not the SDK's insertFile. It sends the form fields as
-    // `InsertFile.Title` and `InsertFile.File`, the names the reference
-    // pages show, and the portal's binder reads `title` with no prefix and
-    // takes the first file part whatever it is called -- so the SDK's call
-    // ends in 400, "Value cannot be null. (Parameter 'title')". The form
-    // the portal binds is three plain fields.
+    // Not the SDK's insertFile. It sends the form fields with a prefix,
+    // `insertFile.title` and `insertFile.file`, which the server reads since
+    // 4.1; an older portal reads only a bare `title` and answers 400, "Value
+    // cannot be null. (Parameter 'title')". Three plain fields work on both.
     const form = new FormData();
     form.append("file", new File([bytes as BlobPart], title, { type }));
     form.append("title", title);

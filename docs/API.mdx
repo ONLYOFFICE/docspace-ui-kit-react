@@ -133,8 +133,9 @@ const user = result.data.response; // EmployeeFullDto
 ```tsx
 const { foldersApi } = useApi();
 
-await foldersApi.createFolder(parentFolderId, {
-  title: "My Folder",
+await foldersApi.createFolder({
+  folderId: parentFolderId,
+  createFolderRequest: { title: "My Folder" },
 });
 ```
 
@@ -146,35 +147,29 @@ import { RoomType } from "@onlyoffice/docspace-api-sdk";
 const { roomsApi } = useApi();
 
 await roomsApi.createRoom({
-  roomType: RoomType.CustomRoom,
-  title: "My Room",
+  createRoomRequestDto: {
+    roomType: RoomType.CustomRoom,
+    title: "My Room",
+  },
 });
 ```
 
 ### Listing rooms with pagination
 
 ```tsx
+import { RoomType, StorageFilter } from "@onlyoffice/docspace-api-sdk";
+
 const { roomsApi } = useApi();
 
-const res = await roomsApi.getRoomsFolder(
-  typeFilter,          // room type filter
-  undefined,
-  undefined,
-  undefined,
-  undefined,
-  undefined,
-  undefined,
-  undefined,
-  undefined,
-  StorageFilter.Internal,
-  pageCount,           // items per page
-  startIndex,          // pagination offset
-  undefined,
-  undefined,
-  searchValue,         // search string
-);
+const res = await roomsApi.getRoomsFolder({
+  type: [RoomType.CustomRoom], // room types
+  storageFilter: StorageFilter.Internal,
+  count: pageCount, // items per page
+  startIndex, // pagination offset
+  filterValue: searchValue, // search string
+});
 
-const { folders, total, count } = res.data.response;
+const { folders, total, count } = res.data.response ?? {};
 ```
 
 ### Opening a file in the editor
@@ -184,7 +179,7 @@ const { filesApi, filesSettingsApi } = useApi();
 
 const [docService, editConfig] = await Promise.all([
   filesSettingsApi.getDocServiceUrl(),
-  filesApi.openEditFile(fileId),
+  filesApi.openEditFile({ fileId }),
 ]);
 
 const editorUrl = docService.data.response?.docServiceUrl;

@@ -56,10 +56,10 @@ Three of the calls are worth knowing:
   without a word. `createRoomTag` first, then `addRoomTags`, is what the
   portal's own client does.
 - **The upload is not the SDK's `insertFile`.** That call sends the multipart
-  fields as `InsertFile.Title` and `InsertFile.File`, the names the reference
-  pages show, and a live portal answers 400, "Value cannot be null.
-  (Parameter 'title')": the portal's binder reads a bare `title` and takes
-  the first file part whatever it is called. So the bytes go as a plain
+  fields with a prefix, `insertFile.title` and `insertFile.file`, which the
+  server reads since 4.1. An older portal reads only a bare `title` and
+  answers 400, "Value cannot be null. (Parameter 'title')". The bare names
+  work on both, so the bytes go as a plain
   `FormData` of `file`, `title` and `createNewIfExist`, through the same
   axios instance the SDK uses. It is one request, the right size for a file
   already in memory; the chunked session `Uploader` runs is for files a

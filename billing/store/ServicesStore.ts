@@ -205,7 +205,7 @@ class ServicesStore {
 
       if (!res?.data?.response) return;
 
-      const data = res.data.response as unknown as { models?: string[] };
+      const data = res.data.response;
 
       const nextMap = new Map<string, boolean>();
       const restrictedModels = new Set<string>();

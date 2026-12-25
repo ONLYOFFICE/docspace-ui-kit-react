@@ -198,10 +198,10 @@ export const uploadFilesToChat = async (
   let targetFolderId = entityId ? Number(entityId) : undefined;
 
   // Folder uploads go through the chunked upload session — the same flow the
-  // portal's own uploader uses. The simpler `foldersApi.insertFile` cannot be
-  // used here: its generated form fields ("InsertFile.Title", …) don't match
-  // the flat names the server model binder reads, so the folder variant of
-  // /insert always fails with 400.
+  // portal's own uploader uses. The simpler `foldersApi.insertFile` fails
+  // with 400 on a portal before 4.1: its generated form fields
+  // ("insertFile.title", ...) don't match the flat names the older server
+  // model binder reads.
   const uploadToFolder = async (
     file: File,
     folderId: number,

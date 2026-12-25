@@ -122,9 +122,7 @@ export type UseRoomsHelperProps = TUseInputItemHelper & {
     React.SetStateAction<"rooms" | "files" | undefined>
   >;
   setSelectedItemSecurity?: React.Dispatch<
-    React.SetStateAction<
-      TFileEntrySecurity | TFileEntrySecurity | TFileEntrySecurity | undefined
-    >
+    React.SetStateAction<TFileEntrySecurity | undefined>
   >;
   searchArea?: SearchArea;
 };
@@ -144,9 +142,7 @@ export type UseFilesHelpersProps = {
   disabledFolderType?: FolderType;
   pinnedRootId?: number | string;
   includedItems?: (string | number)[];
-  setSelectedItemSecurity: (
-    value: TFileEntrySecurity | TFileEntrySecurity,
-  ) => void;
+  setSelectedItemSecurity: (value: TFileEntrySecurity) => void;
   isThirdParty: boolean;
   setSelectedTreeNode: (treeNode: FolderDto) => void;
   filterParam?: string | number;
@@ -307,11 +303,7 @@ export type FilesSelectorProps = TInfoBar &
       selectedItemId: string | number | undefined,
       selectedItemType: "rooms" | "files" | undefined,
       isRoot: boolean,
-      selectedItemSecurity:
-        | TFileEntrySecurity
-        | TFileEntrySecurity
-        | TFileEntrySecurity
-        | undefined,
+      selectedItemSecurity: TFileEntrySecurity | undefined,
       selectedFileInfo: TSelectedFileInfo,
       isDisabledFolder?: boolean,
       isInsideKnowledge?: boolean,

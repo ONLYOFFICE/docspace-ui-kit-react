@@ -21,7 +21,7 @@ import {
 } from "../utils/common";
 import { TOTAL_SIZE } from "../constants";
 import { isDocsConnectService } from "../utils/docs-connect";
-import type { TCustomerInfo, TWalletServiceQuota } from "../types";
+import type { TCustomerInfo } from "../types";
 
 /**
  * `ApiDateTime` as the server writes it: its JSON converter emits an ISO-8601
@@ -102,12 +102,12 @@ class CurrentTariffStatusStore {
 
   get isPaidPeriod() {
     // TariffState.Paid = 1
-    return (this.portalTariffStatus?.state as unknown as number) === 1;
+    return this.portalTariffStatus?.state === 1;
   }
 
   get isNotPaidPeriod() {
     // TariffState.NotPaid = 3
-    return (this.portalTariffStatus?.state as unknown as number) === 3;
+    return this.portalTariffStatus?.state === 3;
   }
 
   get isRestricted() {
@@ -245,8 +245,7 @@ class CurrentTariffStatusStore {
   get walletCustomerStatusNotActive() {
     if (!this.walletCustomerEmail) return false;
 
-    const status =
-      (this.payerInfo.paymentMethodStatus as unknown as number) ?? 0;
+    const status = this.payerInfo.paymentMethodStatus ?? 0;
 
     return (
       status === PaymentMethodStatus.None ||
@@ -267,8 +266,7 @@ class CurrentTariffStatusStore {
 
     try {
       const res = await this.paymentApi.getWalletServices({});
-      const services = (res?.data?.response ??
-        []) as unknown as TWalletServiceQuota[];
+      const services = res?.data?.response ?? [];
 
       runInAction(() => {
         this._storageServiceId =
@@ -333,7 +331,7 @@ class CurrentTariffStatusStore {
       runInAction(() => {
         // QuotaState.Overdue = 1
         if (storageQuota) {
-          if ((storageQuota.state as unknown as number) === 1) {
+          if (storageQuota.state === 1) {
             this._previousWalletQuota = [storageQuota];
             this._walletQuotas = [];
           } else {
@@ -345,7 +343,7 @@ class CurrentTariffStatusStore {
           this._previousWalletQuota = [];
         }
 
-        if (tariffQuota && (tariffQuota.state as unknown as number) !== 1) {
+        if (tariffQuota && tariffQuota.state !== 1) {
           this._tariffWalletQuota = tariffQuota;
         } else {
           this._tariffWalletQuota = null;
@@ -377,7 +375,7 @@ class CurrentTariffStatusStore {
 
       if (!res?.data?.response) return;
 
-      const info = res.data.response as unknown as TCustomerInfo;
+      const info = res.data.response;
 
       runInAction(() => {
         this.payerInfo = {

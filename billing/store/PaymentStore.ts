@@ -28,14 +28,9 @@ export type OperationTokenUsage = {
 
 export type WalletOperationDto = Omit<OperationDto, "date"> & {
   date?: string;
-  sourceId?: string | null;
-  sourceTitle?: string | null;
   sourceType?: TransactionSourceType | null;
   tokenUsage?: OperationTokenUsage | null;
   sources?: OperationSource[] | null;
-  cost?: number | null;
-  byok?: boolean;
-  provider?: string | null;
 };
 
 import { toastr } from "../../components/toast";
@@ -124,7 +119,6 @@ import type {
   TServiceFeatureWithPrice,
   TUpcomingPayment,
   TUpcomingPaymentResponse,
-  TWalletServiceQuota,
 } from "../types";
 import type { TApiClient } from "../../providers/api/ApiProvider";
 import {
@@ -1155,7 +1149,7 @@ class PaymentStore {
 
       if (!res?.data?.response) return;
 
-      this.#setBalance(res.data.response as unknown as TBalance);
+      this.#setBalance(res.data.response);
     } catch (e: unknown) {
       if (e instanceof Error && e.name === "CanceledError") return;
       throw e;
@@ -1209,7 +1203,7 @@ class PaymentStore {
         { refresh: true },
         { signal },
       );
-      const balance = res?.data?.response as unknown as TBalance | undefined;
+      const balance = res?.data?.response;
 
       if (balance) this.#setBalance(balance);
       else if (pending || this.balance)
@@ -1555,9 +1549,7 @@ class PaymentStore {
 
       if (!res) return;
 
-      const data = (
-        res?.data as unknown as { response?: TenantWalletSettingsDto }
-      )?.response;
+      const data = res?.data?.response;
 
       if (!data) return;
       runInAction(() => {
@@ -1598,7 +1590,7 @@ class PaymentStore {
 
       if (!res?.data?.response) return "";
 
-      const linkUrl = res.data.response as unknown as string;
+      const linkUrl = res.data.response;
 
       // The top-up flow passes persist=false so its checkout URL (built with a
       // top-up successUrl) is only returned, not written to the shared
@@ -1630,11 +1622,7 @@ class PaymentStore {
         },
       });
 
-      const data = res?.data as unknown as {
-        response?: TenantWalletSettingsDto;
-      };
-
-      const settings = data?.response;
+      const settings = res?.data?.response;
       if (!settings) {
         throw new Error();
       }
@@ -1657,7 +1645,7 @@ class PaymentStore {
 
     if (!res?.data?.response) return;
 
-    const services = res.data.response as unknown as TWalletServiceQuota[];
+    const services = res.data.response;
 
     const quotas = services.map((service) => {
       const feature = service.features?.[0];
@@ -1714,7 +1702,7 @@ class PaymentStore {
 
       if (!res?.data?.response) return;
 
-      const link = res.data.response as unknown as string;
+      const link = res.data.response;
       if (link.indexOf("error") === -1) {
         runInAction(() => {
           this.accountLink = link;
@@ -1754,7 +1742,7 @@ class PaymentStore {
 
     if (!res?.data?.response) return;
 
-    const service = res.data.response as unknown as TWalletServiceQuota;
+    const service = res.data.response;
 
     applyServiceQuotaToMap(service, this.servicesQuotasFeatures);
 
@@ -1787,7 +1775,7 @@ class PaymentStore {
       );
 
       if (!res?.data?.response) return;
-      this.setPaymentLink(res.data.response as unknown as string);
+      this.setPaymentLink(res.data.response);
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "CanceledError") return;
       console.error(err);
@@ -1817,7 +1805,7 @@ class PaymentStore {
       );
 
       if (!res?.data?.response) return;
-      this.setPaymentLink(res.data.response as unknown as string);
+      this.setPaymentLink(res.data.response);
     } catch (err: unknown) {
       if (err instanceof Error && err.name === "CanceledError") {
         console.log("Request canceled", err.message);
@@ -2334,11 +2322,7 @@ class PaymentStore {
 
       if (!res?.data?.response) return;
 
-      const user = res.data.response as unknown as {
-        id: string;
-        email: string;
-        isOwner: boolean;
-      };
+      const user = res.data.response;
 
       runInAction(() => {
         this._currentUserEmail = user.email ?? "";

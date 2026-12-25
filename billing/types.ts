@@ -2,7 +2,7 @@ import type {
   TenantQuotaFeatureDto,
   BalanceDto,
   CustomerInfoDto,
-  QuotaDto,
+  WalletServiceDto,
 } from "@onlyoffice/docspace-api-sdk";
 
 /** Feature with a numeric value (e.g. manager count, storage size). */
@@ -41,8 +41,8 @@ export type TPromoCodeResult =
   | { status: "refused"; reason: string }
   | { status: "unconfirmed" | "rateLimited" | "failed" };
 
-/** QuotaDto extended with serviceName (returned by wallet service endpoints). */
-export type TWalletServiceQuota = QuotaDto & { serviceName?: string };
+/** A quota with its `serviceName`, as the wallet service endpoints return it. */
+export type TWalletServiceQuota = WalletServiceDto;
 
 export type TCustomerInfo = CustomerInfoDto;
 

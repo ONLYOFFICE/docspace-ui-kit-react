@@ -115,7 +115,7 @@ class PaymentQuotasStore {
 
       if (!res?.data?.response) return;
 
-      const quotas = res.data.response as unknown as QuotaDto[];
+      const quotas = res.data.response;
 
       type QuotaWithMap = QuotaDto & {
         featuresMap: Map<string, TenantQuotaFeatureDto>;

@@ -149,7 +149,7 @@ class CurrentQuotasStore {
 
       if (!res?.data?.response) return;
 
-      const quota = res.data.response as unknown as QuotaDto;
+      const quota = res.data.response;
       this.setPortalQuotaValue(quota);
     } catch (error: unknown) {
       if (error instanceof Error && error.name === "CanceledError") return;
