@@ -24,7 +24,7 @@ const meta = {
 - **Read-only** — the filter bar is \`FilterInput\` without \`showMainButton\`, and a row's context menu only opens it or copies its link, so nothing here writes to a portal
 - **Rooms open in place** — a click on a room, or **Open** in its menu, lists what is inside, where the filter becomes a file-type one; the breadcrumb and its back arrow lead out again
 - **Room type filter** — Collaboration, Public, Custom, Virtual data room; sent to the portal as \`type\`
-- **Owner filter** — "Me" is \`subjectId\` with \`SubjectFilter.Owner\`, the caller's own id fetched once
+- **Owner filter** — "Me" is \`subjectOwnerId\`, the caller's own id fetched once
 - **No form rooms** — as in the portal, form-filling rooms belong to the Forms section: the server leaves them out of \`SearchArea.Active\`
 - **Demo or portal** — with no portal in the API Config toolbar the list runs on in-memory data; pick one there and the same screen reads that portal through \`roomsApi.getRoomsFolder\`, as whoever the key belongs to
 

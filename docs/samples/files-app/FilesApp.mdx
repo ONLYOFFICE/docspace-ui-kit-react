@@ -85,19 +85,19 @@ the sidebar able to fold and the button unable to follow.
 Every control on the screen is a call the portal already answers. The kit's
 `ApiProvider` makes the typed clients once; `useApi()` hands them out.
 
-| On screen                         | Call                                                             |
-| --------------------------------- | ---------------------------------------------------------------- |
-| Rooms                             | `roomsApi.getRoomsFolder({ searchArea: Active })`                |
-| A room or a folder                | `foldersApi.getFolderByFolderId({ folderId })`                   |
-| My documents, Trash               | `foldersApi.getMyFolder()`, `foldersApi.getTrashFolder()`        |
-| Search, Type filter, Sort by      | `filterValue`, `filterType`, `sortBy` + `sortOrder` on the same  |
-| Breadcrumb                        | the listing's `pathParts`, without the current folder, reversed  |
-| Create → New folder               | `foldersApi.createFolder({ folderId, createFolder: { title } })` |
-| Create → New document             | `filesApi.createFile({ folderId, createFileJsonElement })`       |
-| Rename                            | `filesApi.updateFile`, `foldersApi.renameFolder`                 |
-| Move to Trash, Delete permanently | `operationsApi.deleteBatchItems`, then `getOperationStatuses`    |
-| Upload files                      | `Uploader` with the folder's numeric id as `targetId`            |
-| Open in ONLYOFFICE, Copy link     | the file's `webUrl`, resolved against the provider's `baseUrl`   |
+| On screen                         | Call                                                                    |
+| --------------------------------- | ----------------------------------------------------------------------- |
+| Rooms                             | `roomsApi.getRoomsFolder({ searchArea: Active })`                       |
+| A room or a folder                | `foldersApi.getFolderByFolderId({ folderId })`                          |
+| My documents, Trash               | `foldersApi.getMyFolder()`, `foldersApi.getTrashFolder()`               |
+| Search, Type filter, Sort by      | `filterValue`, `filterType`, `sortBy` + `sortOrder` on the same         |
+| Breadcrumb                        | the listing's `pathParts`, without the current folder, reversed         |
+| Create → New folder               | `foldersApi.createFolder({ folderId, createFolderRequest: { title } })` |
+| Create → New document             | `filesApi.createFile({ folderId, createFileRequest: { title } })`       |
+| Rename                            | `filesApi.updateFile`, `foldersApi.renameFolder`                        |
+| Move to Trash, Delete permanently | `operationsApi.deleteBatchItems`, then `getOperationStatuses`           |
+| Upload files                      | `Uploader` with the folder's numeric id as `targetId`                   |
+| Open in ONLYOFFICE, Copy link     | the file's `webUrl`, resolved against the provider's `baseUrl`          |
 
 Three things about those calls that the types do not say:
 

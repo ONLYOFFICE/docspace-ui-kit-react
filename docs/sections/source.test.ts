@@ -302,7 +302,7 @@ describe("portalSource", () => {
       filterValue: undefined,
       sortBy: "AZ",
       sortOrder: SortOrder.Ascending,
-      subjectId: "me-id",
+      subjectOwnerId: "me-id",
       searchArea: SearchArea.Active,
       type: [RoomType.VirtualDataRoom],
     });
@@ -315,9 +315,9 @@ describe("portalSource", () => {
     await sourceFor(api, "forms").list(query());
 
     const [request] = api.roomsApi.getRoomsFolder.mock.calls[0];
-    expect(request.searchArea).toBe("Forms");
+    expect(request.searchArea).toBe(SearchArea.Forms);
     expect(request.type).toBeUndefined();
-    expect(request.subjectId).toBeUndefined();
+    expect(request.subjectOwnerId).toBeUndefined();
     expect(api.profilesApi.getSelfProfile).not.toHaveBeenCalled();
   });
 

@@ -163,13 +163,14 @@ files:write`;
   `FileEntryBaseDto` though the wire carries full folder and file DTOs (`filesCount`, `created`,
   `pureContentLength`, `webUrl`, a relative path). Walking a room is therefore one call per level;
   `docs/samples/legal/matterRoom.ts` does it with the "read one folder" step injected, and skips
-  folders whose `filesCount` is 0. Creating a folder is `createFolder({ folderId, createFolder: { title } })`.
+  folders whose `filesCount` is 0. Creating a folder is
+  `createFolder({ folderId, createFolderRequest: { title } })`.
 - **Writing rooms, tags, files and invitations** (`docs/samples/legal/seed.ts` does all four):
   `createRoom({ createRoomRequestDto: { title, roomType: RoomType.CustomRoom, color } })`; a tag
   must exist before a room can carry it, so `createRoomTag({ createTagRequestDto: { name } })`
   first, ignoring the refusal for one already there, then
   `addRoomTags({ id, batchTagsRequestDto: { names } })`; `filesApi.createFile({ folderId,
-createFileJsonElement: { title } })` makes an office document through the document server.
+createFileRequest: { title } })` makes an office document through the document server.
   `setRoomSecurity` invites by `email`, though the SDK's `RoomInvitation` names only `id`: build
   the invitation with `email` and cast it.
 - **Do not upload through the SDK's `insertFile`.** It sends the multipart fields as

@@ -23,8 +23,8 @@ const meta = {
 
 - **Read-only** — the filter bar is \`FilterInput\` without \`showMainButton\`, and a row's context menu only opens it or copies its link, so nothing here writes to a portal
 - **Rooms open in place** — a form room lists its forms and its Complete / In process folders, with a file-type filter; the breadcrumb and its back arrow lead out again
-- **Owner filter** — "Me" is \`subjectId\` with \`SubjectFilter.Owner\`. There is no room-type group: the section holds one type only, which is how the portal's own filter behaves there
-- **Scoped by the server** — the list is \`getRoomsFolder\` with \`searchArea=Forms\`, which returns form-filling rooms and nothing else. The SDK's \`SearchArea\` has no \`Forms\` member yet; the server reads the area by name, so the story passes the string. A portal that predates the Forms section does not know the name, and the list shows its error
+- **Owner filter** — "Me" is \`subjectOwnerId\`, the caller's own id. There is no room-type group: the section holds one type only, which is how the portal's own filter behaves there
+- **Scoped by the server** — the list is \`getRoomsFolder\` with \`SearchArea.Forms\`, which returns form-filling rooms and nothing else. A portal that predates the Forms section does not know the name, and the list shows its error
 - **Demo or portal** — with no portal in the API Config toolbar the list runs on in-memory data; pick one there and the same screen reads that portal, as whoever the key belongs to
 
 ### Usage
@@ -32,8 +32,7 @@ const meta = {
 \`\`\`tsx
 const { roomsApi } = useApi();
 const response = await roomsApi.getRoomsFolder({
-  // Not in the SDK's SearchArea yet; the server takes the name.
-  searchArea: "Forms" as unknown as SearchArea,
+  searchArea: SearchArea.Forms,
   filterValue: "survey",
   sortBy: "DateAndTime",
   sortOrder: SortOrder.Descending,

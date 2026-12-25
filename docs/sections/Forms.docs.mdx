@@ -64,24 +64,17 @@ area:
 | Control      | Request parameter                                                        |
 | ------------ | ------------------------------------------------------------------------ |
 | Search       | `filterValue`                                                            |
-| Owner: Me    | `subjectId` (the caller's id) with `subjectFilter: SubjectFilter.Owner`  |
+| Owner: Me    | `subjectOwnerId` (the caller's id)                                       |
 | Sort         | `sortBy` (`"AZ"`, `"DateAndTime"`) and `sortOrder`                       |
-| —            | `searchArea=Forms`, always                                               |
+| —            | `searchArea: SearchArea.Forms`, always                                   |
 
-## `searchArea=Forms` is not in the SDK yet
+## The search area
 
-The server splits rooms between the two sections by search area: `Forms` returns form-filling
-rooms and nothing else, `Active` returns everything but them (`SearchArea.cs` in the ASC.Files
-server). `@onlyoffice/docspace-api-sdk` predates that split — its `SearchArea` stops at
-`AiAgents` — but the server reads the area by name from the query string, so the story passes
-the string with a cast:
-
-```tsx
-const FORMS_SEARCH_AREA = "Forms" as unknown as SearchArea;
-```
+The server splits rooms between the two sections by search area: `SearchArea.Forms` returns
+form-filling rooms and nothing else, `SearchArea.Active` returns everything but them.
 
 A portal that predates the Forms section does not know the name; the list then shows the error
-it answered instead of rows. Drop the cast once the SDK carries `SearchArea.Forms`.
+it answered instead of rows.
 
 ## Usage
 
@@ -92,8 +85,7 @@ import { useApi } from "@onlyoffice/apps-ui-kit/providers/api";
 const { roomsApi } = useApi();
 
 const response = await roomsApi.getRoomsFolder({
-  // Not in the SDK's SearchArea yet; the server takes the name.
-  searchArea: "Forms" as unknown as SearchArea,
+  searchArea: SearchArea.Forms,
   filterValue: "survey",
   sortBy: "DateAndTime",
   sortOrder: SortOrder.Descending,

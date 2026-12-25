@@ -1,20 +1,22 @@
 // Publish order: every vendored package has to be on npm before this one is.
 //
 // Some packages reach this repository as a tarball committed beside
-// package.json because they are not on the registry yet -- `@onlyoffice/ai-chat`
-// did until its 1.0.0 release; none does today. The dev copy is then a `file:` spec, which is fine: consumers
-// never see devDependencies. The peer range is what they see, and it can only
-// be satisfied from a registry. Publishing this package while its peer exists
-// nowhere on npm ships a manifest no consumer can install cleanly.
+// package.json because the version needed here is not on the registry yet. The
+// tarball is named either by a `file:` spec in devDependencies or by a `file:`
+// override in pnpm-workspace.yaml. Both are fine here and invisible to
+// consumers: they see only the range in dependencies or peerDependencies, and
+// it can only be satisfied from a registry. Publishing this package while
+// nothing on npm meets that range ships a manifest no consumer can install
+// cleanly.
 //
-// So, before a publish (not before a merge -- until then the peer range is a
+// So, before a publish (not before a merge -- until then the range is a
 // placeholder, fixed at publish time):
 //
 //   1. A `file:` spec in dependencies or peerDependencies is a hard failure:
 //      it resolves against the consumer's directory, not this one.
-//   2. For every peer whose dev copy is a `file:` tarball, the registry must
-//      hold a version the peer range accepts. The range is resolved by npm
-//      itself, prerelease rules included.
+//   2. For every dependency or peer resolved here from a `file:` tarball, the
+//      registry must hold a version the range accepts. The range is resolved
+//      by npm itself, prerelease rules included.
 //
 //   node .claude/scripts/release-check/registry.mjs
 //
@@ -38,6 +40,26 @@ const deps = pkg.dependencies ?? {};
 const peers = pkg.peerDependencies ?? {};
 const devs = pkg.devDependencies ?? {};
 
+// The `file:` entries of the `overrides` block, by package name. A selector
+// (`pkg@^1`) counts for the package it narrows.
+const fileOverrides = () => {
+  const lines = fs
+    .readFileSync(path.join(ROOT, "pnpm-workspace.yaml"), "utf8")
+    .split(/\r?\n/);
+  const found = {};
+  let inside = false;
+  for (const line of lines) {
+    if (/^[^\s#]/.test(line)) inside = /^overrides:/.test(line);
+    if (!inside) continue;
+    const entry = line.match(
+      /^\s+["']?(@?[^@"':\s]+)(?:@[^"':]*)?["']?:\s*["']?(file:[^"'\s]+)/,
+    );
+    if (entry) found[entry[1]] = entry[2];
+  }
+  return found;
+};
+const overrides = fileOverrides();
+
 const findings = [];
 const add = (title, detail) => findings.push({ title, detail });
 let unreachable = false;
@@ -57,16 +79,18 @@ for (const [field, specs] of [
   }
 }
 
-// --- 2. vendored peers must be on the registry ---------------------------------
+// --- 2. vendored packages must be on the registry ------------------------------
 
 // `npm` is a .cmd shim on Windows, which execFile cannot start without a shell.
+// The shell reads `>` and `^` of a range as its own syntax unless it is quoted.
+const WINDOWS = process.platform === "win32";
 const npmView = (spec) => {
   try {
-    const out = execFileSync("npm", ["view", spec, "version", "--json"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: process.platform === "win32",
-    }).trim();
+    const out = execFileSync(
+      "npm",
+      ["view", WINDOWS ? `"${spec}"` : spec, "version", "--json"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], shell: WINDOWS },
+    ).trim();
     if (!out) return { versions: [] };
     const parsed = JSON.parse(out);
     return { versions: Array.isArray(parsed) ? parsed : [parsed] };
@@ -77,12 +101,17 @@ const npmView = (spec) => {
   }
 };
 
-const vendored = Object.keys(peers)
-  .filter((name) => devs[name]?.startsWith("file:"))
-  .sort();
+const localCopy = (name) =>
+  overrides[name] ?? (devs[name]?.startsWith("file:") ? devs[name] : undefined);
 
-for (const name of vendored) {
-  const range = peers[name];
+const vendored = [
+  ...Object.entries(deps).map(([name, range]) => ["dependency", name, range]),
+  ...Object.entries(peers).map(([name, range]) => ["peer", name, range]),
+]
+  .filter(([, name, range]) => localCopy(name) && !range.startsWith("file:"))
+  .sort(([, a], [, b]) => a.localeCompare(b));
+
+for (const [kind, name, range] of vendored) {
   let result = npmView(`${name}@${range}`);
   // npm answers E404 both for an unknown package and for a range nothing
   // matches; asking for the bare name tells the two apart.
@@ -92,13 +121,13 @@ for (const name of vendored) {
     add("registry not reachable", `${name}: ${result.error}`);
   } else if (result.missing)
     add(
-      "vendored peer is not on npm",
-      `${name} (dev copy ${devs[name]})\n    Publish it first, then set the peer range to the version published there.`,
+      `vendored ${kind} is not on npm`,
+      `${name} (local copy ${localCopy(name)})\n    Publish it first, then set the ${kind} range to the version published there.`,
     );
   else if (result.versions.length === 0)
     add(
-      "no published version satisfies the peer range",
-      `${name}: peer ${range}, dev copy ${devs[name]}\n    The package is on npm, but nothing there matches the range consumers will be held to.`,
+      `no published version satisfies the ${kind} range`,
+      `${name}: ${kind} ${range}, local copy ${localCopy(name)}\n    The package is on npm, but nothing there matches the range consumers will be held to.`,
     );
 }
 
@@ -106,8 +135,10 @@ for (const name of vendored) {
 
 if (findings.length === 0) {
   console.log(
-    `registry: clean -- ${vendored.length} vendored peer(s) resolvable on npm` +
-      (vendored.length ? ` (${vendored.join(", ")})` : ""),
+    `registry: clean -- ${vendored.length} vendored package(s) resolvable on npm` +
+      (vendored.length
+        ? ` (${vendored.map(([, name]) => name).join(", ")})`
+        : ""),
   );
   process.exit(0);
 }

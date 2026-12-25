@@ -66,7 +66,7 @@ a clean `pnpm tsc` there proves nothing about plugins.
 
 The report ends with names declared outside this repository and re-exported anyway. Today:
 22 SVG icon components (`assets (*.react.svg)`, via `components/quick-actions/icons.ts` and
-`components/nav-menu/icons.ts`) and 6 types from `@onlyoffice/docspace-api-sdk`.
+`components/nav-menu/icons.ts`) and 7 types from `@onlyoffice/docspace-api-sdk`.
 
 These are real plugin API — a plugin can import `CreateDocumentIcon` by name — and they move
 when the dependency or the asset moves, silently. When the count changes, say which package

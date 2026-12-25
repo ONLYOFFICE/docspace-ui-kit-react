@@ -220,15 +220,6 @@ export const ROOM_FILTER: Partial<Record<TypeKey, RoomType>> = {
   vdr: RoomType.VirtualDataRoom,
 };
 
-/**
- * The Forms section's search area. The server splits rooms between the two
- * sections by it -- `Active` never returns a form-filling room, `Forms`
- * returns nothing else -- and reads it by name from the query string
- * (`SearchArea.cs` in ASC.Files). The SDK's `SearchArea` predates the split
- * and stops at `AiAgents`, hence the cast.
- */
-const FORMS_SEARCH_AREA = "Forms" as unknown as SearchArea;
-
 const FILE_TYPE_BY_EXST: Record<string, FileType> = {
   ".docx": FileType.Document,
   ".xlsx": FileType.Spreadsheet,
@@ -413,8 +404,9 @@ export const toListing = (
  *
  * Every filter goes to the server rather than being applied to a page:
  * `filterType` for My documents and inside a folder or room, `type` for the
- * rooms list, `subjectId` for "Owner: Me", which
- * needs the caller's own id and asks for it once.
+ * rooms list, `searchArea` for which section's rooms (`Active` never returns
+ * a form-filling room, `Forms` returns nothing else), `subjectOwnerId` for
+ * "Owner: Me", which needs the caller's own id and asks for it once.
  */
 export const portalSource = (
   api: Pick<TApiContext, "roomsApi" | "foldersApi" | "profilesApi">,
@@ -451,12 +443,12 @@ export const portalSource = (
     }
 
     const roomType = type ? ROOM_FILTER[type] : undefined;
-    const owner = ownedByMe(query) ? { subjectId: await myId() } : {};
+    const owner = ownedByMe(query) ? { subjectOwnerId: await myId() } : {};
 
     return api.roomsApi.getRoomsFolder({
       ...paging,
       ...owner,
-      searchArea: kind === "forms" ? FORMS_SEARCH_AREA : SearchArea.Active,
+      searchArea: kind === "forms" ? SearchArea.Forms : SearchArea.Active,
       type: roomType !== undefined ? [roomType] : undefined,
     });
   };

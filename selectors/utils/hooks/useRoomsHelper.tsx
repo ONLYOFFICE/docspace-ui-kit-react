@@ -247,11 +247,11 @@ const useRoomsHelper = ({
         const effectiveSearchArea = searchArea
           ? (searchArea as SearchArea)
           : privateSection
-            ? (PRIVATE_ROOMS_SEARCH_AREA as unknown as SearchArea)
+            ? PRIVATE_ROOMS_SEARCH_AREA
             : formsSection || isFormRoomOnlyFilter
-              ? (FORMS_SEARCH_AREA as unknown as SearchArea)
+              ? FORMS_SEARCH_AREA
               : isAiHubOnlyFilter
-                ? (AI_HUB_SEARCH_AREA as unknown as SearchArea)
+                ? AI_HUB_SEARCH_AREA
                 : undefined;
 
         const res = await roomsApi.getRoomsFolder({

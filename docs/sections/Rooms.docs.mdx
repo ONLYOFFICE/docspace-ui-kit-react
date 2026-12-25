@@ -69,7 +69,7 @@ Every filter goes to the portal in the request:
 | ------------ | ------------------------------------------------------------------------------ |
 | Search       | `filterValue`                                                                  |
 | Room type    | `type: [RoomType.EditingRoom \| PublicRoom \| CustomRoom \| VirtualDataRoom]` |
-| Owner: Me    | `subjectId` (the caller's id) with `subjectFilter: SubjectFilter.Owner`        |
+| Owner: Me    | `subjectOwnerId` (the caller's id)                                             |
 | Sort         | `sortBy` (`"AZ"`, `"DateAndTime"`) and `sortOrder`                             |
 | —            | `searchArea: SearchArea.Active`, always                                        |
 
@@ -82,12 +82,7 @@ returns a form-filling room.
 ## Usage
 
 ```tsx
-import {
-  RoomType,
-  SearchArea,
-  SortOrder,
-  SubjectFilter,
-} from "@onlyoffice/docspace-api-sdk";
+import { RoomType, SearchArea, SortOrder } from "@onlyoffice/docspace-api-sdk";
 import { useApi } from "@onlyoffice/apps-ui-kit/providers/api";
 
 const { roomsApi, profilesApi } = useApi();
@@ -96,8 +91,7 @@ const me = (await profilesApi.getSelfProfile()).data.response?.id;
 const response = await roomsApi.getRoomsFolder({
   searchArea: SearchArea.Active,
   type: [RoomType.PublicRoom],
-  subjectId: me,
-  subjectFilter: SubjectFilter.Owner,
+  subjectOwnerId: me,
   sortBy: "DateAndTime",
   sortOrder: SortOrder.Descending,
   count: 100,
