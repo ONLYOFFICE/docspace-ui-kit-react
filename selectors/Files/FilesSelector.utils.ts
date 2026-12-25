@@ -86,7 +86,7 @@ export const convertSectionsToItems = (
 /** The root's rows with the host's sections as they are now. */
 export const updateSectionRows = (
   items: TSelectorItem[],
-  sections: TFilesSelectorSection[],
+  sections?: TFilesSelectorSection[],
 ): TSelectorItem[] => {
   const isSection = ({ id }: TSelectorItem) => !!parseSectionRowId(id);
   const rows = convertSectionsToItems(sections);

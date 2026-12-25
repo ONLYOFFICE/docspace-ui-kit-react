@@ -34,6 +34,7 @@ const useSectionHelper = ({
   const requestRunning = React.useRef(false);
   const requestIdRef = React.useRef(0);
   const loadedCountRef = React.useRef(0);
+  const loadedScopeRef = React.useRef<typeof sectionScope>(null);
   // Read through refs so a host that rebuilds its sections on every render
   // does not rebuild getSectionList, whose identity the selector watches to
   // reload the folder.
@@ -65,19 +66,29 @@ const useSectionHelper = ({
 
     if (!sectionRef.current?.createFolder || !scope) return;
 
-    const folder = await sectionRef.current.createFolder({
-      folderId: scope.folderId,
-      title,
-    });
+    // Another folder may be open by the answer: the new one is not in it, and
+    // its input row is not the one that asked.
+    const isLeft = () => scope !== sectionScopeRef.current;
 
-    // Another folder is open by now, and the new one is not in it.
-    if (scope !== sectionScopeRef.current) return;
+    try {
+      const folder = await sectionRef.current.createFolder({
+        folderId: scope.folderId,
+        title,
+      });
 
-    return convertSectionEntriesToItems(
-      scope.sectionId,
-      [folder],
-      getIconRef.current,
-    )[0];
+      if (isLeft()) return null;
+
+      return convertSectionEntriesToItems(
+        scope.sectionId,
+        [folder],
+        getIconRef.current,
+      )[0];
+    } catch (error) {
+      if (!isLeft()) throw error;
+
+      toastr.error(error as TData);
+      return null;
+    }
   }, []);
 
   const withCreate = !!section?.createFolder;
@@ -136,6 +147,7 @@ const useSectionHelper = ({
             : [];
 
         loadedCountRef.current = startIndex + rows.length;
+        loadedScopeRef.current = sectionScope;
 
         setItems((prev) => {
           if (startIndex === 0) return [...createRow, ...rows];
@@ -156,9 +168,9 @@ const useSectionHelper = ({
         toastr.error(error as TData);
         setHasNextPage(false);
 
-        // The root's own loading settles the loaders. A search that failed
-        // leaves the user in the folder with the rows it had.
-        if (startIndex === 0 && !searchValue) {
+        // The root's own loading settles the loaders. A folder that opened
+        // before keeps the user in it, with the rows it had.
+        if (loadedScopeRef.current !== sectionScope) {
           requestRunning.current = false;
           onLoadErrorRef.current();
           return;

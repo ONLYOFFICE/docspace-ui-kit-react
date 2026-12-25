@@ -106,7 +106,7 @@ const useRootHelper = ({
     extraSectionsRef.current = extraSections;
 
     // While the root loads, getRootData lists the sections itself.
-    if (!isRoot || !extraSections || requestRunning.current) return;
+    if (!isRoot || requestRunning.current) return;
 
     setItems((items) => updateSectionRows(items, extraSections));
   }, [extraSections, isRoot, setItems]);

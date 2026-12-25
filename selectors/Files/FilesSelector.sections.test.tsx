@@ -25,6 +25,7 @@ type CapturedProps = {
   breadCrumbs: TBreadCrumb[];
   hasNextPage?: boolean;
   disableSubmitButton: boolean;
+  isMultiSelect: boolean;
   onSelect: (item: TSelectorItem, isDoubleClick: boolean) => void;
   onSubmit: (...args: unknown[]) => Promise<void>;
   onSelectBreadCrumb: (item: TBreadCrumb) => void;
@@ -123,30 +124,29 @@ const open = async (label: string) => {
 // A new array on every render, as a host that maps its sections gives.
 const Host = ({
   sections,
-  filterParam,
-}: {
-  sections: Partial<TFilesSelectorSection>[];
-  filterParam?: number;
-}) => (
-  <FilesSelector
-    {...props}
-    filterParam={filterParam}
-    extraSections={sections.map((rest) => ({ ...crm(), ...rest }))}
-  />
-);
+  ...rest
+}: Partial<FilesSelectorProps> & {
+  sections: Partial<TFilesSelectorSection>[] | null;
+}) => {
+  const hostProps = {
+    ...props,
+    ...rest,
+    extraSections: sections?.map((section) => ({ ...crm(), ...section })),
+  } as FilesSelectorProps;
+
+  return <FilesSelector {...hostProps} />;
+};
 
 const openSelector = async (
   rest: Partial<TFilesSelectorSection> = {},
-  filterParam?: number,
+  hostProps: Partial<FilesSelectorProps> = {},
 ) => {
-  const { rerender } = render(
-    <Host sections={[rest]} filterParam={filterParam} />,
-  );
+  const { rerender } = render(<Host sections={[rest]} {...hostProps} />);
 
   await waitFor(() => expect(labels()).toContain("CRM"));
 
-  return async (sections: Partial<TFilesSelectorSection>[] = [rest]) =>
-    act(async () => rerender(<Host sections={sections} />));
+  return async (sections: Partial<TFilesSelectorSection>[] | null = [rest]) =>
+    act(async () => rerender(<Host sections={sections} {...hostProps} />));
 };
 
 const page = (
@@ -269,7 +269,7 @@ describe("<FilesSelector /> host sections", () => {
       ],
       isSubmitDisabled: true,
     });
-    await openSelector({}, FilterType.DocumentsOnly);
+    await openSelector({}, { filterParam: FilterType.DocumentsOnly });
     await open("CRM");
     expect(mocks.lastProps.items.map((i) => !!i.isDisabled)).toEqual([
       false,
@@ -290,11 +290,46 @@ describe("<FilesSelector /> host sections", () => {
     });
   });
 
+  it("takes one file in a section where the portal's folders take many", async () => {
+    getItems.mockResolvedValue({
+      items: [
+        { id: 7, label: "Offer.docx", isFile: true },
+        { id: 8, label: "Draft.docx", isFile: true },
+      ],
+    });
+    await openSelector(
+      {},
+      { filterParam: FilterType.DocumentsOnly, isMultiSelect: true },
+    );
+    expect(mocks.lastProps.isMultiSelect).toBe(true);
+
+    await open("CRM");
+    expect(mocks.lastProps.isMultiSelect).toBe(false);
+
+    await act(async () =>
+      mocks.lastProps.onSelectBreadCrumb(mocks.lastProps.breadCrumbs[0]),
+    );
+    expect(mocks.lastProps.isMultiSelect).toBe(true);
+  });
+
+  it("shows the names a section gives, not the ones the host resolves for the portal's files", async () => {
+    getItems.mockResolvedValue({
+      items: [{ id: 7, label: "Offer.docx", isFile: true }],
+    });
+    const resolveItemTitle = vi.fn(() => "Resolved.docx");
+    await openSelector({}, { resolveItemTitle });
+
+    await open("CRM");
+
+    expect(labels()).toEqual(["Offer"]);
+    expect(resolveItemTitle).not.toHaveBeenCalled();
+  });
+
   it("keeps the rows of a section and its picked file from the host's callbacks", async () => {
     getItems.mockResolvedValue({
       items: [{ id: 7, label: "Offer.docx", isFile: true }],
     });
-    await openSelector({}, FilterType.DocumentsOnly);
+    await openSelector({}, { filterParam: FilterType.DocumentsOnly });
     await open("CRM");
     await open("Offer");
     getIsDisabled.mockClear();
@@ -402,6 +437,39 @@ describe("<FilesSelector /> host sections", () => {
     expect(labels().slice(1)).toEqual(["Deals", "Contacts"]);
   });
 
+  it.each([
+    ["answer", () => Promise.resolve({ id: "new", label: "Q1" }), false],
+    ["error", () => Promise.reject(new Error("The name is taken")), true],
+  ])(
+    "keeps the new folder's input from a late %s of the folder left",
+    async (_, settle, isErrorShown) => {
+      let finish = () => {};
+      createFolder.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }).then(settle),
+      );
+      await openSelector({ createFolder });
+      await open("CRM");
+      await act(async () => mocks.lastProps.items[0].onCreateClick?.());
+      await act(async () => {
+        mocks.lastProps.items[1].onAcceptInput?.("Q1");
+      });
+
+      await open("Deals");
+      await act(async () => mocks.lastProps.items[0].onCreateClick?.());
+      await act(async () => finish());
+
+      expect(mocks.lastProps.items[1].isInputItem).toBe(true);
+      expect(labels().slice(2)).toEqual(["Deals", "Contacts"]);
+      expect(
+        mocks.toastError.mock.calls.some(
+          ([error]) => error.message === "The name is taken",
+        ),
+      ).toBe(isErrorShown);
+    },
+  );
+
   it("searches in the open folder", async () => {
     await openSelector();
     await open("CRM");
@@ -457,6 +525,21 @@ describe("<FilesSelector /> host sections", () => {
     expect(mocks.lastProps.disableSubmitButton).toBe(false);
   });
 
+  it("keeps the folder when it fails to load again after a search", async () => {
+    await openSelector();
+    await open("CRM");
+    await open("Deals");
+    getItems.mockResolvedValueOnce(page(["Renewal"]));
+    await act(async () => mocks.lastProps.onSearch("ren"));
+
+    getItems.mockRejectedValueOnce(new Error("Timed out"));
+    await act(async () => mocks.lastProps.onSearch(""));
+
+    expect(mocks.toastError).toHaveBeenLastCalledWith(new Error("Timed out"));
+    expect(trail()).toEqual(["CRM", "Deals"]);
+    expect(labels()).toEqual(["Renewal"]);
+  });
+
   it("goes up to the section by its breadcrumb", async () => {
     await openSelector();
     await open("CRM");
@@ -484,6 +567,10 @@ describe("<FilesSelector /> host sections", () => {
     expect(labels()).toEqual(["Files", "Sales"]);
 
     await rerender([]);
+    expect(labels()).toEqual(["Files"]);
+
+    await rerender();
+    await rerender(null);
     expect(labels()).toEqual(["Files"]);
   });
 

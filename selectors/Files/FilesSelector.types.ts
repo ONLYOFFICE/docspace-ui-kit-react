@@ -384,8 +384,9 @@ export type FilesSelectorProps = TInfoBar &
     /**
      * The host's own sections, listed at the root after the portal's ones. The
      * host supplies their folders and handles the submit; `onSubmit`,
-     * `getIsDisabled`, `onSelectItem` and `withCreate` do not apply inside
-     * them, a section offers a new folder by its own `createFolder`.
+     * `getIsDisabled`, `onSelectItem`, `resolveItemTitle` and `withCreate` do
+     * not apply inside them, a section offers a new folder by its own
+     * `createFolder`. One file is picked in a section, `isMultiSelect` or not.
      */
     extraSections?: TFilesSelectorSection[];
 

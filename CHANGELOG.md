@@ -568,7 +568,8 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 - **`FilesSelector` lists the host's own sections: `extraSections`.** A section of an outside service joins the
   root after the portal's ones. The host returns its folders and files from `getItems`, may create a folder with
   `createFolder`, and takes the submit in the section's own `onSubmit`, with the file when the selector picks
-  files; the selector draws the rows, breadcrumbs, search and loader. Without the prop nothing changes
+  files, one even with `isMultiSelect`; the selector draws the rows, breadcrumbs, search and loader. Without the
+  prop nothing changes
 
 ### Fixed
 

@@ -267,6 +267,8 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
   const section = extraSections?.find(
     ({ id }) => id === sectionScope?.sectionId,
   );
+  // A section takes one file, whatever the portal's folders allow.
+  const isPickingMany = !!isMultiSelect && !sectionScope;
   // The id stays after a return to the root, and a section's one means nothing
   // to the host's callbacks.
   const portalItemId = parseSectionRowId(selectedItemId)
@@ -678,7 +680,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
         // so mirror the removal: keeping the previous value here leaves the
         // footer's submit button enabled after the last checkbox is cleared
         // (Bug 83477).
-        if (isMultiSelect && item.isSelected) {
+        if (isPickingMany && item.isSelected) {
           selectedFileInfoRef.current = null;
           setSelectedFileInfo(null);
           return;
@@ -720,7 +722,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
       breadCrumbs,
       setSelectedItemType,
       setIsDisabledFolder,
-      isMultiSelect,
+      isPickingMany,
       onSelectItem,
       onFolderToggle,
       filesApi,
@@ -967,8 +969,10 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
   // root's sections are places to open, not folders to pick.
   const withFolderCheckboxes = !!withFolderSelection && !!isMultiSelect;
   const displayItems = React.useMemo(() => {
+    if (sectionScope) return items;
+
     const titled = applyResolvedTitles(items, resolveItemTitle);
-    if (!withFolderCheckboxes || isRoot || sectionScope) return titled;
+    if (!withFolderCheckboxes || isRoot) return titled;
     return titled.map((item) =>
       item.isFolder
         ? { ...item, disableMultiSelect: false, selectByCheckboxOnly: true }
@@ -986,6 +990,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
   const SelectorBody = useSelectorBody({
     ...props,
 
+    isMultiSelect: isPickingMany,
     withSearch,
     searchValue,
     onSearch: onSearchAction,

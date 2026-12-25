@@ -12,8 +12,11 @@ import { convertFoldersToItems, convertRoomsToItems } from "..";
 import type { TUseInputItemHelper } from "../types";
 
 type UseInputItemHelperProps = TUseInputItemHelper & {
-  /** Creates the folder instead of the portal's API and returns its row. */
-  createFolder?: (title: string) => Promise<TSelectorItem | undefined>;
+  /**
+   * Creates the folder instead of the portal's API and returns its row, or
+   * null when the list it was created from is no longer the open one.
+   */
+  createFolder?: (title: string) => Promise<TSelectorItem | null | undefined>;
 };
 
 const useInputItemHelper = ({
@@ -53,7 +56,7 @@ const useInputItemHelper = ({
       if (!withCreate) return;
       if (!createFolder && !currentSelectedItemId && !roomType) return;
 
-      let createdItem: TSelectorItem | undefined;
+      let createdItem: TSelectorItem | null | undefined;
 
       try {
         // NOTE: currentSelectedItemId can be string but types cannot be fixed right now, using type assertion
@@ -90,6 +93,8 @@ const useInputItemHelper = ({
         onCancelInput();
         return;
       }
+
+      if (createdItem === null) return;
 
       // The input row is replaced here, not by the socket "folder created"
       // event: that event may be for another folder, and it does not arrive
