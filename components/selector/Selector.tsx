@@ -231,6 +231,17 @@ const Selector = ({
   // the limit check reads the current selection through a ref.
   const newSelectedItemsRef = React.useRef(newSelectedItems);
   newSelectedItemsRef.current = newSelectedItems;
+
+  // A host may turn multi-select off for a while, as in a folder where one file
+  // is picked: the items ticked before are ticked again after it.
+  React.useLayoutEffect(() => {
+    if (isMultiSelect) return;
+
+    const tickedItems = newSelectedItemsRef.current;
+
+    return () => setNewSelectedItems(tickedItems);
+  }, [isMultiSelect]);
+
   const onSelectLimitReachedRef = React.useRef(onSelectLimitReached);
   onSelectLimitReachedRef.current = onSelectLimitReached;
 

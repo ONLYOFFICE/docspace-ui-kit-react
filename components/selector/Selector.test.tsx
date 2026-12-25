@@ -280,6 +280,26 @@ describe("<Selector /> selection limit", () => {
   });
 });
 
+describe("<Selector /> multi-select turned off for a while", () => {
+  it("ticks again what was ticked before", () => {
+    const onSubmit = vi.fn();
+    const selector = (isMultiSelect: boolean) => (
+      <Selector {...makeProps({ onSubmit, isMultiSelect })} />
+    );
+    const { rerender } = render(selector(true));
+    fireEvent.click(screen.getByText("First item"));
+
+    rerender(selector(false));
+    fireEvent.click(screen.getByText("Second item"));
+    rerender(selector(true));
+
+    fireEvent.click(screen.getByTestId("selector_submit_button"));
+    expect(onSubmit.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ id: "1" }),
+    ]);
+  });
+});
+
 describe("<Selector /> rows ticked by the checkbox only", () => {
   const folders = [
     {
