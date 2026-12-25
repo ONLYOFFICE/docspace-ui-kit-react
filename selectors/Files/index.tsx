@@ -403,12 +403,16 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     withPrivateTreeFolder,
   });
 
+  const dropSectionFile = React.useCallback(() => {
+    if (!getSectionFile(selectedFileInfoRef.current)) return;
+
+    selectedFileInfoRef.current = null;
+    setSelectedFileInfo(null);
+  }, [setSelectedFileInfo]);
+
   const openRootList = React.useCallback(() => {
     // The host's callbacks know nothing about a file of a section.
-    if (getSectionFile(selectedFileInfoRef.current)) {
-      selectedFileInfoRef.current = null;
-      setSelectedFileInfo(null);
-    }
+    dropSectionFile();
     setSectionScope(null);
     setActiveSpecialScope(null);
     setSelectedItemSecurity(undefined);
@@ -416,15 +420,27 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     getRootData();
   }, [
     getRootData,
-    setSelectedFileInfo,
+    dropSectionFile,
     setSelectedItemSecurity,
     setSelectedItemType,
   ]);
 
-  const { getSectionFiles, toggleSectionFile } = useSectionFiles(
-    sectionScope?.sectionId,
-    isMultiSelect,
-  );
+  const { getSectionFiles, toggleSectionFile, resetSectionFiles } =
+    useSectionFiles(sectionScope?.sectionId, isMultiSelect);
+
+  const isInPortal =
+    ((renderInPortal ??
+      (currentDeviceType === DeviceType.mobile ||
+        currentDeviceType === DeviceType.tablet)) &&
+      !embedded) ||
+    !!isPortalView;
+  const isListMounted = !isInPortal || isPanelVisible;
+
+  // A list that is mounted anew has none of its files ticked.
+  React.useEffect(() => {
+    resetSectionFiles();
+    dropSectionFile();
+  }, [isInPortal, isListMounted, resetSectionFiles, dropSectionFile]);
 
   const { getSectionList, isSubmitDisabled: isSectionSubmitDisabled } =
     useSectionHelper({
@@ -1073,11 +1089,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     </>
   );
 
-  return ((renderInPortal ??
-    (currentDeviceType === DeviceType.mobile ||
-      currentDeviceType === DeviceType.tablet)) &&
-    !embedded) ||
-    isPortalView ? (
+  return isInPortal ? (
     <Portal visible={isPanelVisible} element={<div>{selectorComponent}</div>} />
   ) : (
     selectorComponent

@@ -191,4 +191,87 @@ describe("<FilesSelector /> host sections in the real list", () => {
     expect(submitButton()).toHaveTextContent("Attach (1)");
     expect(submitButton()).toBeEnabled();
   });
+
+  describe("with several files", () => {
+    const pickMany = {
+      ...props,
+      submitButtonLabel: "Attach",
+      isMultiSelect: true,
+      filterParam: FilterType.DocumentsOnly,
+      extraSections: [disk],
+    } as FilesSelectorProps;
+
+    const doubleClick = async (label: string) => {
+      for (const detail of [1, 2]) {
+        const target = await row(label);
+        await act(async () => {
+          fireEvent.click(target, { detail });
+        });
+      }
+    };
+
+    it("gives a section the ticked file that is double-clicked, with the others", async () => {
+      render(<FilesSelector {...pickMany} />);
+      await click("Disk");
+      await click("Offer");
+      await click("Draft");
+      onSubmit.mockClear();
+      await doubleClick("Offer");
+
+      expect(onSubmit).toHaveBeenCalledOnce();
+      expect(onSubmit.mock.calls[0][0].files).toEqual([
+        { id: "Draft.docx", label: "Draft.docx" },
+        { id: "Offer.docx", label: "Offer.docx" },
+      ]);
+    });
+
+    it.each([
+      [
+        "hidden and shown in a portal",
+        { renderInPortal: true, isPanelVisible: false },
+        { renderInPortal: true },
+      ],
+      [
+        "moved to a portal",
+        { currentDeviceType: DeviceType.tablet },
+        { currentDeviceType: DeviceType.tablet },
+      ],
+    ])("has no file to submit once the list is %s", async (_, away, back) => {
+      const first = { ...pickMany, embedded: false, ...back };
+      const { rerender } = render(
+        <FilesSelector {...first} currentDeviceType={DeviceType.desktop} />,
+      );
+      await click("Disk");
+      await click("Offer");
+      expect(submitButton()).toBeEnabled();
+
+      await act(async () => {
+        rerender(<FilesSelector {...first} {...away} />);
+      });
+      await act(async () => {
+        rerender(<FilesSelector {...first} />);
+      });
+
+      expect(await row("Offer")).toHaveAttribute("aria-selected", "false");
+      expect(submitButton()).toBeDisabled();
+    });
+
+    it("keeps the files ticked while the panel beside the page is hidden", async () => {
+      const panel = { ...pickMany, embedded: false };
+      const { rerender } = render(<FilesSelector {...panel} />);
+      await click("Disk");
+      await click("Offer");
+
+      await act(async () => {
+        rerender(<FilesSelector {...panel} isPanelVisible={false} />);
+      });
+      await act(async () => {
+        rerender(<FilesSelector {...panel} />);
+      });
+
+      expect(await row("Offer")).toHaveAttribute("aria-selected", "true");
+      expect(submitButton()).toHaveTextContent("Attach (1)");
+      expect(submitButton()).toBeEnabled();
+    });
+  });
 });

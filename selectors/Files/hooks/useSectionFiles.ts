@@ -6,11 +6,16 @@ import type {
 } from "../FilesSelector.types";
 import { getSectionFile } from "../FilesSelector.utils";
 
+const NO_FILES: Record<string, TFilesSelectorSectionFile[]> = {};
+
 /** The files picked in the open section; every section keeps its own ones. */
 const useSectionFiles = (sectionId?: string, isMultiSelect?: boolean) => {
-  const [tickedFiles, setTickedFiles] = React.useState<
-    Record<string, TFilesSelectorSectionFile[]>
-  >({});
+  const [tickedFiles, setTickedFiles] = React.useState(NO_FILES);
+
+  const resetSectionFiles = React.useCallback(
+    () => setTickedFiles(NO_FILES),
+    [],
+  );
 
   const toggleSectionFile = React.useCallback(
     (file: TFilesSelectorSectionFile, isTicked: boolean) => {
@@ -29,16 +34,18 @@ const useSectionFiles = (sectionId?: string, isMultiSelect?: boolean) => {
 
   const getSectionFiles = React.useCallback(
     (selectedFileInfo: TSelectedFileInfo) => {
-      if (isMultiSelect) return tickedFiles[sectionId ?? ""] ?? [];
-
       const file = getSectionFile(selectedFileInfo);
+      const ticked = (isMultiSelect && tickedFiles[sectionId ?? ""]) || [];
 
-      return file ? [file] : [];
+      // A double click submits before its own tick is rendered.
+      return file && !ticked.some(({ id }) => id === file.id)
+        ? [...ticked, file]
+        : ticked;
     },
     [isMultiSelect, sectionId, tickedFiles],
   );
 
-  return { getSectionFiles, toggleSectionFile };
+  return { getSectionFiles, toggleSectionFile, resetSectionFiles };
 };
 
 export default useSectionFiles;
