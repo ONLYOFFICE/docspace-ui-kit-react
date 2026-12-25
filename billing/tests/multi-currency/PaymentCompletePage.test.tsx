@@ -86,7 +86,7 @@ describe("<PaymentCompletePage /> account currency", () => {
       "Your payment method was saved successfully.",
     );
     expect(card.textContent).toContain(
-      "Your account currency is now US Dollar ($), so the prices may have changed.",
+      "Your account is now billed in $ (US Dollar), so the prices may have changed.",
     );
     expect(card.textContent).toContain("Review prices");
     expect(mocks.topUpDeposit).not.toHaveBeenCalled();

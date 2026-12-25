@@ -534,7 +534,7 @@
   "PricePerAdmin": "Price per admin",
   "PricePerGB": "Price per GB",
   "PricesChanged": "Currency changed",
-  "PricesChangedHint": "Your account currency is now {{currency}} ({{sign}}), so the prices may have changed. You have not been charged. Go back to review them.",
+  "PricesChangedHint": "Your account is now billed in {{sign}} ({{currency}}), so the prices may have changed. You have not been charged. Go back to review them.",
   "Private": "Private",
   "Processes": "Processes: {{count}}",
   "PromoCode": "Promo code",
