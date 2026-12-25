@@ -75,15 +75,11 @@ const waitForCustomerPaymentMethod = async (
   return undefined;
 };
 
+// A failed read throws: without the currency nothing may be charged.
 const fetchAccountCurrency = async (paymentApi: PaymentApi) => {
-  try {
-    const res = await paymentApi.getCustomerBalance({ refresh: true });
+  const res = await paymentApi.getCustomerBalance({ refresh: true });
 
-    return getAccountCurrency(res?.data?.response as unknown as TBalance);
-  } catch (error) {
-    console.error("[paywall callback] balance fetch failed", error);
-    return undefined;
-  }
+  return getAccountCurrency(res?.data?.response as unknown as TBalance);
 };
 
 type PaymentCompletePageProps = {

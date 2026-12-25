@@ -18,6 +18,7 @@ import { DOCS_CONNECT_ROUTE } from "../constants";
 
 const mocks = vi.hoisted(() => ({
   getCustomerInfo: vi.fn(),
+  getCustomerBalance: vi.fn(),
   topUpDeposit: vi.fn(),
   changeTenantWalletServiceState: vi.fn(),
   updateWalletPayment: vi.fn(),
@@ -81,6 +82,9 @@ describe("<PaymentCompletePage /> storage purchase", () => {
           isDelayedPaymentMethod: false,
         },
       },
+    });
+    mocks.getCustomerBalance.mockResolvedValue({
+      data: { response: { subAccounts: [] } },
     });
     mocks.topUpDeposit.mockResolvedValue({ data: { response: true } });
     mocks.changeTenantWalletServiceState.mockResolvedValue({
@@ -192,6 +196,9 @@ describe("<PaymentCompletePage /> refused purchases", () => {
           isDelayedPaymentMethod: false,
         },
       },
+    });
+    mocks.getCustomerBalance.mockResolvedValue({
+      data: { response: { subAccounts: [] } },
     });
     mocks.topUpDeposit.mockResolvedValue({ data: { response: true } });
     mocks.updateWalletPayment.mockResolvedValue({ data: { response: false } });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, render, waitFor } from "@testing-library/react";
+import { screen, render } from "@testing-library/react";
 import { PaymentMethodStatus } from "@onlyoffice/docspace-api-sdk";
 
 import PaymentCompletePage from "../../payment-complete/PaymentCompletePage";
@@ -113,11 +113,13 @@ describe("<PaymentCompletePage /> account currency", () => {
     expect(mocks.topUpDeposit).toHaveBeenCalled();
   });
 
-  it("goes on when the balance cannot be read", async () => {
+  it("neither tops up nor buys when the balance cannot be read", async () => {
     mocks.getCustomerBalance.mockRejectedValue(new Error("down"));
 
     openCallback();
 
-    await waitFor(() => expect(mocks.topUpDeposit).toHaveBeenCalled());
+    await screen.findByTestId("error");
+    expect(mocks.topUpDeposit).not.toHaveBeenCalled();
+    expect(mocks.updateWalletPayment).not.toHaveBeenCalled();
   });
 });
