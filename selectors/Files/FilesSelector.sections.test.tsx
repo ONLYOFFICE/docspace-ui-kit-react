@@ -25,7 +25,6 @@ type CapturedProps = {
   breadCrumbs: TBreadCrumb[];
   hasNextPage?: boolean;
   disableSubmitButton: boolean;
-  isMultiSelect: boolean;
   onSelect: (item: TSelectorItem, isDoubleClick: boolean) => void;
   onSubmit: (...args: unknown[]) => Promise<void>;
   onSelectBreadCrumb: (item: TBreadCrumb) => void;
@@ -208,7 +207,7 @@ describe("<FilesSelector /> host sections", () => {
     expect(onSectionSubmit).toHaveBeenCalledWith({
       folderId: "deals",
       folderTitle: "Deals",
-      file: undefined,
+      files: [],
       fileName: "",
       isChecked: false,
     });
@@ -284,32 +283,10 @@ describe("<FilesSelector /> host sections", () => {
     expect(onSectionSubmit).toHaveBeenCalledWith({
       folderId: undefined,
       folderTitle: "CRM",
-      file: { id: 7, label: "Offer v1.2.DOCX" },
+      files: [{ id: 7, label: "Offer v1.2.DOCX" }],
       fileName: "Copy",
       isChecked: true,
     });
-  });
-
-  it("takes one file in a section where the portal's folders take many", async () => {
-    getItems.mockResolvedValue({
-      items: [
-        { id: 7, label: "Offer.docx", isFile: true },
-        { id: 8, label: "Draft.docx", isFile: true },
-      ],
-    });
-    await openSelector(
-      {},
-      { filterParam: FilterType.DocumentsOnly, isMultiSelect: true },
-    );
-    expect(mocks.lastProps.isMultiSelect).toBe(true);
-
-    await open("CRM");
-    expect(mocks.lastProps.isMultiSelect).toBe(false);
-
-    await act(async () =>
-      mocks.lastProps.onSelectBreadCrumb(mocks.lastProps.breadCrumbs[0]),
-    );
-    expect(mocks.lastProps.isMultiSelect).toBe(true);
   });
 
   it("shows the names a section gives, not the ones the host resolves for the portal's files", async () => {

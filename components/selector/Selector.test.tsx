@@ -280,23 +280,28 @@ describe("<Selector /> selection limit", () => {
   });
 });
 
-describe("<Selector /> multi-select turned off for a while", () => {
-  it("ticks again what was ticked before", () => {
+describe("<Selector /> selection scopes", () => {
+  it("keeps the ticks of every scope apart", () => {
     const onSubmit = vi.fn();
-    const selector = (isMultiSelect: boolean) => (
-      <Selector {...makeProps({ onSubmit, isMultiSelect })} />
+    const selector = (selectionScope?: string) => (
+      <Selector
+        {...makeProps({ onSubmit, isMultiSelect: true, selectionScope })}
+      />
     );
-    const { rerender } = render(selector(true));
+    const submit = () => {
+      fireEvent.click(screen.getByTestId("selector_submit_button"));
+
+      return onSubmit.mock.lastCall?.[0].map(({ id }: TSelectorItem) => id);
+    };
+    const { rerender } = render(selector());
     fireEvent.click(screen.getByText("First item"));
 
-    rerender(selector(false));
+    rerender(selector("crm"));
+    expect(screen.queryByTestId("selector_submit_button")).toBeNull();
     fireEvent.click(screen.getByText("Second item"));
-    rerender(selector(true));
 
-    fireEvent.click(screen.getByTestId("selector_submit_button"));
-    expect(onSubmit.mock.calls[0][0]).toEqual([
-      expect.objectContaining({ id: "1" }),
-    ]);
+    rerender(selector());
+    expect(submit()).toEqual(["1"]);
   });
 });
 

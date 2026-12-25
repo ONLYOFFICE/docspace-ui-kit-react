@@ -606,6 +606,12 @@ export type SelectorProps = React.AriaAttributes &
      */
     maxSelectedItems?: number;
     /**
+     * Names the list the ticked items belong to, for a host that shows several
+     * lists in turn. Each keeps its own ticks: the submit button counts and
+     * `onSubmit` gets those of the scope that is open.
+     */
+    selectionScope?: string;
+    /**
      * Called when a row is ticked past `maxSelectedItems`. With it set, the
      * unticked rows stay active and the extra tick is refused here. The host
      * can then say why, with a toast for example.

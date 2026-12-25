@@ -122,6 +122,7 @@ const Selector = ({
   forceIsMultiSelect,
   selectedItems,
   maxSelectedItems,
+  selectionScope,
   onSelectLimitReached,
 
   onSelect,
@@ -232,15 +233,20 @@ const Selector = ({
   const newSelectedItemsRef = React.useRef(newSelectedItems);
   newSelectedItemsRef.current = newSelectedItems;
 
-  // A host may turn multi-select off for a while, as in a folder where one file
-  // is picked: the items ticked before are ticked again after it.
+  // The items ticked in a scope leave with it and come back with it.
+  const scopedItemsRef = React.useRef(new Map<unknown, TSelectorItem[]>());
+
   React.useLayoutEffect(() => {
-    if (isMultiSelect) return;
+    const scopedItems = scopedItemsRef.current;
 
-    const tickedItems = newSelectedItemsRef.current;
+    setNewSelectedItems(
+      (value) => scopedItems.get(selectionScope) ?? (value.length ? [] : value),
+    );
 
-    return () => setNewSelectedItems(tickedItems);
-  }, [isMultiSelect]);
+    return () => {
+      scopedItems.set(selectionScope, newSelectedItemsRef.current);
+    };
+  }, [selectionScope]);
 
   const onSelectLimitReachedRef = React.useRef(onSelectLimitReached);
   onSelectLimitReachedRef.current = onSelectLimitReached;

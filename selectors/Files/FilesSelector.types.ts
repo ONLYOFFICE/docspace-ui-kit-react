@@ -125,14 +125,17 @@ export type TFilesSelectorSection = {
   }) => Promise<TFilesSelectorSectionEntry>;
   /**
    * Called instead of the selector's `onSubmit` for a folder of the section, or
-   * for a `file` picked in it. The submit button stays busy until it settles,
+   * for the `files` picked in it. The submit button stays busy until it settles,
    * and the host closes the selector. A rejection shows its error.
    */
   onSubmit: (selection: {
     folderId?: number | string;
     folderTitle: string;
-    /** The picked file; undefined when the open folder is submitted. */
-    file?: TFilesSelectorSectionFile;
+    /**
+     * The files picked in the section, with `isMultiSelect` in its other
+     * folders too; empty when the open folder is submitted.
+     */
+    files: TFilesSelectorSectionFile[];
     /** The text of the footer input. */
     fileName: string;
     /** Whether the footer checkbox is on. */
@@ -386,7 +389,8 @@ export type FilesSelectorProps = TInfoBar &
      * host supplies their folders and handles the submit; `onSubmit`,
      * `getIsDisabled`, `onSelectItem`, `resolveItemTitle` and `withCreate` do
      * not apply inside them, a section offers a new folder by its own
-     * `createFolder`. One file is picked in a section, `isMultiSelect` or not.
+     * `createFolder`. A section keeps the files ticked in it apart from the
+     * portal's ones and from the other sections'.
      */
     extraSections?: TFilesSelectorSection[];
 

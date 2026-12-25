@@ -567,8 +567,8 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 - `OperationsProgressButton` takes `infoPanelWidth`. Inside `Section` the button gets the width through `--operations-progress-info-panel-width` on the section container instead: the width the open info panel, or the chat open in its place, takes on a desktop, updated on every frame of a resize drag, so the button stays 24px clear of the panel instead of sitting 424px in, under it
 - **`FilesSelector` lists the host's own sections: `extraSections`.** A section of an outside service joins the
   root after the portal's ones. The host returns its folders and files from `getItems`, may create a folder with
-  `createFolder`, and takes the submit in the section's own `onSubmit`, with the file when the selector picks
-  files, one even with `isMultiSelect`; the selector draws the rows, breadcrumbs, search and loader. Without the
+  `createFolder`, and takes the submit in the section's own `onSubmit`, with its `files` when the selector picks
+  files, several with `isMultiSelect`; the selector draws the rows, breadcrumbs, search and loader. Without the
   prop nothing changes
 
 ### Fixed

@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  FilterType,
   FolderType,
   type FolderDtoInteger,
 } from "@onlyoffice/docspace-api-sdk";
@@ -78,6 +79,25 @@ const click = async (label: string) => {
   });
 };
 
+const file = (label: string) => ({ id: label, label, isFile: true });
+
+const onSubmit = vi.fn<TFilesSelectorSection["onSubmit"]>();
+
+const disk: TFilesSelectorSection = {
+  id: "disk",
+  label: "Disk",
+  icon: <i />,
+  getItems: async ({ folderId }) => ({
+    items: folderId
+      ? [file("Plan.docx")]
+      : [{ id: "team", label: "Team" }, file("Offer.docx"), file("Draft.docx")],
+    isSubmitDisabled: true,
+  }),
+  onSubmit,
+};
+
+const submitButton = () => screen.getByTestId("selector_submit_button");
+
 // With the real list, whose rows are memoized and keep their first handlers.
 describe("<FilesSelector /> host sections in the real list", () => {
   beforeEach(() => {
@@ -104,5 +124,71 @@ describe("<FilesSelector /> host sections in the real list", () => {
 
     await waitFor(() => expect(createFolder).toHaveBeenCalledOnce());
     expect(createFolder.mock.calls[0][0].folderId).toBe("d");
+  });
+
+  it("gives a section the files ticked in all of its folders", async () => {
+    render(
+      <FilesSelector
+        {...props}
+        submitButtonLabel="Attach"
+        isMultiSelect
+        filterParam={FilterType.DocumentsOnly}
+        extraSections={[disk]}
+      />,
+    );
+    await click("Disk");
+    await click("Offer");
+    await click("Draft");
+    expect(submitButton()).toHaveTextContent("Attach (2)");
+    await click("Draft");
+
+    await click("Team");
+    await row("Plan");
+    expect(submitButton()).toBeEnabled();
+    await click("Plan");
+    await act(async () => {
+      fireEvent.click(submitButton());
+    });
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        folderId: "team",
+        files: [
+          { id: "Offer.docx", label: "Offer.docx" },
+          { id: "Plan.docx", label: "Plan.docx" },
+        ],
+      }),
+    );
+  });
+
+  it("keeps the files ticked in one section out of another", async () => {
+    render(
+      <FilesSelector
+        {...props}
+        submitButtonLabel="Attach"
+        isMultiSelect
+        filterParam={FilterType.DocumentsOnly}
+        extraSections={[disk, { ...disk, id: "cloud", label: "Cloud" }]}
+      />,
+    );
+    const goToRoot = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("selector_bread_crumb_item_0"));
+      });
+    };
+    await click("Disk");
+    await click("Offer");
+    await goToRoot();
+
+    await click("Cloud");
+    await row("Offer");
+    expect(submitButton()).toHaveTextContent(/^Attach$/);
+    expect(submitButton()).toBeDisabled();
+    await goToRoot();
+
+    await click("Disk");
+    await row("Offer");
+    expect(submitButton()).toHaveTextContent("Attach (1)");
+    expect(submitButton()).toBeEnabled();
   });
 });

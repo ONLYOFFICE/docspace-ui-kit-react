@@ -26,6 +26,7 @@ import useSocketHelper from "../utils/hooks/useSocketHelper";
 
 import useFilesHelper from "./hooks/useFilesHelper";
 import useRootHelper from "./hooks/useRootHelper";
+import useSectionFiles from "./hooks/useSectionFiles";
 import useSectionHelper from "./hooks/useSectionHelper";
 import useSelectorBody from "./hooks/useSelectorBody";
 import useSelectorState from "./hooks/useSelectorState";
@@ -267,8 +268,6 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
   const section = extraSections?.find(
     ({ id }) => id === sectionScope?.sectionId,
   );
-  // A section takes one file, whatever the portal's folders allow.
-  const isPickingMany = !!isMultiSelect && !sectionScope;
   // The id stays after a return to the root, and a section's one means nothing
   // to the host's callbacks.
   const portalItemId = parseSectionRowId(selectedItemId)
@@ -422,6 +421,11 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     setSelectedItemType,
   ]);
 
+  const { getSectionFiles, toggleSectionFile } = useSectionFiles(
+    sectionScope?.sectionId,
+    isMultiSelect,
+  );
+
   const { getSectionList, isSubmitDisabled: isSectionSubmitDisabled } =
     useSectionHelper({
       section,
@@ -546,11 +550,13 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
         return;
       }
       const newSectionScope = parseSectionRowId(item.id);
-      const isSectionFile = !!getSectionFile({
+      const sectionFile = getSectionFile({
         id: item.id!,
         title: item.label,
+        fileExst: item.fileExst,
       });
-      if (!newSectionScope && !isSectionFile) onSelectItem?.(item);
+      if (!newSectionScope && !sectionFile) onSelectItem?.(item);
+      if (sectionFile) toggleSectionFile(sectionFile, !item.isSelected);
       if (item.isFolder) {
         if (isDoubleClick) return;
         if (navigatingRef.current) return;
@@ -680,7 +686,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
         // so mirror the removal: keeping the previous value here leaves the
         // footer's submit button enabled after the last checkbox is cleared
         // (Bug 83477).
-        if (isPickingMany && item.isSelected) {
+        if (isMultiSelect && item.isSelected) {
           selectedFileInfoRef.current = null;
           setSelectedFileInfo(null);
           return;
@@ -722,7 +728,8 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
       breadCrumbs,
       setSelectedItemType,
       setIsDisabledFolder,
-      isPickingMany,
+      isMultiSelect,
+      toggleSectionFile,
       onSelectItem,
       onFolderToggle,
       filesApi,
@@ -854,7 +861,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
           await section?.onSubmit({
             folderId: sectionScope.folderId,
             folderTitle,
-            file: getSectionFile(selectedFileInfoRef.current) ?? undefined,
+            files: getSectionFiles(selectedFileInfoRef.current),
             fileName,
             isChecked,
           });
@@ -883,6 +890,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
       onSubmit,
       section,
       sectionScope,
+      getSectionFiles,
       portalItemId,
       selectedTreeNode,
       selectedFileInfoRef,
@@ -990,7 +998,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
   const SelectorBody = useSelectorBody({
     ...props,
 
-    isMultiSelect: isPickingMany,
+    selectionScope: sectionScope?.sectionId,
     withSearch,
     searchValue,
     onSearch: onSearchAction,
@@ -1000,7 +1008,7 @@ const FilesSelectorComponent = (props: FilesSelectorProps) => {
     disableSubmitButton: sectionScope
       ? isFullLoadActive ||
         isContentLoading ||
-        (isSectionSubmitDisabled && !selectedFileInfo)
+        (isSectionSubmitDisabled && !getSectionFiles(selectedFileInfo).length)
       : getIsDisabled(
           isFullLoadActive,
           isSelectedParentFolder,
