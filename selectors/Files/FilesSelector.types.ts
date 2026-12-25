@@ -105,7 +105,10 @@ export type TFilesSelectorSection = {
   /** Unique among the sections. */
   id: string;
   label: string;
-  /** Icon of the row, 16px. Drawn with `currentColor`, it takes the colour of the selector's own icons. */
+  /**
+   * Icon of the row, 16px. Drawn with `currentColor`, it takes the colour of the
+   * selector's own icons. A new icon alone shows when the root is opened again.
+   */
   icon: React.ReactElement;
   /**
    * Loads the rows of a folder. A rejection shows its error. A folder that

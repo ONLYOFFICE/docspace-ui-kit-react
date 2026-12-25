@@ -175,7 +175,7 @@ folder or a file of such a section the selector calls the section's `onSubmit` i
 ```
 
 - `folderId` is `undefined` at the top level of the section, and `startIndex` counts the rows already loaded.
-- A file (`isFile`) and a disabled folder are greyed out and do not open. Where the selector picks files (`filterParam`), a file can be picked; `onSubmit` gets it in `file`, also in a folder with `isSubmitDisabled`. The filter itself is not applied to a section.
+- A file (`isFile`) and a disabled folder are greyed out and do not open. Where the selector picks files (`filterParam`), a file can be picked, also in a folder with `isSubmitDisabled`. `onSubmit` gets `files`: the picked one, with `isMultiSelect` those ticked in all folders of the section, and an empty list when the open folder is submitted. The filter itself is not applied to a section.
 - Without `createFolder` the section has no "New folder" row; `isCreateDisabled` hides it in one folder.
 - A rejected `getItems`, `createFolder` or `onSubmit` shows its error. A folder that failed to open returns the user to the root; a failed search or next page keeps the rows already loaded.
 - The host closes the selector after `onSubmit`, as it does for the portal's folders.
