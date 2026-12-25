@@ -1189,7 +1189,8 @@ class PaymentStore {
       );
 
       if (!res?.data?.response) {
-        await this.fetchDefaultWalletCurrency();
+        if (!this.walletServicesCurrency)
+          await this.fetchDefaultWalletCurrency();
         return;
       }
 

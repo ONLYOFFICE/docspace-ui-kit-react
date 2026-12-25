@@ -72,6 +72,19 @@ describe("PaymentStore.walletCodeCurrency", () => {
     );
   });
 
+  it("does not ask for it once the prices name a currency", async () => {
+    const store = await createStore();
+    store.servicesQuotasFeatures = new Map([
+      ["total_size", { price: { value: 10, isoCurrencySymbol: "EUR" } }],
+    ]) as unknown as PaymentStore["servicesQuotasFeatures"];
+    server.get.mockClear();
+
+    await store.fetchBalance();
+
+    expect(server.get).not.toHaveBeenCalled();
+    expect(store.walletCodeCurrency).toBe("EUR");
+  });
+
   it("stays in USD when the currencies cannot be read", async () => {
     server.get.mockRejectedValue(new Error("Network Error"));
 
