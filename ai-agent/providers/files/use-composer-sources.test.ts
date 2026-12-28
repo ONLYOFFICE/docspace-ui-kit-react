@@ -31,12 +31,8 @@ type Connected = {
 let state: {
   selectedKnowledgeFolders: Connected;
   deselectKnowledgeFolder: (cloud: string, id: string) => void;
-  selectedFolderContexts: Connected;
-  deselectFolderContext: (cloud: string, id: string) => void;
 };
 const deselectKnowledgeFolder = vi.fn();
-const deselectFolderContext = vi.fn();
-const onAddContextFolder = vi.fn();
 const useCloudsStore = ((selector: (s: typeof state) => unknown) =>
   selector(state)) as unknown as Parameters<
   typeof useComposerSourceLists
@@ -55,7 +51,6 @@ const lists = (knowledgePickerHidden = false) =>
       useCloudsStore,
       onPickKnowledgeRooms,
       onOpenContextRoom,
-      onAddContextFolder,
       knowledgePickerHidden,
       sourcesManager,
     }),
@@ -73,8 +68,6 @@ describe("useComposerSourceLists", () => {
     state = {
       selectedKnowledgeFolders: [],
       deselectKnowledgeFolder,
-      selectedFolderContexts: [],
-      deselectFolderContext,
     };
   });
 
@@ -137,82 +130,6 @@ describe("useComposerSourceLists", () => {
       expect(texts(composerKnowledge)).toEqual(["Wiki"]);
       expect(composerKnowledge[0].trailingAction?.label).toBe("Remove Wiki");
       expect(onPickKnowledgeRooms).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("Working folders", () => {
-    const folder = (id: number, kind?: "room" | "folder") => ({
-      cloud: CONTEXT_ROOM_CLOUD,
-      room: { id: String(id), name: `Folder ${id}`, kind },
-    });
-
-    it("offers only Manage working folders while no folder is connected", () => {
-      const { composerDataSources } = lists();
-      expect(texts(composerDataSources)).toEqual(["Manage working folders..."]);
-      expect(composerDataSources[0]).toMatchObject(MANAGE_ROW);
-      composerDataSources[0].onClick?.();
-      expect(onAddContextFolder).toHaveBeenCalledTimes(1);
-    });
-
-    it("lists every connected source as one flat row, Manage right under them", () => {
-      state.selectedFolderContexts = [folder(1), folder(2)];
-      const { composerDataSources } = lists();
-      expect(texts(composerDataSources)).toEqual([
-        "Folder 1",
-        "Folder 2",
-        "Manage working folders...",
-      ]);
-      expect(composerDataSources[1].items).toBeUndefined();
-      expect(composerDataSources[1].checked).toBeUndefined();
-    });
-
-    it("draws a room with the room icon and a folder with the folder icon", () => {
-      state.selectedFolderContexts = [
-        folder(1, "room"),
-        folder(2, "folder"),
-        // Picked before the kind was recorded: a folder.
-        folder(3),
-      ];
-      const [room, plain, older] = lists().composerDataSources;
-      expect(room.icon).toBe("btn-room");
-      expect(plain.icon).toBe("source-context");
-      expect(older.icon).toBe("source-context");
-    });
-
-    it("removes a source from its row", () => {
-      state.selectedFolderContexts = [folder(1), folder(2)];
-      const row = lists().composerDataSources[1];
-      expect(row.trailingAction).toMatchObject({
-        icon: "btn-remove",
-        label: "Remove Folder 2",
-      });
-      row.trailingAction?.onClick();
-      expect(deselectFolderContext).toHaveBeenCalledWith(
-        CONTEXT_ROOM_CLOUD,
-        "2",
-      );
-    });
-
-    it("stops offering Manage sources at the limit", () => {
-      state.selectedFolderContexts = Array.from({ length: 20 }, (_, i) =>
-        folder(i + 1),
-      );
-      const { composerDataSources } = lists();
-      expect(composerDataSources).toHaveLength(20);
-      expect(
-        composerDataSources.some((row) => row.id === "data-source-manage"),
-      ).toBe(false);
-    });
-
-    it("stays the user's own inside an agent", () => {
-      sourcesManager = { onManage: null };
-      state.selectedFolderContexts = [folder(1)];
-      const { composerDataSources } = lists();
-      expect(texts(composerDataSources)).toEqual([
-        "Folder 1",
-        "Manage working folders...",
-      ]);
-      expect(composerDataSources[0].trailingAction).toBeDefined();
     });
   });
 
