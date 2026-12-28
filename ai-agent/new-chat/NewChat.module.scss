@@ -8,6 +8,12 @@
   --chat-scroll-to-bottom-border-radius: 50%;
   --chat-assistant-message-actions-gap: 20px;
 
+  // The sources of a reply: the title and the side padding of the chat
+  // history, which is shown in the same place.
+  --chat-sources-title-font-size: 16px;
+  --chat-sources-title-font-weight: 600;
+  --chat-sources-panel-padding-x: 12px;
+
   --dropdown-item-height: 32px;
   --dropdown-menu-padding-y: 4px;
   --dropdown-item-padding-start-icon: 8px;
@@ -50,7 +56,9 @@
   // scroll inside. Switch to flex-grow so it takes the remainder instead.
   :global(.aui-root) {
     display: flex;
-    flex-direction: column;
+    // A row, as the library lays it out: the thread, and the sources panel
+    // beside it when a reply's sources are open.
+    flex-direction: row;
     flex: 1 1 0;
     min-height: 0;
     height: auto;
@@ -411,6 +419,11 @@
     // to the grid height so each column stays bounded and scrolls
     // internally.
     grid-template-rows: minmax(0, 1fr);
+
+    // The chat alone, the history closed.
+    &.withoutHistory {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .historyColumn {

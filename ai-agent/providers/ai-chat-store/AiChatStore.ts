@@ -214,6 +214,15 @@ class AiChatStore {
 
   currentPage: AiChatRouterPage = "chat";
 
+  // The sources of a reply are listed beside the chat. Mirrored from the
+  // chat's message store by AiChatStoresBridge, for hosts that give the
+  // list the room of their own side panels (the Info panel).
+  isSourcesOpen = false;
+
+  // Bumped by `closeSources`: the list is closed in the chat's own stores,
+  // which only AiChatStoresBridge can reach.
+  closeSourcesRequest = 0;
+
   // Width of the docked panel in px, driven by the edge resizer and kept in
   // localStorage, as hosts keep the info panel's. Ignored in fullscreen and on
   // tablet/mobile, where the panel is not resizable and its width comes from
@@ -571,6 +580,15 @@ class AiChatStore {
 
   setCurrentPage = (page: AiChatRouterPage) => {
     this.currentPage = page;
+  };
+
+  setSourcesOpen = (value: boolean) => {
+    this.isSourcesOpen = value;
+  };
+
+  /** Closes the list of a reply's sources, if one is open. */
+  closeSources = () => {
+    if (this.isSourcesOpen) this.closeSourcesRequest += 1;
   };
 
   setPanelWidth = (value: number) => {

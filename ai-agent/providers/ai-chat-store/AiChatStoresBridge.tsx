@@ -34,6 +34,32 @@ const AiChatStoresBridge = () => {
     store.setCurrentPage(currentPage);
   }, [store, currentPage]);
 
+  // The sources of a reply and the history are two side columns of one
+  // chat: the one opened last takes the room, the other closes.
+  const isSourcesOpen = stores.useMessageStore((s) =>
+    Boolean(s.sourcesMessageId),
+  );
+
+  useEffect(() => {
+    store.setSourcesOpen(isSourcesOpen);
+    if (isSourcesOpen) leaveHistory(stores);
+  }, [store, stores, isSourcesOpen]);
+
+  useEffect(() => {
+    if (currentPage === "history") {
+      stores.useMessageStore.getState().closeSources();
+    }
+  }, [stores, currentPage]);
+
+  useEffect(
+    () =>
+      reaction(
+        () => store.closeSourcesRequest,
+        () => stores.useMessageStore.getState().closeSources(),
+      ),
+    [store, stores],
+  );
+
   useEffect(() => {
     // A rebuilt store bundle (entity/scope switch) starts with an empty,
     // not-yet-hydrated profiles list. Mirroring that would flap
