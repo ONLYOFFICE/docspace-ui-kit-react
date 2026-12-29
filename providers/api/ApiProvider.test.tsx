@@ -2,14 +2,23 @@ import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, renderHook } from "@testing-library/react";
 
-import ApiProvider, { useApi } from "./ApiProvider";
+import ApiProvider, { createApiClient, useApi } from "./ApiProvider";
+
+// What the provider hands to the SDK's Configuration, newest last.
+const configurations = vi.hoisted(
+  () => [] as Array<{ baseOptions?: Record<string, unknown> }>,
+);
 
 vi.mock("../../api/ai", () => ({
   AiApi: class MockAiApi {},
 }));
 
 vi.mock("@onlyoffice/docspace-api-sdk", () => {
-  class MockConfiguration {}
+  class MockConfiguration {
+    constructor(params: { baseOptions?: Record<string, unknown> }) {
+      configurations.push(params);
+    }
+  }
   class MockProfilesApi {
     getSelfProfile = vi.fn();
   }
@@ -77,5 +86,33 @@ describe("ApiProvider", () => {
 
     expect(result.current.profilesApi).toBeDefined();
     expect(result.current.commonSettingsApi).toBeDefined();
+  });
+
+  // axios >= 1.21 reads the XSRF cookie through the asynchronous Cookie Store
+  // API before a same-origin request, so with the default the request leaves a
+  // task after the call instead of inside it. The API sets no such cookie.
+  it("does not look up an XSRF cookie in the raw client", () => {
+    const { instance } = createApiClient(baseProps.url, baseProps.apiKey);
+
+    expect(instance.defaults.withXSRFToken).toBe(false);
+  });
+
+  it("does not look up an XSRF cookie in the SDK requests, with a key or without", () => {
+    render(<ApiProvider {...baseProps}>child</ApiProvider>);
+
+    expect(configurations.at(-1)?.baseOptions).toEqual({
+      withXSRFToken: false,
+      headers: { Authorization: "Bearer test-api-key" },
+    });
+
+    render(
+      <ApiProvider url={baseProps.url} apiKey="">
+        child
+      </ApiProvider>,
+    );
+
+    expect(configurations.at(-1)?.baseOptions).toEqual({
+      withXSRFToken: false,
+    });
   });
 });

@@ -32,6 +32,12 @@ export type TApiProvider = {
   useBearerForRawClient?: boolean;
 };
 
+// The API has no XSRF cookie, so axios has nothing to copy into a header. Left
+// on, axios >= 1.21 reads that cookie through the asynchronous Cookie Store API
+// before every same-origin request, and the request leaves a task later
+// instead of inside the caller's own.
+const NO_XSRF = { withXSRFToken: false } as const;
+
 export const createApiClient = (
   basePath: string,
   apiKey: string,
@@ -39,6 +45,7 @@ export const createApiClient = (
 ) => {
   const instance: AxiosInstance = axios.create({
     baseURL: basePath,
+    ...NO_XSRF,
     headers: {
       Authorization: addBearerPrefix ? `Bearer ${apiKey}` : apiKey,
     },
@@ -95,19 +102,16 @@ const ApiProvider = ({
 }: TApiProvider) => {
   const value = React.useMemo(() => {
     const authHeader = `Bearer ${apiKey}`;
-    const baseOptions = {
-      headers: {
-        Authorization: authHeader,
-      },
-    } as const;
+    const baseOptions = apiKey
+      ? { ...NO_XSRF, headers: { Authorization: authHeader } }
+      : NO_XSRF;
 
-    const params = apiKey
-      ? { apiKey: authHeader, accessToken: apiKey, baseOptions }
-      : {};
+    const params = apiKey ? { apiKey: authHeader, accessToken: apiKey } : {};
 
     const configuration = new Configuration({
       basePath: url,
       ...params,
+      baseOptions,
     });
 
     return {
