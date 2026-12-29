@@ -60,4 +60,16 @@ describe("DeviceUploader accept list", () => {
     await waitFor(() => expect(getFilesSettings).toHaveBeenCalled());
     expect(getInput(container).accept).toBe(".doc,.docx,.rtf");
   });
+
+  it("asks for the settings only once the session may use AI", async () => {
+    getFilesSettings.mockResolvedValue({
+      data: { response: { extsFilesVectorized: [".pdf"] } },
+    });
+    const { container, rerender } = render(<DeviceUploader canUseAi={false} />);
+    expect(getFilesSettings).not.toHaveBeenCalled();
+    expect(getInput(container).accept).toBe(".doc,.docx,.rtf");
+
+    rerender(<DeviceUploader canUseAi />);
+    await waitFor(() => expect(getInput(container).accept).toBe(".pdf"));
+  });
 });

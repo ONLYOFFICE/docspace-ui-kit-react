@@ -575,6 +575,10 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Fixed
 
+- **`AiAgentProviders` no longer reads the portal's files settings with `canUseAi={false}`.** The
+  hidden "Upload from device" input asked for the formats it may offer as soon as it mounted, on
+  every page of the host: `GET files/settings` went out for guests, anonymous sessions and on an
+  unpaid portal, where no chat is offered. It now waits until the session may use AI
 - **`DataTable` keeps the stored column widths after a server render.** Its first render read
   `widthStorage`, which a server cannot. The hydrated markup kept the server's 40/60 grid,
   because React does not rewrite a mismatched attribute. The first render now has the defaults

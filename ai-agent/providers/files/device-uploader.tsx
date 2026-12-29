@@ -22,6 +22,9 @@ type DeviceUploaderProps = {
   // Reports the attached files so the caller can keep the record flags the
   // attachments store drops (`canAnalyze`).
   onFilesAttached?: OnFilesAttached;
+  // Whether the session may use AI at all (`canUseAi` of `AiAgentProviders`).
+  // The uploader is mounted either way; with `false` it requests nothing.
+  canUseAi?: boolean;
 };
 
 // Thin React wrapper around the framework-free `uploadFilesToChat` flow (see
@@ -33,7 +36,7 @@ type DeviceUploaderProps = {
 const DeviceUploader = React.forwardRef<
   DeviceUploaderHandle,
   DeviceUploaderProps
->(({ entityId, onFilesAttached }, ref) => {
+>(({ entityId, onFilesAttached, canUseAi = true }, ref) => {
   const { t } = useTranslation(["Common"]);
   const { useAttachmentsStore } = useStores();
   const { foldersApi, filesApi, operationsApi, filesSettingsApi } =
@@ -51,6 +54,10 @@ const DeviceUploader = React.forwardRef<
   // way -- `accept` is a hint the user can switch off in the system dialog.
   const [accept, setAccept] = React.useState(ATTACHMENT_ACCEPT);
   React.useEffect(() => {
+    // Mounted on every page of the host, also where there is no chat to pick
+    // files for: an anonymous session, a guest, an unpaid portal.
+    if (!canUseAi) return;
+
     let cancelled = false;
     filesSettingsApi
       .getFilesSettings()
@@ -64,7 +71,7 @@ const DeviceUploader = React.forwardRef<
     return () => {
       cancelled = true;
     };
-  }, [filesSettingsApi]);
+  }, [filesSettingsApi, canUseAi]);
 
   const uploadFiles = React.useCallback(
     (files: File[]) =>
