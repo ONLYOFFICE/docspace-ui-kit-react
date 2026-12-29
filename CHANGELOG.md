@@ -8,6 +8,13 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Changed
 
+- **The AI chat no longer takes folders and rooms as its context ("Working folders", earlier
+  "Data sources").** Beside the knowledge bases nobody could tell the two apart. The "+" menu
+  has no such list, and a list a conversation saved earlier is emptied when it comes back, so
+  no round carries it. The room or folder the chat is open in still goes with every round as
+  `contextEntityId`. Removed with it: `AiChatStore.addDataSource` / `setAddDataSource`,
+  `folderContext` of `AiChatPresetSettings` and `AiChatProjectSettings` with the
+  `AiChatContextFolder` type, `ContextFolderDialog`, and the `Common:ManageSources` string
 - **`NavMenu`'s `keepExpanded` closes a section with its chevron only, not with a click on it.**
   Every click on a section runs its `onClick` and opens it, the open active section included,
   so from a nested page the section's own entry takes the user back to its root in one click.
@@ -540,11 +547,6 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   the same function on every render, as the selector reads its rooms again when it changes
 - **`AiAgentProviders`' `getContextRoomIcon`** hands such an icon to the composer's Skill sets
   (`"skills"`) and Knowledge bases (`"knowledge"`) pickers, one for every row of the kind
-- **`AiAgentProviders`' `contextFolder`**: the room or folder the chat is open in, by name.
-  While the chat is open it is kept among the chat's data sources and follows the user from
-  place to place, beside the sources the user picks; `null` connects nothing and takes away what
-  was connected. Which source was connected this way is remembered for each conversation in the
-  browser's storage
 - `RoomsType.AiProjectRoom` (12), `FolderType.AiProjectRoom` (40) and `FolderType.AiProjects`
   (41) for the AI projects of the DocSpace client; `RoomLogo` and the room type title /
   description helpers know the new type (the AI room icon stands in until a dedicated one lands)
@@ -565,9 +567,18 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 - Section: the info panel can be resized from its inline-start edge on a desktop. `isInfoPanelResizable` turns it on, with the host's width in `infoPanelWidth` and a setter in `setInfoPanelWidth`. The edge drags from 400px to 800px (`INFO_PANEL_WIDTH`, and the new `INFO_PANEL_MAX_WIDTH` in `utils/device`) while the section keeps 416px, narrows to fit a narrower window without saving it, and a double click restores 400px. It shares its resizer with the chat panel, whose edge now also takes a finger or a pen and narrows the panel to a narrower window, a chat opened after mount included, without calling `setChatPanelWidth` for it. `onShownInfoPanelWidthChange` reports the width the open info panel, or the chat open in its place, takes on screen (`0` when neither does), for floating buttons a host draws itself; it follows a resize drag once per frame, and below a desktop the info panel counts as 400px and the chat as `0`
 - Article: `infoPanelWidth`, and the same prop on `ArticleLiveChat`, sets how far the live chat launcher moves clear of the open info panel, or of the AI chat open in its place, for a host whose panels are resizable; `0` when neither is. Unset, `isInfoPanelVisible` still assumes `INFO_PANEL_WIDTH`. The `isInfoPanelVisible` docs no longer call it unread: the launcher has moved clear of the info panel again since the switch to the Zendesk messaging API
 - `OperationsProgressButton` takes `infoPanelWidth`. Inside `Section` the button gets the width through `--operations-progress-info-panel-width` on the section container instead: the width the open info panel, or the chat open in its place, takes on a desktop, updated on every frame of a resize drag, so the button stays 24px clear of the panel instead of sitting 424px in, under it
+- **`FilesSelector` lists the host's own sections: `extraSections`.** A section of an outside service joins the
+  root after the portal's ones. The host returns its folders and files from `getItems`, may create a folder with
+  `createFolder`, and takes the submit in the section's own `onSubmit`, with its `files` when the selector picks
+  files, several with `isMultiSelect`; the selector draws the rows, breadcrumbs, search and loader. Without the
+  prop nothing changes
 
 ### Fixed
 
+- **`AiAgentProviders` no longer reads the portal's files settings with `canUseAi={false}`.** The
+  hidden "Upload from device" input asked for the formats it may offer as soon as it mounted, on
+  every page of the host: `GET files/settings` went out for guests, anonymous sessions and on an
+  unpaid portal, where no chat is offered. It now waits until the session may use AI
 - **`DataTable` keeps the stored column widths after a server render.** Its first render read
   `widthStorage`, which a server cannot. The hydrated markup kept the server's 40/60 grid,
   because React does not rewrite a mismatched attribute. The first render now has the defaults
@@ -582,6 +593,9 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   every component it re-renders, met the window there and threw `SecurityError` on the frame: the
   body stayed empty and the app stopped updating until a reload. Production builds were not
   affected
+- **`Selector` submits once while its `onSubmit` is running.** The button was busy, but Enter and a
+  double click on a row went past it and called `onSubmit` again. The button is also released when
+  `onSubmit` rejects; before, it stayed busy
 - **`pnpm check:css-selectors` also finds `[style]`, `:not([class])` and selectors in capitals.**
   They re-run on every change of the attribute just as `[class*=…]` does; none are in the
   stylesheets today

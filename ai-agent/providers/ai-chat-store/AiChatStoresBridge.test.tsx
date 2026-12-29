@@ -2,7 +2,7 @@ import React from "react";
 import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { clouds, profiles, threads, router } = vi.hoisted(() => ({
+const { clouds, profiles, threads, router, messages } = vi.hoisted(() => ({
   clouds: {
     selectContextFolder: vi.fn(),
     selectContextFolders: vi.fn(),
@@ -10,8 +10,6 @@ const { clouds, profiles, threads, router } = vi.hoisted(() => ({
     selectKnowledgeFolder: vi.fn(),
     selectKnowledgeFolders: vi.fn(),
     clearKnowledgeFolder: vi.fn(),
-    clearFolderContext: vi.fn(),
-    selectFolderContext: vi.fn(),
   },
   profiles: {
     profiles: [] as { id: string; name: string }[],
@@ -26,6 +24,10 @@ const { clouds, profiles, threads, router } = vi.hoisted(() => ({
   router: {
     currentPage: "chat" as "chat" | "history" | "initial-setup",
     goToChat: vi.fn(),
+  },
+  messages: {
+    sourcesMessageId: null as string | null,
+    closeSources: vi.fn(),
   },
 }));
 
@@ -42,6 +44,7 @@ vi.mock("@onlyoffice/ai-chat", () => ({
     useCloudsStore: fakeStore(clouds),
     useThreadsStore: fakeStore(threads),
     useAttachmentsStore: fakeStore({}),
+    useMessageStore: fakeStore(messages),
   }),
 }));
 
@@ -72,6 +75,7 @@ describe("AiChatStoresBridge", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     router.currentPage = "chat";
+    messages.sourcesMessageId = null;
     profiles.initialized = false;
     profiles.profilesLoaded = false;
     profiles.getProfileById.mockImplementation((id: string) =>
@@ -192,43 +196,6 @@ describe("AiChatStoresBridge", () => {
     expect(clouds.clearKnowledgeFolder).not.toHaveBeenCalled();
   });
 
-  it("opens a fresh chat with the folder the preset remembers, else without one", async () => {
-    const store = new AiChatStore();
-    profiles.initialized = true;
-    renderBridge(store);
-    await act(async () => {
-      store.openPreset({
-        ...PRESET,
-        folderContext: {
-          cloud: "docspace",
-          id: "77",
-          name: "Reports",
-          path: "My documents / Reports",
-          kind: "room",
-        },
-      });
-    });
-    expect(clouds.selectFolderContext).toHaveBeenCalledWith("docspace", {
-      id: "77",
-      name: "Reports",
-      path: "My documents / Reports",
-      kind: "room",
-    });
-    expect(clouds.clearFolderContext).not.toHaveBeenCalled();
-
-    await act(async () => {
-      store.openPreset(PRESET);
-    });
-    expect(clouds.clearFolderContext).toHaveBeenCalledTimes(1);
-
-    // Applied in place, the chat keeps the folder the user connected.
-    await act(async () => {
-      store.applyPreset({ ...PRESET, folderContext: null });
-    });
-    expect(clouds.clearFolderContext).toHaveBeenCalledTimes(1);
-    expect(clouds.selectFolderContext).toHaveBeenCalledTimes(1);
-  });
-
   it("clears the rooms of an empty preset and adds a mixed-cloud list one by one", async () => {
     const store = new AiChatStore();
     profiles.initialized = true;
@@ -340,5 +307,39 @@ describe("AiChatStoresBridge", () => {
       store.openPreset(PRESET);
     });
     expect(router.goToChat).toHaveBeenCalledTimes(1);
+  });
+
+  describe("the sources of a reply", () => {
+    it("takes the place of the history", () => {
+      router.currentPage = "history";
+      messages.sourcesMessageId = "reply";
+      const store = new AiChatStore();
+      renderBridge(store);
+      expect(store.isSourcesOpen).toBe(true);
+      expect(router.goToChat).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays beside the conversation", () => {
+      messages.sourcesMessageId = "reply";
+      renderBridge(new AiChatStore());
+      expect(router.goToChat).not.toHaveBeenCalled();
+      expect(messages.closeSources).not.toHaveBeenCalled();
+    });
+
+    it("closes when the history opens, and when the host asks", () => {
+      router.currentPage = "history";
+      const store = new AiChatStore();
+      renderBridge(store);
+      expect(messages.closeSources).toHaveBeenCalledTimes(1);
+
+      // Nothing to close: the host's call asks for nothing.
+      act(() => store.closeSources());
+      expect(messages.closeSources).toHaveBeenCalledTimes(1);
+      act(() => {
+        store.setSourcesOpen(true);
+        store.closeSources();
+      });
+      expect(messages.closeSources).toHaveBeenCalledTimes(2);
+    });
   });
 });

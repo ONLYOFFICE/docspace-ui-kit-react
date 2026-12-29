@@ -27,6 +27,10 @@ import CatalogPrivateSvg from "../../../assets/icons/16/catalog.private.react.sv
 import CatalogTrashSvg from "../../../assets/icons/16/catalog.trash.react.svg";
 
 import type { UseRootHelperProps } from "../FilesSelector.types";
+import {
+  convertSectionsToItems,
+  updateSectionRows,
+} from "../FilesSelector.utils";
 
 const catalogIcons: Partial<Record<FolderType, React.FC>> = {
   [FolderType.USER]: CatalogDocumentsSvg,
@@ -74,6 +78,7 @@ const useRootHelper = ({
   withRoomsTreeFolder,
   withFormsTreeFolder,
   withPrivateTreeFolder,
+  extraSections,
   setRecentFolder,
   setFavoritesFolder,
 
@@ -90,6 +95,18 @@ const useRootHelper = ({
 
   const [isRoot, setIsRoot] = React.useState<boolean>(false);
   const requestRunning = React.useRef(false);
+  // Read through a ref so a new array does not rebuild getRootData, which the
+  // selector watches to reload the open folder.
+  const extraSectionsRef = React.useRef(extraSections);
+
+  React.useEffect(() => {
+    extraSectionsRef.current = extraSections;
+
+    // While the root loads, getRootData lists the sections itself.
+    if (!isRoot || requestRunning.current) return;
+
+    setItems((items) => updateSectionRows(items, extraSections));
+  }, [extraSections, isRoot, setItems]);
 
   const getRootData = React.useCallback(async () => {
     if (requestRunning.current) return;
@@ -210,6 +227,8 @@ const useRootHelper = ({
           });
         }
       });
+
+      newItems.push(...convertSectionsToItems(extraSectionsRef.current));
 
       setItems(newItems);
       setTotal(newItems.length);

@@ -8,7 +8,6 @@ export type {
   AiChatSourcesKind,
   AiChatSkillRoomsChange,
   AiChatPresetRoom,
-  AiChatContextFolder,
   AiChatPresetSettings,
   AiChatProjectSettings,
   AiChatRouterPage,

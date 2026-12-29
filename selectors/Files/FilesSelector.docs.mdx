@@ -20,6 +20,7 @@ FilesSelector is a full file-system browser selector for navigating ONLYOFFICE A
 - **Aside / embedded** — Rendered inside an `<Aside>` panel by default; pass `embedded` to render inline
 - **Portal on mobile** — Automatically renders in a Portal on mobile/tablet devices
 - **SSR support** — Pre-populate with server-fetched data via `withInit` + `initItems`
+- **Host sections** — Add sections of an outside service to the root via `extraSections`
 
 ### Default
 
@@ -55,6 +56,30 @@ Browse rooms and folders, then click **Select** to confirm. The submit button is
   onCancel={() => setOpen(false)}
   getIsDisabled={getIsDisabled}
   getFilesArchiveError={getArchiveError}
+/>
+```
+
+### Host sections
+
+A section of the host is listed after the portal's own. The host returns its folders and files and handles the submit.
+
+<Story of={FilesSelectorStories.WithExtraSections} />
+
+```tsx
+<FilesSelector
+  {...props}
+  openRoot
+  extraSections={[
+    {
+      id: "crm",
+      label: "CRM",
+      icon: <CrmIcon />,
+      getItems: ({ folderId, search, startIndex }) =>
+        loadDeals(folderId, search, startIndex),
+      createFolder: ({ folderId, title }) => createDeal(folderId, title),
+      onSubmit: ({ folderId }) => copyToDeal(folderId),
+    },
+  ]}
 />
 ```
 

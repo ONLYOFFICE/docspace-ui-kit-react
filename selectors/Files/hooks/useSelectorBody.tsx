@@ -39,7 +39,12 @@ type PickedBreadCrumbsProps = Pick<
 
 type PickedSelectorBodyProps = Pick<
   SelectorProps,
-  "items" | "onSelect" | "hasNextPage" | "totalItems" | "loadNextPage"
+  | "items"
+  | "onSelect"
+  | "hasNextPage"
+  | "totalItems"
+  | "loadNextPage"
+  | "selectionScope"
 > & { isRoot: boolean; selectedItemType?: string };
 
 type SelectedTreeNodeProps = {
@@ -101,6 +106,7 @@ const useSelectorBody = ({
 
   isMultiSelect,
   maxSelectedItems,
+  selectionScope,
 
   selectedItemType,
   selectedTreeNode,
@@ -210,6 +216,7 @@ const useSelectorBody = ({
       {...breadCrumbsProps}
       isMultiSelect={isMultiSelect ?? false}
       maxSelectedItems={maxSelectedItems}
+      selectionScope={selectionScope}
       items={items}
       onSelect={onSelect}
       emptyScreenImage={emptyScreenImage}

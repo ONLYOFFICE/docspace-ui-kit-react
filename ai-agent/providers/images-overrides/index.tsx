@@ -10,6 +10,7 @@ import TrashIcon from "../../../assets/icons/16/trash.react.svg";
 import RefreshIcon from "../../../assets/icons/16/refresh.react.svg";
 import VerticalDotsIcon from "../../../assets/icons/16/vertical-dots.react.svg";
 import PenEditIcon from "../../../assets/icons/12/pen-edit.react.svg";
+import PencilIcon from "../../../assets/pencil.react.svg";
 import SaveIcon from "../../../assets/icons/16/download-file.svg";
 import PlusIcon from "../../../assets/icons/16/plus.svg";
 import PromptIcon from "../../../assets/icons/16/prompt.svg";
@@ -71,7 +72,9 @@ export const imageOverrides: ImageOverrides = {
   "btn-reset": makeIcon(RefreshIcon),
   more: makeIcon(VerticalDotsIcon),
   "btn-more.small": makeIcon(VerticalDotsIcon),
-  "btn-edit": makeIcon(PenEditIcon),
+  // The outlined pencil of the DocSpace menus: it sits beside the outlined
+  // copy glyph under a message, where the filled 12px pen looked out of place.
+  "btn-edit": makeIcon(PencilIcon),
   "btn-rename": makeIcon(PenEditIcon),
   "btn-save": makeIcon(SaveIcon),
   "btn-save.small": makeIcon(SaveIcon),
