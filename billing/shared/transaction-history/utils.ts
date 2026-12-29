@@ -24,6 +24,8 @@ const getSourceTypeLabel = (t: TTranslation, type: TransactionSourceType) => {
       return t("Room");
     case "Form":
       return t("FormSpaceTitle");
+    case "KnowledgeBase":
+      return t("Knowledge");
     default:
       return null;
   }
@@ -45,6 +47,8 @@ const getSourceLabelWithTitle = (
       return t("TransactionSourceRoom", { roomName: title });
     case "Form":
       return t("TransactionSourceFormSpace", { formSpaceName: title });
+    case "KnowledgeBase":
+      return t("TransactionSourceKnowledgeBase", { knowledgeBaseName: title });
     default:
       return title;
   }

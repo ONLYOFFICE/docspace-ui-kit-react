@@ -80,12 +80,6 @@ vi.mock("../providers/context-room/ContextRoomSync", () => ({
   default: () => null,
 }));
 
-// The same for the sync of the place among the data sources: its own tests
-// cover it.
-vi.mock("../providers/context-folder/ContextFolderSync", () => ({
-  default: () => null,
-}));
-
 const noAccessProps: ChatNoAccessScreenProps = {
   standalone: false,
   isPortalAdmin: true,

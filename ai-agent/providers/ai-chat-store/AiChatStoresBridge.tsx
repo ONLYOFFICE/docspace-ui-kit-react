@@ -34,6 +34,32 @@ const AiChatStoresBridge = () => {
     store.setCurrentPage(currentPage);
   }, [store, currentPage]);
 
+  // The sources of a reply and the history are two side columns of one
+  // chat: the one opened last takes the room, the other closes.
+  const isSourcesOpen = stores.useMessageStore((s) =>
+    Boolean(s.sourcesMessageId),
+  );
+
+  useEffect(() => {
+    store.setSourcesOpen(isSourcesOpen);
+    if (isSourcesOpen) leaveHistory(stores);
+  }, [store, stores, isSourcesOpen]);
+
+  useEffect(() => {
+    if (currentPage === "history") {
+      stores.useMessageStore.getState().closeSources();
+    }
+  }, [stores, currentPage]);
+
+  useEffect(
+    () =>
+      reaction(
+        () => store.closeSourcesRequest,
+        () => stores.useMessageStore.getState().closeSources(),
+      ),
+    [store, stores],
+  );
+
   useEffect(() => {
     // A rebuilt store bundle (entity/scope switch) starts with an empty,
     // not-yet-hydrated profiles list. Mirroring that would flap
@@ -162,21 +188,6 @@ const AiChatStoresBridge = () => {
           clouds.selectKnowledgeFolder,
           clouds.clearKnowledgeFolder,
         );
-        // A fresh conversation starts with the folder the preset remembers
-        // (an AI project's last one), else without one, whatever the
-        // previous chat had connected; applied in place, the chat keeps the
-        // folder the user connected.
-        if (fresh) {
-          const folder = preset.folderContext;
-          if (folder)
-            clouds.selectFolderContext(folder.cloud, {
-              id: folder.id,
-              name: folder.name,
-              path: folder.path,
-              kind: folder.kind,
-            });
-          else clouds.clearFolderContext();
-        }
         // The model is looked up among the loaded profiles: opened before
         // they arrive (a deep link to the projects page), the lookup would
         // miss and the chat would fall back to the default model, so the

@@ -12,7 +12,6 @@ import { AnalyzeBanner } from "./components/analyze-banner";
 import { ChatNoAccessScreen } from "./components/chat-no-access-screen";
 import { useAiChatStore } from "../providers/ai-chat-store/AiChatStoreProvider";
 import ContextRoomSync from "../providers/context-room/ContextRoomSync";
-import ContextFolderSync from "../providers/context-folder/ContextFolderSync";
 import { openAiSettings } from "../providers/settings-links";
 
 import styles from "./NewChat.module.scss";
@@ -107,9 +106,6 @@ const NewChat: React.FC<ChatProps> = observer(
         {/* The chat is open: connect the current room as context if it
             holds a skill file (see ContextRoomSync). */}
         <ContextRoomSync />
-        {/* And keep the place the chat is open in among its data sources
-            (see ContextFolderSync). */}
-        <ContextFolderSync />
         {showToolbar ? <ChatToolbar /> : null}
         {showActivationScreen ? null : <AnalyzeBanner />}
         {chatBody}
@@ -131,62 +127,71 @@ const NewChat: React.FC<ChatProps> = observer(
       }
     }, [currentPage, setCurrentPage]);
 
-    switch (currentPage) {
-      case "settings":
-        // The effect above redirects to the portal AI settings; render nothing.
-        return null;
+    if (currentPage === "settings") {
+      // The effect above redirects to the portal AI settings; render nothing.
+      return null;
+    }
 
-      case "history":
-        if (!isSplitView) {
-          return (
-            <ChatList
-              alwaysShowActions
-              className={classNames(
-                styles.chatListWrapper,
-                styles.chatListInset,
-              )}
-            />
-          );
-        }
-        return (
-          <section className={styles.splitView}>
-            <div className={styles.splitViewGrid}>
-              <div className={styles.historyColumn}>
-                <ChatList
-                  hideHeader
-                  alwaysShowActions
-                  className={styles.chatListWrapper}
-                />
-              </div>
-              <div
-                className={classNames(styles.chatPanel, {
-                  [styles.analyzeMode]: isAnalyzeMode,
-                })}
-              >
-                {chatPanel}
-              </div>
+    const isHistory = currentPage === "history";
+
+    if (isHistory && !isSplitView) {
+      return (
+        <ChatList
+          alwaysShowActions
+          className={classNames(styles.chatListWrapper, styles.chatListInset)}
+        />
+      );
+    }
+
+    // "chat" and "initial-setup" both render the chat pane: with no AI
+    // profiles <ChatPage /> shows the widget's own setup screen, and it
+    // flips the router back to "chat" once a profile appears. Short-cutting
+    // "initial-setup" here would unmount that screen and strand the user on
+    // an empty panel with no way back (hosts without `noAccessProps`).
+    if (!isSplitView) {
+      return (
+        <section
+          className={classNames(styles.chatPanel, {
+            [styles.analyzeMode]: isAnalyzeMode,
+          })}
+          ref={chatPanelRef}
+          style={keyboardInsetStyle}
+        >
+          {chatPanel}
+        </section>
+      );
+    }
+
+    // One tree with the history column and without it, the chat pane keyed:
+    // opening or closing the history must not mount the chat anew, which
+    // drops what it holds open - the list of a reply's sources, for one.
+    return (
+      <section className={styles.splitView}>
+        <div
+          className={classNames(styles.splitViewGrid, {
+            [styles.withoutHistory]: !isHistory,
+          })}
+        >
+          {isHistory ? (
+            <div key="history" className={styles.historyColumn}>
+              <ChatList
+                hideHeader
+                alwaysShowActions
+                className={styles.chatListWrapper}
+              />
             </div>
-          </section>
-        );
-
-      // "chat" and "initial-setup" both render the chat pane: with no AI
-      // profiles <ChatPage /> shows the widget's own setup screen, and it
-      // flips the router back to "chat" once a profile appears. Short-cutting
-      // "initial-setup" here would unmount that screen and strand the user on
-      // an empty panel with no way back (hosts without `noAccessProps`).
-      default:
-        return (
-          <section
+          ) : null}
+          <div
+            key="chat"
             className={classNames(styles.chatPanel, {
               [styles.analyzeMode]: isAnalyzeMode,
             })}
-            ref={chatPanelRef}
-            style={keyboardInsetStyle}
           >
             {chatPanel}
-          </section>
-        );
-    }
+          </div>
+        </div>
+      </section>
+    );
   },
 );
 
