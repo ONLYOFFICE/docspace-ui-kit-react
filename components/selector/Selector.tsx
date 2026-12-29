@@ -122,6 +122,7 @@ const Selector = ({
   forceIsMultiSelect,
   selectedItems,
   maxSelectedItems,
+  selectionScope,
   onSelectLimitReached,
 
   onSelect,
@@ -194,20 +195,29 @@ const Selector = ({
   const [inputItemVisible, setInputItemVisible] = React.useState(false);
 
   const [requestRunning, setRequestRunning] = React.useState(false);
+  const isSubmittingRef = React.useRef(false);
   const [withErrorFooter, setWithErrorFooter] = React.useState(false);
 
   const onSubmitAction = React.useCallback(
     async (item?: TSelectorItem | React.MouseEvent, fromCallback?: boolean) => {
+      // The busy button takes no click, but Enter and a double click on a row
+      // come here past it.
+      if (isSubmittingRef.current) return;
+
+      isSubmittingRef.current = true;
       setRequestRunning(true);
 
-      await onSubmit(
-        fromCallback && item && "label" in item ? [item] : newSelectedItems,
-        selectedAccess,
-        newFooterInputValue,
-        isFooterCheckboxChecked,
-      );
-
-      setRequestRunning(false);
+      try {
+        await onSubmit(
+          fromCallback && item && "label" in item ? [item] : newSelectedItems,
+          selectedAccess,
+          newFooterInputValue,
+          isFooterCheckboxChecked,
+        );
+      } finally {
+        isSubmittingRef.current = false;
+        setRequestRunning(false);
+      }
     },
     [
       isFooterCheckboxChecked,
@@ -222,6 +232,22 @@ const Selector = ({
   // the limit check reads the current selection through a ref.
   const newSelectedItemsRef = React.useRef(newSelectedItems);
   newSelectedItemsRef.current = newSelectedItems;
+
+  // The items ticked in a scope leave with it and come back with it.
+  const scopedItemsRef = React.useRef(new Map<unknown, TSelectorItem[]>());
+
+  React.useLayoutEffect(() => {
+    const scopedItems = scopedItemsRef.current;
+
+    setNewSelectedItems(
+      (value) => scopedItems.get(selectionScope) ?? (value.length ? [] : value),
+    );
+
+    return () => {
+      scopedItems.set(selectionScope, newSelectedItemsRef.current);
+    };
+  }, [selectionScope]);
+
   const onSelectLimitReachedRef = React.useRef(onSelectLimitReached);
   onSelectLimitReachedRef.current = onSelectLimitReached;
 

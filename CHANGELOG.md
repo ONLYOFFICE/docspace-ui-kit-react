@@ -567,6 +567,11 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 - Section: the info panel can be resized from its inline-start edge on a desktop. `isInfoPanelResizable` turns it on, with the host's width in `infoPanelWidth` and a setter in `setInfoPanelWidth`. The edge drags from 400px to 800px (`INFO_PANEL_WIDTH`, and the new `INFO_PANEL_MAX_WIDTH` in `utils/device`) while the section keeps 416px, narrows to fit a narrower window without saving it, and a double click restores 400px. It shares its resizer with the chat panel, whose edge now also takes a finger or a pen and narrows the panel to a narrower window, a chat opened after mount included, without calling `setChatPanelWidth` for it. `onShownInfoPanelWidthChange` reports the width the open info panel, or the chat open in its place, takes on screen (`0` when neither does), for floating buttons a host draws itself; it follows a resize drag once per frame, and below a desktop the info panel counts as 400px and the chat as `0`
 - Article: `infoPanelWidth`, and the same prop on `ArticleLiveChat`, sets how far the live chat launcher moves clear of the open info panel, or of the AI chat open in its place, for a host whose panels are resizable; `0` when neither is. Unset, `isInfoPanelVisible` still assumes `INFO_PANEL_WIDTH`. The `isInfoPanelVisible` docs no longer call it unread: the launcher has moved clear of the info panel again since the switch to the Zendesk messaging API
 - `OperationsProgressButton` takes `infoPanelWidth`. Inside `Section` the button gets the width through `--operations-progress-info-panel-width` on the section container instead: the width the open info panel, or the chat open in its place, takes on a desktop, updated on every frame of a resize drag, so the button stays 24px clear of the panel instead of sitting 424px in, under it
+- **`FilesSelector` lists the host's own sections: `extraSections`.** A section of an outside service joins the
+  root after the portal's ones. The host returns its folders and files from `getItems`, may create a folder with
+  `createFolder`, and takes the submit in the section's own `onSubmit`, with its `files` when the selector picks
+  files, several with `isMultiSelect`; the selector draws the rows, breadcrumbs, search and loader. Without the
+  prop nothing changes
 
 ### Fixed
 
@@ -584,6 +589,9 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   every component it re-renders, met the window there and threw `SecurityError` on the frame: the
   body stayed empty and the app stopped updating until a reload. Production builds were not
   affected
+- **`Selector` submits once while its `onSubmit` is running.** The button was busy, but Enter and a
+  double click on a row went past it and called `onSubmit` again. The button is also released when
+  `onSubmit` rejects; before, it stayed busy
 - **`pnpm check:css-selectors` also finds `[style]`, `:not([class])` and selectors in capitals.**
   They re-run on every change of the attribute just as `[class*=…]` does; none are in the
   stylesheets today

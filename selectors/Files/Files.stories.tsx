@@ -14,6 +14,8 @@ import { DeviceType } from "../../enums";
 import FilesSelector from ".";
 import type {
   FilesSelectorProps,
+  TFilesSelectorSection,
+  TFilesSelectorSectionEntry,
   TSelectedFileInfo,
   FileEntryDtoIntegerAllOfSecurity,
 } from "./FilesSelector.types";
@@ -35,6 +37,7 @@ type StoryArgs = {
   isUserOnly?: boolean;
   openRoot?: boolean;
   roomsFolderId?: number;
+  extraSections?: TFilesSelectorSection[];
 
   // Header
   withHeader?: boolean;
@@ -145,6 +148,11 @@ const meta: Meta<StoryArgs> = {
       description:
         "Open the selector at the root tree view instead of a specific folder",
       table: { defaultValue: { summary: "false" } },
+    },
+    extraSections: {
+      control: false,
+      description:
+        "The host's own sections, listed at the root after the portal's ones",
     },
 
     // Header
@@ -668,6 +676,85 @@ export const WithHeader: Story = {
     withFooterInput: false,
     withFooterCheckbox: false,
     submitButtonLabel: "Move here",
+    footerInputHeader: "",
+    currentFooterInputValue: "",
+    footerCheckboxLabel: "",
+    descriptionText: "",
+    disabledItems: [],
+  },
+};
+
+const CRM_FOLDERS: Record<string, TFilesSelectorSectionEntry[]> = {
+  crm: [
+    { id: "deals", label: "Deals" },
+    { id: "contacts", label: "Contacts" },
+  ],
+  deals: [
+    { id: "northwind", label: "Northwind renewal" },
+    { id: "contoso", label: "Contoso pilot", isDisabled: true },
+    { id: "prices", label: "Price list.xlsx", isFile: true },
+  ],
+};
+
+const crmSection: TFilesSelectorSection = {
+  id: "crm",
+  label: "CRM",
+  icon: (
+    <svg viewBox="0 0 16 16" width="16" height="16">
+      <path d="M6 2h4v2h4v9H2V4h4V2Z" fill="currentColor" />
+    </svg>
+  ),
+  getItems: async ({ folderId = "crm", search }) => ({
+    items: (CRM_FOLDERS[folderId] ?? []).filter(({ label }) =>
+      label.toLowerCase().includes(search.toLowerCase()),
+    ),
+    isSubmitDisabled: folderId === "crm",
+    isCreateDisabled: folderId === "crm",
+  }),
+  createFolder: async ({ title }) => ({ id: title, label: title }),
+  onSubmit: ({ folderTitle }) => {
+    toastr.success(`Copied to "${folderTitle}"`);
+  },
+};
+
+export const WithExtraSections: Story = {
+  render: (args: StoryArgs) => <Template {...args} />,
+  play: async ({ userEvent }: PlayContext) => {
+    await shown("CRM");
+    // An icon drawn with currentColor looks like the portal's own.
+    const iconFill = (label: string) =>
+      getComputedStyle(row(label).querySelector("svg path")!).fill;
+    await expect(iconFill("CRM")).toBe(iconFill("Rooms"));
+
+    // The top level of the section only leads to its folders.
+    await opens("CRM", "Deals", userEvent);
+    await expect(submit()).toBeDisabled();
+
+    await opens("Deals", "Northwind renewal", userEvent);
+    await expect(row("Price list")).toHaveAttribute("aria-disabled", "true");
+    await expect(submit()).toBeEnabled();
+    await userEvent.click(submit());
+    await toast('Copied to "Deals"');
+  },
+  args: {
+    isPanelVisible: true,
+    embedded: true,
+    currentDeviceType: DeviceType.desktop,
+    currentFolderId: 0,
+    rootFolderType: FolderType.VirtualRooms,
+    openRoot: true,
+    extraSections: [crmSection],
+    isRoomsOnly: false,
+    isThirdParty: false,
+    withSearch: true,
+    withBreadCrumbs: true,
+    withoutBackButton: false,
+    withCancelButton: true,
+    cancelButtonLabel: "Cancel",
+    withCreate: false,
+    withFooterInput: false,
+    withFooterCheckbox: false,
+    submitButtonLabel: "Copy here",
     footerInputHeader: "",
     currentFooterInputValue: "",
     footerCheckboxLabel: "",
