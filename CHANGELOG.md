@@ -414,6 +414,10 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   `UI/Data display/GroupMenuItem`.
 - **`TableHeader`'s spacer carries the class `table-container_header-spacer`**, by which
   `Section`'s `stickyTableHeader` hides it, in place of matching its module class by substring.
+- **Peer ranges moved for security fixes.** `i18next` is now `^25.5.2 || ^26.3.4`: every 25.x
+  release has GHSA-6jcc-5g8w-32mx (`addResourceBundle` with `deep` and `overwrite`, which the
+  translation provider calls), and the fix exists only from 26.3.4, so move to 26 to get it. The
+  kit itself needs no other change for 26. `axios` is raised to `^1.22.0`.
 
 ### Deprecated
 

@@ -32,12 +32,12 @@ load ESM cannot load this kit.
 
 Four are required:
 
-| Package         | Range     |
-| --------------- | --------- |
-| `react`         | `^19.2.0` |
-| `react-dom`     | `^19.2.0` |
-| `i18next`       | `^25.5.2` |
-| `react-i18next` | `^15.7.3` |
+| Package         | Range                  |
+| --------------- | ---------------------- |
+| `react`         | `^19.2.0`              |
+| `react-dom`     | `^19.2.0`              |
+| `i18next`       | `^25.5.2 \|\| ^26.3.4` |
+| `react-i18next` | `^15.7.3`              |
 
 The other fifteen are optional and belong to portal-internal modules. **`axios` is the one to
 watch**: it is optional, but the root barrel re-exports `billing` and `uploader`, which reach it —
