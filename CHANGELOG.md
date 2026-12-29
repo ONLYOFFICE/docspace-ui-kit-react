@@ -575,6 +575,10 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Fixed
 
+- **Requests of `ApiProvider` leave inside the call again with axios 1.21 and later.** From
+  1.21 axios reads the XSRF cookie through the asynchronous Cookie Store API before every
+  same-origin request, so each request left a task late. The API sets no such cookie, so the
+  SDK clients and `createApiClient` now pass `withXSRFToken: false`.
 - **`AiAgentProviders` no longer reads the portal's files settings with `canUseAi={false}`.** The
   hidden "Upload from device" input asked for the formats it may offer as soon as it mounted, on
   every page of the host: `GET files/settings` went out for guests, anonymous sessions and on an
