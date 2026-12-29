@@ -8,6 +8,13 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Changed
 
+- **The AI chat no longer takes folders and rooms as its context ("Working folders", earlier
+  "Data sources").** Beside the knowledge bases nobody could tell the two apart. The "+" menu
+  has no such list, and a list a conversation saved earlier is emptied when it comes back, so
+  no round carries it. The room or folder the chat is open in still goes with every round as
+  `contextEntityId`. Removed with it: `AiChatStore.addDataSource` / `setAddDataSource`,
+  `folderContext` of `AiChatPresetSettings` and `AiChatProjectSettings` with the
+  `AiChatContextFolder` type, `ContextFolderDialog`, and the `Common:ManageSources` string
 - **`NavMenu`'s `keepExpanded` closes a section with its chevron only, not with a click on it.**
   Every click on a section runs its `onClick` and opens it, the open active section included,
   so from a nested page the section's own entry takes the user back to its root in one click.
@@ -540,11 +547,6 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   the same function on every render, as the selector reads its rooms again when it changes
 - **`AiAgentProviders`' `getContextRoomIcon`** hands such an icon to the composer's Skill sets
   (`"skills"`) and Knowledge bases (`"knowledge"`) pickers, one for every row of the kind
-- **`AiAgentProviders`' `contextFolder`**: the room or folder the chat is open in, by name.
-  While the chat is open it is kept among the chat's data sources and follows the user from
-  place to place, beside the sources the user picks; `null` connects nothing and takes away what
-  was connected. Which source was connected this way is remembered for each conversation in the
-  browser's storage
 - `RoomsType.AiProjectRoom` (12), `FolderType.AiProjectRoom` (40) and `FolderType.AiProjects`
   (41) for the AI projects of the DocSpace client; `RoomLogo` and the room type title /
   description helpers know the new type (the AI room icon stands in until a dedicated one lands)
