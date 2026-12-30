@@ -11,11 +11,20 @@ import { toastr } from "../../../components/toast";
 import { convertFoldersToItems, convertRoomsToItems } from "..";
 import type { TUseInputItemHelper } from "../types";
 
+type UseInputItemHelperProps = TUseInputItemHelper & {
+  /**
+   * Creates the folder instead of the portal's API and returns its row, or
+   * null when the list it was created from is no longer the open one.
+   */
+  createFolder?: (title: string) => Promise<TSelectorItem | null | undefined>;
+};
+
 const useInputItemHelper = ({
   withCreate,
   selectedItemId,
   setItems,
-}: TUseInputItemHelper) => {
+  createFolder,
+}: UseInputItemHelperProps) => {
   const { foldersApi, roomsApi } = useApi();
   const selectedItemIdRef = React.useRef(selectedItemId);
 
@@ -44,13 +53,16 @@ const useInputItemHelper = ({
   const onAcceptInput = React.useCallback(
     async (value: string, roomType?: RoomType) => {
       const currentSelectedItemId = selectedItemIdRef.current;
-      if (!withCreate || (!currentSelectedItemId && !roomType)) return;
+      if (!withCreate) return;
+      if (!createFolder && !currentSelectedItemId && !roomType) return;
 
-      let createdItem: TSelectorItem | undefined;
+      let createdItem: TSelectorItem | null | undefined;
 
       try {
         // NOTE: currentSelectedItemId can be string but types cannot be fixed right now, using type assertion
-        if (currentSelectedItemId) {
+        if (createFolder) {
+          createdItem = await createFolder(value.trimEnd());
+        } else if (currentSelectedItemId) {
           const res = await foldersApi.createFolder({
             folderId: Number(currentSelectedItemId),
             createFolder: {
@@ -82,6 +94,8 @@ const useInputItemHelper = ({
         return;
       }
 
+      if (createdItem === null) return;
+
       // The input row is replaced here, not by the socket "folder created"
       // event: that event may be for another folder, and it does not arrive
       // at a root (e.g. the rooms root), where nothing is subscribed. Keyed by
@@ -104,7 +118,7 @@ const useInputItemHelper = ({
         return newValue;
       });
     },
-    [withCreate, foldersApi, roomsApi, setItems, onCancelInput],
+    [withCreate, createFolder, foldersApi, roomsApi, setItems, onCancelInput],
   );
 
   const addInputItem = React.useCallback(

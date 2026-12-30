@@ -57,6 +57,13 @@ An inclusive bound (`<=16.4.0`) is itself vulnerable; the script looks up the ne
 
 Never run `pnpm audit --fix` unattended - it crosses majors in the manifest.
 
+**An ESM-only fix is not a dead end.** When the only patched release is ESM-only and its
+dependents are CommonJS, forcing it still works on Node >= 22.12 through `require(esm)` -
+provided the dependents use its named exports only: `require()` then returns the module
+namespace, so a package called through its default export breaks. css-what 8 and domutils 4
+under svgo are lifted this way. Prove it on the real consumer before keeping the override: run
+it on the repository's own inputs before and after and compare the output.
+
 ## Step 3 -- the override trap
 
 A selector (`"minimatch@^3"`) only narrows which dependents are rewritten; the replacement is

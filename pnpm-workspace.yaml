@@ -38,7 +38,7 @@ overrides:
   # RUNTIME: @onlyoffice/docspace-api-sdk 3.7.0 (latest) pins axios 1.13.5
   # exactly, so consumers without an axios override of their own still get
   # it. Drop once docspace-api-sdk ships a release with a patched axios.
-  "axios@^1": "^1.20.0"
+  "axios@^1": "^1.22.0"
   "follow-redirects@^1": "^1.16.1"
   # serve 14.2.6 (latest) pins compression 1.8.1 and, via serve-handler,
   # minimatch 3.1.2; drop both once serve lifts them
@@ -63,21 +63,40 @@ overrides:
   "ws@^8": "^8.23.0"
   # glob 14 (via @storybook/react-vite) accepts minimatch ^11; 11.0.10 fixes GHSA-3924-r96c-gp9w
   "minimatch@^11": "^11.0.10"
+  # RUNTIME: rehype-raw, rehype-katex and hast-util-from-html-isomorphic accept these
+  # ranges, but the lockfile kept versions on parse5 7, which has no fix for
+  # GHSA-wp8c-jm64-5g84. hast-util-raw relies on parse5 internals, so it has to
+  # move together with parse5 8 - never force parse5 alone. jsdom accepts ^8.
+  "hast-util-raw@^9": "^9.2.2"
+  "hast-util-from-html@^2": "^2.1.0"
+  "parse5@^8": "^8.1.1"
+  # GHSA-rfgr-cjwv-66j6, one fix per major: @babel/* asks for semver 6,
+  # storybook, make-dir and @arethetypeswrong for 7 (dev only)
+  "semver@^6": "^6.3.2"
+  "semver@^7": "^7.8.6"
+  # vitest, @vitest/mocker and the Storybook vite plugins bring their own vite ^8
+  # range; 8.3.7 fixes GHSA-p4f5-76q4-ffq7 (dev only)
+  "vite@^8": "^8.3.8"
+  # cssnano's postcss plugins accept ^7; 7.1.8 fixes GHSA-67xj-gfww-g738 (dev only)
+  "postcss-selector-parser@^7": "^7.1.8"
+  # css-select 5 and 6 (under svgo 3 and 4: @svgr/rollup and postcss-svgo) ask
+  # for css-what ^6 / ^7 and domutils ^3, and every fix is in the next,
+  # ESM-only majors: css-what 8.1.0 (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942,
+  # GHSA-9j36-46c5-8qff) and domutils 4.1.0 (six advisories). Their CJS
+  # consumers load them through require(esm), so the build needs Node >= 22.12.
+  # The export names are unchanged and svgo's output is byte-identical on every
+  # SVG of this repository. Dev/build only. Drop once svgo moves to css-select 7.
+  css-what: "^8.1.0"
+  domutils: "^4.1.0"
+  # RUNTIME: katex 0.18.2 fixes GHSA-238p-pmpm-9mq7, and 0.18 renamed the
+  # internal CSS classes, so the markup and katex.min.css must come from one
+  # copy: rehype-katex and micromark-extension-math still ask for ^0.16 and
+  # would render 0.16 markup under the 0.19 stylesheet. One forced version keeps
+  # them together; the output is pixel-identical to 0.16 markup with the 0.17
+  # stylesheet. The published peer stays ^0.17.0 for that reason - a consumer
+  # moves to the fix with the same override (DocSpace has it). Drop once
+  # rehype-katex accepts katex >= 0.18 and the peers are raised.
+  katex: "^0.19.1"
 # Advisories deliberately left open. Each needs its reason here.
 audit:
-  ignore:
-    # katex <0.18.2 (low, RUNTIME through the katex peer and ai-chat): trust
-    # restrictions can be bypassed only after a prototype pollution has already
-    # happened. The fix is katex 0.18, a new 0.x major that changes what
-    # consumers render, and remark-math / rehype-katex still require ^0.16.
-    # Not forced in a hotfix; revisit when the peer moves to ^0.18.
-    - GHSA-238p-pmpm-9mq7
-    # css-what <8.1.0 (moderate, dev/build only): 8.1.0 is ESM-only ("type":
-    # "module"), while @svgr/rollup > svgo and postcss-svgo > svgo load it via
-    # CJS require. Build-time SVG optimization on our own static icons only.
-    - GHSA-4x64-245j-54h4
-    - GHSA-2xp8-p559-r942
-    - GHSA-9j36-46c5-8qff
-    # i18next <26.3.4 (moderate): fix crosses a major (25 -> 26), deferred from
-    # release/v4.1.0; only static bundled locale JSON is passed to i18next.
-    - GHSA-6jcc-5g8w-32mx
+  ignore: []

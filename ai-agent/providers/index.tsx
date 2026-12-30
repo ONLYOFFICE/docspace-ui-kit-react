@@ -827,6 +827,7 @@ const AiAgentProviders = ({
     onFilesAttached,
     getContextRoomIcon,
     roomsSectionAvailable,
+    canUseAi,
   });
 
   // The composer's slash menu changes the Skill sets too. Inside an AI

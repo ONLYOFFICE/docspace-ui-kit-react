@@ -6,6 +6,7 @@ import { RoomsType } from "../../enums";
 import { convertFilesToItems } from "../utils";
 import {
   applyResolvedTitles,
+  convertSectionEntriesToItems,
   isCreateBlockedPath,
   toSelectorFile,
 } from "./FilesSelector.utils";
@@ -99,6 +100,19 @@ describe("applyResolvedTitles", () => {
         viewUrl: "https://portal/file/8",
       },
     ]);
+  });
+
+  it("asks no title for a file of a host's section", () => {
+    const resolve = vi.fn(() => "Other.docx");
+    const items = convertSectionEntriesToItems(
+      "crm",
+      [{ id: 7, label: "Offer.docx", isFile: true }],
+      () => "",
+      "ALL",
+    );
+
+    expect(applyResolvedTitles(items, resolve)).toEqual(items);
+    expect(resolve).not.toHaveBeenCalled();
   });
 
   it("keeps a row whose resolved title is the server's own", () => {

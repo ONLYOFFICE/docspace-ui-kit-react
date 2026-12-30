@@ -280,6 +280,31 @@ describe("<Selector /> selection limit", () => {
   });
 });
 
+describe("<Selector /> selection scopes", () => {
+  it("keeps the ticks of every scope apart", () => {
+    const onSubmit = vi.fn();
+    const selector = (selectionScope?: string) => (
+      <Selector
+        {...makeProps({ onSubmit, isMultiSelect: true, selectionScope })}
+      />
+    );
+    const submit = () => {
+      fireEvent.click(screen.getByTestId("selector_submit_button"));
+
+      return onSubmit.mock.lastCall?.[0].map(({ id }: TSelectorItem) => id);
+    };
+    const { rerender } = render(selector());
+    fireEvent.click(screen.getByText("First item"));
+
+    rerender(selector("crm"));
+    expect(screen.queryByTestId("selector_submit_button")).toBeNull();
+    fireEvent.click(screen.getByText("Second item"));
+
+    rerender(selector());
+    expect(submit()).toEqual(["1"]);
+  });
+});
+
 describe("<Selector /> rows ticked by the checkbox only", () => {
   const folders = [
     {
@@ -341,6 +366,26 @@ describe("<Selector /> rows ticked by the checkbox only", () => {
 });
 
 describe("<Selector /> Enter", () => {
+  it("submits once while onSubmit is running, and again after it", async () => {
+    let finish = () => {};
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderSelector({ onSubmit });
+
+    fireEvent.keyUp(window, { key: "Enter" });
+    fireEvent.keyUp(window, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledOnce();
+
+    await act(async () => finish());
+    fireEvent.keyUp(window, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    await act(async () => finish());
+  });
+
   it("submits the selector", async () => {
     const onSubmit = vi.fn();
     renderSelector({ onSubmit });

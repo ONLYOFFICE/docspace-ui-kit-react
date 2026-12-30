@@ -60,6 +60,7 @@ export const useFilesIntegration = ({
   onFilesAttached,
   getContextRoomIcon,
   roomsSectionAvailable = true,
+  canUseAi = true,
 }: {
   entityId?: string;
   // Reports every file attached through the dialog or a device upload, so the
@@ -74,6 +75,9 @@ export const useFilesIntegration = ({
   // The Rooms section is on for the portal; with `false` the selectors do not
   // offer it (Bug 84833).
   roomsSectionAvailable?: boolean;
+  // Whether the session may use AI at all; with `false` nothing here sends a
+  // request on its own.
+  canUseAi?: boolean;
 } = {}): FilesIntegration => {
   const { t, i18n } = useTranslation(["Common"]);
 
@@ -231,6 +235,7 @@ export const useFilesIntegration = ({
         ref={deviceUploaderRef}
         entityId={entityId}
         onFilesAttached={onFilesAttached}
+        canUseAi={canUseAi}
       />
     </>
   );
