@@ -186,9 +186,8 @@ const useFilesHelper = ({
           folderId !== "@my" &&
           !activeSpecialScope
         ) {
-          // NOTE: folderId can be string but types cannot be fixed right now, using type assertion
           const folderInfoRes = await foldersApi.getFolderInfo({
-            folderId: folderId as number,
+            folderId,
           });
 
           if (!isLatest()) return;
@@ -243,7 +242,8 @@ const useFilesHelper = ({
 
           currentFolder = response;
         } else {
-          // NOTE: folderId can be string but types cannot be fixed right now, using type assertion
+          // A numeric id picks the overload that answers with a portal folder;
+          // the id itself may be the string one of a third-party folder.
           const folderRes = await foldersApi.getFolderByFolderId({
             folderId: folderId as number,
             filterType: filterParams.filterType,

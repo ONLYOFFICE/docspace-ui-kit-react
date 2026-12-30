@@ -59,12 +59,11 @@ const useInputItemHelper = ({
       let createdItem: TSelectorItem | null | undefined;
 
       try {
-        // NOTE: currentSelectedItemId can be string but types cannot be fixed right now, using type assertion
         if (createFolder) {
           createdItem = await createFolder(value.trimEnd());
         } else if (currentSelectedItemId) {
           const res = await foldersApi.createFolder({
-            folderId: Number(currentSelectedItemId),
+            folderId: currentSelectedItemId,
             createFolderRequest: {
               title: value.trimEnd(),
             },
@@ -75,7 +74,7 @@ const useInputItemHelper = ({
           if (created) [createdItem] = convertFoldersToItems([created], []);
         } else if (roomType) {
           const res = await roomsApi.createRoom({
-            // The server takes every room type; only the SDK enum lags.
+            // The kit and the SDK number the room types alike.
             createRoomRequestDto: {
               roomType: roomType as SdkRoomType,
               title: value,

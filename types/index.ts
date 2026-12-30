@@ -45,10 +45,10 @@ import type {
 } from "../enums";
 import type { TooltipRefProps } from "react-tooltip";
 
-// The published API SDK enums lag behind the server: they have no
-// Instructions or Knowledge rooms yet. Props that take a room or a folder
-// type accept the kit's own enums as well, so a host never has to patch the
-// SDK to pass the newer values.
+// Props that take a room or a folder type accept both the SDK's values and the
+// kit's own enums. The two number the types alike, but a TypeScript enum is not
+// assignable to the SDK's literal union, and the SDK has no value for some of
+// the kit's folder types.
 export type TRoomTypeValue = SdkRoomType | RoomsType;
 export type TFolderTypeValue = SdkFolderType | FolderType;
 

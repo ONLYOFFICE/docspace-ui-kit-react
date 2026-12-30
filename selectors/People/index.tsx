@@ -404,8 +404,6 @@ const PeopleSelector = ({
             items = res.data.response ?? [];
             responseTotal = getListTotal(res.data);
           } else if (isGroupsTab) {
-            // NOTE: roomId can be string but types cannot be fixed right now, using type assertion
-            const id = roomId as number;
             const fetcher =
               targetEntityType === "file"
                 ? groupSearchApi.getGroupsWithFilesShared.bind(groupSearchApi)
@@ -419,7 +417,7 @@ const PeopleSelector = ({
 
             const res = await fetcher(
               {
-                id,
+                id: roomId,
                 count: pageCount,
                 startIndex: offset,
                 filterValue,
@@ -432,8 +430,6 @@ const PeopleSelector = ({
             }));
             responseTotal = getListTotal(res.data);
           } else {
-            // NOTE: roomId can be string but types cannot be fixed right now, using type assertion
-            const id = roomId as number;
             const fetcher =
               targetEntityType === "file"
                 ? peopleSearchApi.getUsersWithFilesShared.bind(peopleSearchApi)
@@ -447,7 +443,7 @@ const PeopleSelector = ({
 
             const res = await fetcher(
               {
-                id,
+                id: roomId,
                 employeeStatus: currentFilter.employeeStatus,
                 employeeTypes: currentFilter.role
                   ?.map(toSdkEmployeeType)

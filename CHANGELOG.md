@@ -575,6 +575,8 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 ### Fixed
 
+- **The files selector creates a folder inside a third-party folder.** The parent's string id was
+  turned into a number, so the request went to `files/folder/NaN` and failed
 - **`AiAgentProviders` no longer reads the portal's files settings with `canUseAi={false}`.** The
   hidden "Upload from device" input asked for the formats it may offer as soon as it mounted, on
   every page of the host: `GET files/settings` went out for guests, anonymous sessions and on an
@@ -1489,8 +1491,8 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 - `FolderType.ResultStorage` is `FolderType.ChatOutputs` (the same value, 33)
 - Transaction history and reports pass `serviceName` as the string array the API takes; the
   wallet top-up settings, sales request, file create, rename, delete and text-file bodies use
-  the 4.0 parameter names; cancelling the storage plan sends `{ storage: null }`, the one-pair
-  body the server reads
+  the 4.0 parameter names; dropping a scheduled storage change sends `{ storage: null }`, the
+  one-pair body the server reads, and cancelling the plan itself sends `{ storage: 0 }`
 - `@onlyoffice/document-editor-react` peer raised from `2.1.1` to `2.2.0`. That release
   dropped its own `IConfig` and takes the editor configuration type, `Config`, from
   `@onlyoffice/doceditor-types`, which is now an optional peer here as well (`^9.3.1`)

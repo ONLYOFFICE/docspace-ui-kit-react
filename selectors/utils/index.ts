@@ -1,5 +1,9 @@
 import React from "react";
-import type { FileDto, FolderDto } from "@onlyoffice/docspace-api-sdk";
+import type {
+  FileDto,
+  FolderDto,
+  ThirdPartyFolderDto,
+} from "@onlyoffice/docspace-api-sdk";
 import type { TFileEntrySecurity } from "../../types";
 import { FolderType, RoomType } from "@onlyoffice/docspace-api-sdk";
 
@@ -164,7 +168,7 @@ export const convertFilesToItems: (
 };
 
 const isDisableFolder = (
-  folder: FolderDto,
+  folder: FolderDto | ThirdPartyFolderDto,
   disabledItems: (number | string)[],
   filterParam?: string | number,
 ) => {
@@ -172,17 +176,17 @@ const isDisableFolder = (
 };
 
 export const convertFoldersToItems: (
-  folders: FolderDto[],
+  folders: (FolderDto | ThirdPartyFolderDto)[],
   disabledItems: (number | string)[],
   filterParam?: string | number,
   disabledFolderType?: TFolderTypeValue,
 ) => TSelectorItem[] = (
-  folders: FolderDto[],
+  folders: (FolderDto | ThirdPartyFolderDto)[],
   disabledItems: (number | string)[],
   filterParam?: string | number,
   disabledFolderType?: TFolderTypeValue,
 ) => {
-  const items = folders.map((folder: FolderDto) => {
+  const items = folders.map((folder) => {
     const {
       id,
       title,

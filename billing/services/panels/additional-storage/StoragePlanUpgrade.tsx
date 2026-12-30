@@ -303,8 +303,8 @@ const StoragePlanUpgrade: React.FC<StorageDialogProps> = ({
 
       const walletRes = await paymentApi.updateWalletPayment({
         walletQuantityRequestDto: {
-          // One service per request; a null count tells the server to drop the
-          // service, which is what cancelling the plan asks for.
+          // One service per request. A null count drops the change scheduled
+          // for the next period; cancelling the plan itself sends 0.
           quantity: { storage: value },
           productQuantityType: productType,
         },

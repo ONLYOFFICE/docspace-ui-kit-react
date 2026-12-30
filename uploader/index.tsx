@@ -108,7 +108,7 @@ const Uploader = ({
           : new Date().toISOString();
 
         const sessionRes = await operationsApi.createUploadSessionInFolder({
-          folderId: targetFolderId as number,
+          folderId: targetFolderId,
           sessionRequest: {
             fileName: file.name,
             fileSize: file.size,
@@ -146,7 +146,7 @@ const Uploader = ({
 
             const res = await operationsApi.uploadSession(
               {
-                folderId: targetFolderId as unknown as number,
+                folderId: targetFolderId,
                 sessionId,
                 file: chunkBlob as File,
               },
@@ -180,7 +180,7 @@ const Uploader = ({
 
               await operationsApi.uploadAsyncSession(
                 {
-                  folderId: targetFolderId as unknown as number,
+                  folderId: targetFolderId,
                   sessionId,
                   chunkNumber: chunk.index,
                   file: chunkBlob as File,
@@ -205,7 +205,7 @@ const Uploader = ({
           );
 
           const result = await operationsApi.finalizeSession({
-            folderId: targetFolderId as unknown as number,
+            folderId: targetFolderId,
             sessionId,
           });
           uploadedFiles.push(result.data);
