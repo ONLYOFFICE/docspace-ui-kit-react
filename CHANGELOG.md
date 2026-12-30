@@ -414,6 +414,10 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
   `UI/Data display/GroupMenuItem`.
 - **`TableHeader`'s spacer carries the class `table-container_header-spacer`**, by which
   `Section`'s `stickyTableHeader` hides it, in place of matching its module class by substring.
+- **Peer ranges moved for security fixes.** `i18next` is now `^25.5.2 || ^26.3.4`: every 25.x
+  release has GHSA-6jcc-5g8w-32mx (`addResourceBundle` with `deep` and `overwrite`, which the
+  translation provider calls), and the fix exists only from 26.3.4, so move to 26 to get it. The
+  kit itself needs no other change for 26. `axios` is raised to `^1.22.0`.
 
 ### Deprecated
 
@@ -577,6 +581,10 @@ timing; each such change is listed under _Changed_, so read it before upgrading.
 
 - **The files selector creates a folder inside a third-party folder.** The parent's string id was
   turned into a number, so the request went to `files/folder/NaN` and failed
+- **Requests of `ApiProvider` leave inside the call again with axios 1.21 and later.** From
+  1.21 axios reads the XSRF cookie through the asynchronous Cookie Store API before every
+  same-origin request, so each request left a task late. The API sets no such cookie, so the
+  SDK clients and `createApiClient` now pass `withXSRFToken: false`.
 - **`AiAgentProviders` no longer reads the portal's files settings with `canUseAi={false}`.** The
   hidden "Upload from device" input asked for the formats it may offer as soon as it mounted, on
   every page of the host: `GET files/settings` went out for guests, anonymous sessions and on an

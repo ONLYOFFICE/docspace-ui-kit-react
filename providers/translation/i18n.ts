@@ -34,6 +34,12 @@ export const getI18NInstance = (
     instance = i18next.createInstance();
   }
   if (!isInitialized) {
+    // i18next 25.8+ otherwise prints an advertisement for its hosted service to
+    // the console of every app and test run that loads the kit. i18next 26
+    // removed the notice together with the option, so its types no longer
+    // know it - hence the spread instead of a plain property. Releases without
+    // the option ignore it. Drop once the peer range no longer admits 25.
+    const supportNotice = { showSupportNotice: false };
     instance.use(initReactI18next).init({
       lng,
       fallbackLng: "en",
@@ -48,10 +54,7 @@ export const getI18NInstance = (
         useSuspense: false,
       },
       initAsync: false,
-      // i18next 25 otherwise prints an advertisement for its hosted service to
-      // the console of every app and test run that loads the kit. Ignored by
-      // the releases before the option existed, which print nothing anyway.
-      showSupportNotice: false,
+      ...supportNotice,
     });
     isInitialized = true;
   } else if (instance.language !== lng) {
